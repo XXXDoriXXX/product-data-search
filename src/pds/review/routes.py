@@ -8,6 +8,10 @@ from fastapi.templating import Jinja2Templates
 from pds.review.service import ReviewError, ReviewService
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src https://cdn.jsdelivr.net; style-src 'unsafe-inline'; "
+    "img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+)
 
 
 def build_review_router(service: ReviewService) -> APIRouter:
@@ -16,7 +20,9 @@ def build_review_router(service: ReviewService) -> APIRouter:
     @router.get("", response_class=HTMLResponse)
     async def review_list(request: Request, status: str = "open") -> HTMLResponse:
         items = await service.list_items(status)
-        return TEMPLATES.TemplateResponse(request, "list.html", {"items": items, "status": status})
+        response = TEMPLATES.TemplateResponse(request, "list.html", {"items": items, "status": status})
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        return response
 
     @router.post("/{item_id}/decide", response_class=HTMLResponse)
     async def review_decide(request: Request, item_id: int, choice: Annotated[str, Form()]) -> HTMLResponse:

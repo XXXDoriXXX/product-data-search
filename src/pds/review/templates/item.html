@@ -24,7 +24,11 @@
     {% endif %}
   {% else %}
     <strong>Чи це та сама модель, що {{ item.payload.get("query_model", "") }}?</strong>
+    {% if item.subject_key.startswith("https://") or item.subject_key.startswith("http://") %}
     <div><a href="{{ item.subject_key }}" rel="noreferrer noopener" target="_blank">{{ item.subject_key }}</a></div>
+    {% else %}
+    <div><code>{{ item.subject_key }}</code></div>
+    {% endif %}
     <table>
       {% for name, value in item.payload.get("candidate", {}).items() %}
       <tr><th>{{ name }}</th><td>{{ value }}</td></tr>

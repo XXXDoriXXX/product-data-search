@@ -150,12 +150,36 @@ async def test_identity_review_records_human_verdict(db: Database) -> None:
         await session.flush()
         item_id = item.id
     _, review = services(db)
+    app = FastAPI()
+    app.include_router(build_review_router(review))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        page = await client.get("/review")
+    assert 'href="https://shop.ua/p/rb38t600fsa-zz9"' in page.text
     with pytest.raises(ReviewError):
         await review.decide(item_id, "3")
     await review.decide(item_id, "reject")
     async with db.session() as session:
         judgment = (await session.execute(select(IdentityJudgment))).scalar_one()
     assert (judgment.verdict, judgment.decided_by) == ("different", "human")
+
+
+async def test_non_http_subject_is_never_rendered_as_link(db: Database) -> None:
+    async with db.session() as session:
+        session.add(
+            ReviewItem(
+                kind="identity_unsure",
+                product_id=None,
+                subject_key="javascript:alert(document.cookie)",
+                payload={"query_canonical": "samsung:X", "query_model": "X", "candidate": {}, "evidence": []},
+            )
+        )
+    _, review = services(db)
+    app = FastAPI()
+    app.include_router(build_review_router(review))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        page = await client.get("/review")
+    assert 'href="javascript:' not in page.text
+    assert "<code>javascript:alert(document.cookie)</code>" in page.text
 
 
 async def test_review_ui_lists_and_decides_with_htmx(db: Database) -> None:
@@ -169,6 +193,7 @@ async def test_review_ui_lists_and_decides_with_htmx(db: Database) -> None:
         assert page.status_code == 200
         assert "Загальний об" in page.text
         assert 'hx-post="/review/' in page.text
+        assert "script-src https://cdn.jsdelivr.net" in page.headers["content-security-policy"]
         item, _ = (await review.list_items())[0]
         decided = await client.post(f"/review/{item.id}/decide", data={"choice": "0"})
         assert decided.status_code == 200
