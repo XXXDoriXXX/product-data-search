@@ -1,0 +1,19 @@
+domain: bosch-home.ua
+path_prefix: /uk/
+source_type: manufacturer
+brand: Bosch
+display_name: Bosch Home Україна
+start_level: 1
+max_level: 2
+rps: 0.5
+burst: 2
+sitemaps:
+  - https://www.bosch-home.ua/sherpa-sitemap-index.xml
+sitemap_url_filters:
+  - /uk/sherpa-sitemap-\d+\.xml$
+product_url_patterns:
+  - ^https://www\.bosch-home\.ua/uk/mkt-product/(holodylnyky-ta-morozylni-kamery|pralni-mashyny-ta-sushylni-mashyny|posudomyini-mashyny|pryhotuvannia-ta-zapikannia|pylososy)/([a-z0-9-]+/)*[A-Z0-9][A-Z0-9-]{4,}$
+sitemap_max_urls: 5000
+use_for_offers: false
+adapter: bosch
+site_search: true

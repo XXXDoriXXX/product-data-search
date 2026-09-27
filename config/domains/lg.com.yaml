@@ -4,5 +4,14 @@ source_type: manufacturer
 brand: LG
 display_name: LG Україна
 start_level: 1
+max_level: 2
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://www.lg.com/ua/sitemap.xml
+product_url_patterns:
+  - ^https://www\.lg\.com/ua/(refrigerators|freezers|washing-machines|dryer-machines|microwave-ovens|vacuum-cleaners|built-in-appliances|air-purifiers|dishwashers)/lg-[A-Za-z0-9][A-Za-z0-9.-]*\d[A-Za-z0-9.-]*$
+sitemap_max_urls: 5000
+use_for_offers: false
 adapter: lg
+site_search: true
