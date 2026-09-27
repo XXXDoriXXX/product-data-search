@@ -2,6 +2,8 @@ domain: olx.ua
 source_type: classifieds
 display_name: OLX
 start_level: 1
+max_level: 2
 rps: 0.3
+burst: 1
 use_for_specs: false
 adapter: olx
