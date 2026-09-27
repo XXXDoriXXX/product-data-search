@@ -23,7 +23,7 @@ from pds.sites.base import SiteAdapter
 HOST = "https://hotline.ua"
 SEARCH_URL = "https://hotline.ua/ua/sr/"
 PRODUCT_PATH_RE = re.compile(r"^/(?:ua/)?([a-z0-9_]+-[a-z0-9_-]+)/([a-z0-9][a-z0-9_-]*)/?$")
-NUXT_START_RE = re.compile(r"window\.__NUXT__\s*=\s*\(function\(([^)]*)\)\s*\{")
+NUXT_START_TEMPLATE = r"window\.{name}\s*=\s*\(function\(([^)]*)\)\s*\{{"
 IDENT_RE = re.compile(r"[A-Za-z_$][\w$]*")
 NUMBER_RE = re.compile(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 STRING_RE = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
@@ -183,8 +183,8 @@ def _parse_nuxt(html: str, start: re.Match[str]) -> Any:
     return _resolve(result, env, seen)
 
 
-def nuxt_state(html: str) -> dict[str, Any] | None:
-    start = NUXT_START_RE.search(html)
+def nuxt_state(html: str, global_name: str = "__NUXT__") -> dict[str, Any] | None:
+    start = re.search(NUXT_START_TEMPLATE.format(name=re.escape(global_name)), html)
     if start is None:
         return None
     try:

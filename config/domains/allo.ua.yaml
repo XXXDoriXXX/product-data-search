@@ -1,6 +1,15 @@
 domain: allo.ua
 source_type: top_retailer
 display_name: Allo
-start_level: 1
+start_level: 0
+max_level: 2
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://allo.ua/ua-sitemap.xml
+sitemap_url_filters:
+  - /map/secure/products/
+product_url_patterns:
+  - ^https://allo\.ua/ua/(holodilniki|morozil-nye-kamery|stiralnye-mashiny|sushil-nye-mashiny|[a-z-]*posudomoechnye-mashiny|duhovye-shkafy|varochnye-poverhnosti|vytjazhki|plity)/[a-z0-9_-]+\.html$
+sitemap_max_urls: 60000
 adapter: allo
