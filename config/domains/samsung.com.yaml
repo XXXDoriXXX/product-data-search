@@ -4,6 +4,14 @@ source_type: manufacturer
 brand: Samsung
 display_name: Samsung Україна
 start_level: 1
+max_level: 2
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://www.samsung.com/ua/da-sitemap.xml
+product_url_patterns:
+  - ^https://www\.samsung\.com/ua/(refrigerators|washers-and-dryers|dishwashers|cooking-appliances|microwave-ovens|vacuum-cleaners|air-conditioners|air-care)/[a-z0-9-]+/(?:[a-z0-9-]+-)?[a-z]{1,4}\d{2}[a-z0-9]{3,}(?:-[a-z0-9]{1,3})?/$
+sitemap_max_urls: 5000
 use_for_offers: true
 adapter: samsung
+site_search: true
