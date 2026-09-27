@@ -34,6 +34,12 @@
 `tests/fixtures/sites/rozetka.com.ua/`: search, get-main, get-characteristic, comments для
 Samsung RB38T600FSA/UA (id 330272713), search для SMS4HVI33E.
 
+## Sitemap і robots.txt
+- `robots.txt` сайту не містить `Sitemap:`; `/sitemap.xml` віддає 404, тож URL-індекс для Rozetka
+  не будується, товари знаходить site-search і SearXNG.
+- `robots.txt` сайту забороняє `*/search/` (HTML-сторінку пошуку). Адаптер її не відкриває: він
+  використовує хост `search.rozetka.com.ua`, де `robots.txt` відсутній (404), з лімітом 1 rps.
+
 ## Обмеження
 - Пошук API не повертає назв: на запит іде до 7 HTTP-викликів.
 - Коментарі змішують відгуки й питання; питання без оцінки потрапляють як відгуки без `rating`.
