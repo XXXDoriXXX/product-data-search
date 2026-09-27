@@ -160,7 +160,7 @@ class Offer(Base):
     identity_verdict: Mapped[str] = mapped_column(String(20), nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("product_id", "url", name="uq_offer_url"),
+        UniqueConstraint("product_id", "url", "shop", name="uq_offer_url_shop"),
         Index("ix_offers_product", "product_id"),
     )
 

@@ -258,8 +258,8 @@ class KnowledgeBase:
                         insert(Offer)
                         .values(**values)
                         .on_conflict_do_update(
-                            constraint="uq_offer_url",
-                            set_={k: v for k, v in values.items() if k not in ("product_id", "url")},
+                            constraint="uq_offer_url_shop",
+                            set_={k: v for k, v in values.items() if k not in ("product_id", "url", "shop")},
                             where=Offer.checked_at <= literal_column("excluded.checked_at"),
                         )
                     )

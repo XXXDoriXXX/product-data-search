@@ -614,11 +614,12 @@ class ProductService:
         )
 
     def _offers(self, data: ProductData, understood: Understood) -> list[OfferOut]:
-        latest: dict[str, Offer] = {}
+        latest: dict[tuple[str, str], Offer] = {}
         for offer in data.offers:
-            current = latest.get(offer.url)
+            key = (offer.url, offer.shop)
+            current = latest.get(key)
             if current is None or offer.checked_at > current.checked_at:
-                latest[offer.url] = offer
+                latest[key] = offer
         selected = []
         for offer in latest.values():
             if understood.intent == Intent.USED and offer.condition != "used":

@@ -1,7 +1,12 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
 import pytest
 
 from pds.db.session import Database
+from pds.domain import Availability, ExtractedRecord, OfferData, SourceType, Verdict
 from pds.extract.attributes import get_attribute_catalog
+from pds.identity.matcher import IdentityDecision
 from pds.identity.normalizer import normalize_model
 from pds.kb.embedding import HashingEmbedder
 from pds.kb.repository import KnowledgeBase
@@ -40,3 +45,39 @@ def test_hashing_embedder_is_normalized_and_deterministic() -> None:
     near = sum(a * b for a, b in zip(first, embedder.embed("Samsung RB38T603FSA"), strict=True))
     far = sum(a * b for a, b in zip(first, embedder.embed("Bosch SMS4HVI33E"), strict=True))
     assert near > far
+
+
+async def test_aggregator_offers_are_kept_per_shop_and_freshest_wins(db: Database) -> None:
+    base = kb(db)
+    product = await base.get_or_create(normalize_model("RB38C676ES9/UA", "Samsung"))
+    decision = IdentityDecision(Verdict.SAME, "mpn_match", [], offers_allowed=True)
+    url = "https://hotline.ua/ua/bt-holodilniki/samsung-rb38c676es9/"
+
+    def record(price: int) -> ExtractedRecord:
+        return ExtractedRecord(
+            url=url,
+            domain="hotline.ua",
+            extractor="adapter:hotline:json",
+            offers=[
+                OfferData(price=Decimal(price + i), shop=shop, availability=Availability.IN_STOCK, url=url)
+                for i, shop in enumerate(["Comfy", "Allo", "Foxtrot"])
+            ],
+        )
+
+    now = datetime.now(UTC)
+    page_id = await base.upsert_page(
+        url, "hotline.ua", SourceType.AGGREGATOR, None, now, 200, 1, "x", None, decision, product.id
+    )
+    await base.store_record(product.id, page_id, record(30000), decision, now, store_specs=True)
+    await base.store_record(
+        product.id, page_id, record(29000), decision, now - timedelta(hours=2), store_specs=True
+    )
+    await base.store_record(
+        product.id, page_id, record(28000), decision, now + timedelta(minutes=5), store_specs=True
+    )
+    offers = (await base.load(product.id)).offers
+    assert sorted((o.shop, int(o.price or 0)) for o in offers) == [
+        ("Allo", 28001),
+        ("Comfy", 28000),
+        ("Foxtrot", 28002),
+    ]
