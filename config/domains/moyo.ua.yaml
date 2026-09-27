@@ -1,6 +1,10 @@
 domain: moyo.ua
 source_type: top_retailer
 display_name: MOYO
-start_level: 1
+start_level: 0
+max_level: 2
 rps: 0.5
+burst: 2
+product_url_patterns:
+  - ^https://www\.moyo\.ua/ua/[a-z0-9_-]+/\d+\.html$
 adapter: moyo
