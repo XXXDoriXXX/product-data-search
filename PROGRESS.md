@@ -50,10 +50,15 @@
 - [x] Групи копій за хешем опису (спільний фід рахується один раз), числові допуски з `data/attributes.yaml`
 - [x] disputed (впевненість < 0.8 або конфлікт джерел з довірою ≥ 0.85) → `review_items`; UI `/review` на FastAPI + HTMX
 - [x] Рішення людини → `ground_truth` (впевненість 1.0) і лічильники `source_trust` (confirmed/refuted), які зсувають апріорну довіру домену
-- [ ] Ціни/наявність: «найсвіжіше значення» реалізується в оркестраторі (етап 8)
+- [x] Ціни/наявність: для кожного URL перемагає найсвіжіше значення (`checked_at`), без голосування
 
 ## Етап 8 — Оркестратор і HTTP API
-- [ ] БЗ спочатку (точний збіг, BM25 + вектори, RRF, TTL), облік вартості, HTTP API
+- [x] БЗ спочатку: точний `canonical_id`, далі tsvector/pg_trgm + pgvector (HashingEmbedder), RRF; фільтр за ядром моделі всередині обох пошуків
+- [x] TTL: характеристики 30 днів, ціни 6 год (1 год для in_stock), відгуки 7 днів
+- [x] Конвеєр: discovery → адаптер → екстракція → ідентичність → збереження з provenance → TruthFinder; фіди без фетчу
+- [x] needs_judgment / submit_judgment / submit_extraction (ADR 0005), серверний LLM як опція
+- [x] Облік вартості в кожній відповіді (`total_cost_usd`, `cost_breakdown`), `request_log`, trace_id
+- [x] HTTP API: /v1/search_product, /v1/get_specs, /v1/find_offers, /v1/get_reviews, /v1/search?q=, /v1/submit_judgment, /v1/submit_extraction, /v1/metrics/fetch, /review
 
 ## Етап 9 — MCP-сервер
 - [ ] search_product, get_specs, find_offers, get_reviews, submit_judgment, submit_extraction
@@ -66,6 +71,8 @@
 - [ ] README, docs/architecture.md (Mermaid), reports/final.md
 
 ## Журнал рішень
+- Габарити/вага «в упаковці» не мапляться на габарити товару (`excluded_label_patterns`), HTML у значеннях очищається.
+- Одноджерельні характеристики топ-ритейлера мають впевненість ~0.72 < 0.8 і за правилами йдуть у `disputed_specs` та чергу review.
 - Допуск для літрів — лише абсолютний 1 л: 385 і 390 л — це різні характеристики (брутто/нетто), а не шум.
 - Довіра джерела в TruthFinder згладжується апріорною (вага 5), бо на одній моделі фактів мало і чисте середнє нестабільне.
 - Реальні сторінки rozetka, comfy, hotline, brain, samsung.com/ua віддаються через L1 curl_cffi з домашнього IP; JSON-LD дає ціну/відгуки/хлібні крихти, але не характеристики — їх беруть адаптери (етап 6).

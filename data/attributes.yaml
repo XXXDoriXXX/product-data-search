@@ -1,185 +1,459 @@
 attributes:
-  - key: volume_total
-    kind: number
-    unit: l
-    critical: true
-    patterns: ["загальн\\w* (корисн\\w* )?об.?[єеё]м", "об.?[єеё]м\\w* загальн", "total (net )?(volume|capacity)", "^об.?[єеё]м\\w*,? л$", "^об.?[єеё]м$"]
-  - key: volume_net
-    kind: number
-    unit: l
-    patterns: ["корисн\\w* об.?[єеё]м", "полезн\\w* об.?[ъе]м", "об.?[єеё]м\\w* корисн", "net (volume|capacity)"]
-  - key: fridge_volume
-    kind: number
-    unit: l
-    critical: true
-    patterns: ["об.?[єеёъ]м\\w* холодильн", "холодильн\\w* камер\\w*.*об.?[єеёъ]м", "fridge (volume|capacity)"]
-  - key: freezer_volume
-    kind: number
-    unit: l
-    critical: true
-    patterns: ["об.?[єеёъ]м\\w* морозильн", "морозильн\\w* камер\\w*.*об.?[єеёъ]м", "freezer (volume|capacity)"]
-  - key: height
-    kind: number
-    unit: cm
-    critical: true
-    patterns: ["^висота", "^высота", "^height", "висота \\(см\\)", "висота,"]
-  - key: width
-    kind: number
-    unit: cm
-    critical: true
-    patterns: ["^ширина", "^width"]
-  - key: depth
-    kind: number
-    unit: cm
-    critical: true
-    patterns: ["^глибина", "^глубина", "^depth"]
-  - key: dimensions
-    kind: dimensions
-    unit: cm
-    patterns: ["габарит", "розміри", "размеры", "dimensions", "\\(ш\\s*[xх×]\\s*[вг]", "шхвхг", "шхгхв"]
-  - key: weight
-    kind: number
-    unit: kg
-    patterns: ["^вага", "^вес", "^weight", "маса нетто", "вага нетто"]
-  - key: energy_class
-    kind: enum
-    critical: true
-    patterns: ["клас\\w* енерго", "класс\\w* энерго", "енергоефективн", "энергоэффективн", "energy (efficiency )?class", "клас енергоспоживання"]
-  - key: annual_energy
-    kind: number
-    unit: kWh
-    patterns: ["річн\\w* (споживання|енергоспоживання)", "годов\\w* (потребление|энергопотребление)", "споживання енергії.*рік", "annual energy", "енергоспоживання за рік"]
-  - key: noise_level
-    kind: number
-    unit: dB
-    critical: true
-    patterns: ["рів\\w* шуму", "уров\\w* шума", "шумн", "noise( level)?", "рівень шуму при пранні"]
-  - key: spin_noise_level
-    kind: number
-    unit: dB
-    patterns: ["шум\\w* (при |під час )?віджим", "шум\\w* (при )?отжим", "spin noise"]
-  - key: max_load
-    kind: number
-    unit: kg
-    critical: true
-    patterns: ["макс\\w* завантаж", "завантаження", "загрузк", "max\\w* load", "load capacity", "місткість барабана"]
-  - key: dryer_load
-    kind: number
-    unit: kg
-    patterns: ["завантаження (при |для )?суш", "загрузк\\w* (при )?сушк", "drying load"]
-  - key: spin_speed
-    kind: number
-    unit: rpm
-    critical: true
-    patterns: ["швидкість віджим", "скорость отжим", "макс\\w* швидкість обертання", "spin speed", "обертів віджиму", "оберт\\w* барабан"]
-  - key: place_settings
-    kind: number
-    unit: pcs
-    critical: true
-    patterns: ["комплект\\w* посуду", "комплектов посуды", "місткість \\(комплект", "place settings", "кількість комплектів"]
-  - key: programs_count
-    kind: number
-    unit: pcs
-    patterns: ["кількість програм", "количество программ", "number of programs", "програм прання", "програм миття"]
-  - key: water_consumption
-    kind: number
-    unit: l
-    patterns: ["витрата води", "расход воды", "споживання води", "water consumption"]
-  - key: no_frost
-    kind: enum
-    patterns: ["no ?frost", "ноу ?фрост", "система розморожування", "система размораживания", "розморожування холодильн", "розморожування морозильн"]
-  - key: compressors
-    kind: number
-    unit: pcs
-    patterns: ["кількість компресор", "количество компрессор", "compressors"]
-  - key: inverter
-    kind: enum
-    patterns: ["інвертор", "инвертор", "inverter", "тип двигуна", "тип компресора"]
-  - key: climate_class
-    kind: enum
-    patterns: ["кліматичн\\w* клас", "климатическ\\w* класс", "climate class"]
-  - key: freezer_position
-    kind: enum
-    patterns: ["розташування морозильн", "расположение морозильн", "freezer (position|location)"]
-  - key: installation
-    kind: enum
-    patterns: ["тип встановлення", "тип установки", "спосіб встановлення", "installation", "вбудовуван"]
-  - key: color
-    kind: enum
-    patterns: ["^(колір|цвет|colou?r)( корпусу| корпуса| фасаду| фасада)?$"]
-  - key: power
-    kind: number
-    unit: W
-    patterns: ["^потужність", "^мощность", "^power", "споживана потужність", "потребляемая мощность", "номінальна потужність"]
-  - key: freezing_capacity
-    kind: number
-    unit: kg
-    patterns: ["потужність заморожування", "мощность заморозки", "freezing capacity"]
-  - key: autonomy_hours
-    kind: number
-    unit: h
-    patterns: ["автономн", "збереження холоду", "сохранение холода"]
-  - key: loading_type
-    kind: enum
-    patterns: ["тип завантаження", "тип загрузки", "loading type"]
-  - key: drying
-    kind: enum
-    patterns: ["^сушіння", "^сушка", "функція сушіння", "drying"]
-  - key: warranty
-    kind: number
-    unit: month
-    patterns: ["гарантія", "гарантия", "warranty"]
-  - key: country
-    kind: enum
-    patterns: ["країна виробництва", "страна производства", "країна-виробник", "country of (origin|manufacture)", "країна збирання"]
-  - key: model_year
-    kind: number
-    unit: year
-    patterns: ["рік випуску", "год выпуска", "model year"]
-  - key: model
-    kind: text
-    identity: true
-    patterns: ["^модель$", "^model$", "код моделі", "код производителя", "артикул виробника"]
-  - key: brand
-    kind: text
-    identity: true
-    patterns: ["^бренд$", "^виробник$", "^производитель$", "^brand$", "^manufacturer$", "^торгова марка$"]
-  - key: gtin
-    kind: text
-    identity: true
-    patterns: ["штрих-?код", "\\bean\\b", "gtin", "barcode"]
+- key: freezer_volume
+  kind: number
+  unit: l
+  critical: true
+  patterns:
+  - об.?[єеёъ]м\w*.*морозильн
+  - морозильн\w* (камер|відділ)\w*.*об.?[єеёъ]м
+  - freezer (compartment )?(volume|capacity)
+- key: fridge_volume
+  kind: number
+  unit: l
+  critical: true
+  patterns:
+  - об.?[єеёъ]м\w*.*холодильн\w* (камер|відділ)
+  - холодильн\w* (камер|відділ)\w*.*об.?[єеёъ]м
+  - fridge (compartment )?(volume|capacity)
+- key: volume_total
+  kind: number
+  unit: l
+  critical: true
+  patterns:
+  - загальн\w* (корисн\w* )?об.?[єеё]м
+  - об.?[єеё]м\w* загальн
+  - total (net )?(volume|capacity)
+  - ^об.?[єеё]м\w*,? л$
+  - ^об.?[єеё]м$
+- key: volume_net
+  kind: number
+  unit: l
+  patterns:
+  - корисн\w* об.?[єеё]м
+  - полезн\w* об.?[ъе]м
+  - об.?[єеё]м\w* корисн
+  - net (volume|capacity)
+- key: height
+  kind: number
+  unit: cm
+  critical: true
+  patterns:
+  - ^висота
+  - ^высота
+  - ^height
+  - висота \(см\)
+  - висота,
+- key: width
+  kind: number
+  unit: cm
+  critical: true
+  patterns:
+  - ^ширина
+  - ^width
+- key: depth
+  kind: number
+  unit: cm
+  critical: true
+  patterns:
+  - ^глибина
+  - ^глубина
+  - ^depth
+- key: dimensions
+  kind: dimensions
+  unit: cm
+  patterns:
+  - габарит
+  - розміри
+  - размеры
+  - dimensions
+  - \(ш\s*[xх×]\s*[вг]
+  - шхвхг
+  - шхгхв
+- key: weight
+  kind: number
+  unit: kg
+  patterns:
+  - ^вага
+  - ^вес
+  - ^weight
+  - маса нетто
+  - вага нетто
+- key: energy_class
+  kind: enum
+  critical: true
+  patterns:
+  - клас\w* енерго
+  - класс\w* энерго
+  - енергоефективн
+  - энергоэффективн
+  - energy (efficiency )?class
+  - клас енергоспоживання
+- key: annual_energy
+  kind: number
+  unit: kWh
+  patterns:
+  - річн\w* (споживання|енергоспоживання)
+  - годов\w* (потребление|энергопотребление)
+  - споживання енергії.*рік
+  - annual energy
+  - енергоспоживання за рік
+  - річн\w* витрат\w* (електро)?енерг
+  - годов\w* расход\w* (электро)?энерг
+- key: spin_noise_level
+  kind: number
+  unit: dB
+  patterns:
+  - шум\w* (при |під час )?віджим
+  - шум\w* (при )?отжим
+  - spin noise
+- key: noise_level
+  kind: number
+  unit: dB
+  critical: true
+  patterns:
+  - рів\w* шуму
+  - уров\w* шума
+  - шумн
+  - noise( level)?
+  - рівень шуму при пранні
+- key: dryer_load
+  kind: number
+  unit: kg
+  patterns:
+  - завантаження (при |для )?суш
+  - загрузк\w* (при )?сушк
+  - drying load
+- key: max_load
+  kind: number
+  unit: kg
+  critical: true
+  patterns:
+  - макс\w* завантаж
+  - завантаження
+  - загрузк
+  - max\w* load
+  - load capacity
+  - місткість барабана
+- key: spin_speed
+  kind: number
+  unit: rpm
+  critical: true
+  patterns:
+  - швидкість віджим
+  - скорость отжим
+  - макс\w* швидкість обертання
+  - spin speed
+  - обертів віджиму
+  - оберт\w* барабан
+- key: place_settings
+  kind: number
+  unit: pcs
+  critical: true
+  patterns:
+  - комплект\w* посуду
+  - комплектов посуды
+  - місткість \(комплект
+  - place settings
+  - кількість комплектів
+- key: programs_count
+  kind: number
+  unit: pcs
+  patterns:
+  - кількість програм
+  - количество программ
+  - number of programs
+  - програм прання
+  - програм миття
+- key: water_consumption
+  kind: number
+  unit: l
+  patterns:
+  - витрата води
+  - расход воды
+  - споживання води
+  - water consumption
+- key: no_frost
+  kind: enum
+  patterns:
+  - no ?frost
+  - ноу ?фрост
+  - система розморожування
+  - система размораживания
+  - розморожування холодильн
+  - розморожування морозильн
+- key: compressors
+  kind: number
+  unit: pcs
+  patterns:
+  - кількість компресор
+  - количество компрессор
+  - compressors
+- key: inverter
+  kind: enum
+  patterns:
+  - інвертор
+  - инвертор
+  - inverter
+  - тип двигуна
+  - тип компресора
+- key: climate_class
+  kind: enum
+  patterns:
+  - кліматичн\w* клас
+  - климатическ\w* класс
+  - climate class
+- key: freezer_position
+  kind: enum
+  patterns:
+  - розташування морозильн
+  - расположение морозильн
+  - freezer (position|location)
+- key: installation
+  kind: enum
+  patterns:
+  - тип встановлення
+  - тип установки
+  - спосіб встановлення
+  - installation
+  - вбудовуван
+- key: color
+  kind: enum
+  patterns:
+  - ^(колір|цвет|colou?r)( корпусу| корпуса| фасаду| фасада)?$
+- key: freezing_capacity
+  kind: number
+  unit: kg
+  patterns:
+  - потужність заморожування
+  - мощность заморозки
+  - freezing capacity
+- key: power
+  kind: number
+  unit: W
+  patterns:
+  - ^потужність
+  - ^мощность
+  - ^power
+  - споживана потужність
+  - потребляемая мощность
+  - номінальна потужність
+- key: autonomy_hours
+  kind: number
+  unit: h
+  patterns:
+  - автономн
+  - збереження холоду
+  - сохранение холода
+- key: loading_type
+  kind: enum
+  patterns:
+  - тип завантаження
+  - тип загрузки
+  - loading type
+- key: drying
+  kind: enum
+  patterns:
+  - ^сушіння
+  - ^сушка
+  - функція сушіння
+  - drying
+- key: warranty
+  kind: number
+  unit: month
+  patterns:
+  - гарантія
+  - гарантия
+  - warranty
+- key: country
+  kind: enum
+  patterns:
+  - країна виробництва
+  - страна производства
+  - країна-виробник
+  - country of (origin|manufacture)
+  - країна збирання
+- key: model_year
+  kind: number
+  unit: year
+  patterns:
+  - рік випуску
+  - год выпуска
+  - model year
+  - модельн\w* рік
+  - модельн\w* год
+- key: model
+  kind: text
+  identity: true
+  patterns:
+  - ^модель$
+  - ^model$
+  - код моделі
+  - код производителя
+  - артикул виробника
+- key: brand
+  kind: text
+  identity: true
+  patterns:
+  - ^бренд$
+  - ^виробник$
+  - ^производитель$
+  - ^brand$
+  - ^manufacturer$
+  - ^торгова марка$
+- key: gtin
+  kind: text
+  identity: true
+  patterns:
+  - штрих-?код
+  - \bean\b
+  - gtin
+  - barcode
 units:
-  l: ["л", "l", "літр", "літрів", "литр", "литров", "дм3", "дм³"]
-  ml: ["мл", "ml"]
-  kg: ["кг", "kg"]
-  g: ["г", "g", "гр"]
-  cm: ["см", "cm"]
-  mm: ["мм", "mm"]
-  m: ["м", "m"]
-  W: ["вт", "w", "ват", "ватт"]
-  kW: ["квт", "kw"]
-  dB: ["дб", "db", "дба", "dba", "дб(а)", "db(a)", "дб (а)"]
-  kWh: ["квт·год", "квт*год", "квтгод", "квт год", "квт·ч", "квт*ч", "квтч", "kwh", "квт·год/рік", "квт·год/год", "kwh/annum", "квт·ч/год"]
-  rpm: ["об/хв", "об/мин", "rpm", "об./хв", "об./мин", "обертів/хв"]
-  pcs: ["шт", "комплектів", "комплектов", "компл", "програм", "программ", "pcs"]
-  h: ["год", "ч", "h", "годин", "часов"]
-  month: ["міс", "мес", "місяців", "месяцев", "months", "month"]
-  year: ["рік", "год", "year", "р"]
+  l:
+  - л
+  - l
+  - літр
+  - літрів
+  - литр
+  - литров
+  - дм3
+  - дм³
+  ml:
+  - мл
+  - ml
+  kg:
+  - кг
+  - kg
+  g:
+  - г
+  - g
+  - гр
+  cm:
+  - см
+  - cm
+  mm:
+  - мм
+  - mm
+  m:
+  - м
+  - m
+  W:
+  - вт
+  - w
+  - ват
+  - ватт
+  kW:
+  - квт
+  - kw
+  dB:
+  - дб
+  - db
+  - дба
+  - dba
+  - дб(а)
+  - db(a)
+  - дб (а)
+  kWh:
+  - квт·год
+  - квт*год
+  - квтгод
+  - квт год
+  - квт·ч
+  - квт*ч
+  - квтч
+  - kwh
+  - квт·год/рік
+  - квт·год/год
+  - kwh/annum
+  - квт·ч/год
+  rpm:
+  - об/хв
+  - об/мин
+  - rpm
+  - об./хв
+  - об./мин
+  - обертів/хв
+  pcs:
+  - шт
+  - комплектів
+  - комплектов
+  - компл
+  - програм
+  - программ
+  - pcs
+  h:
+  - год
+  - ч
+  - h
+  - годин
+  - часов
+  month:
+  - міс
+  - мес
+  - місяців
+  - месяцев
+  - months
+  - month
+  year:
+  - рік
+  - год
+  - year
+  - р
 conversions:
-  ml: [l, 0.001]
-  g: [kg, 0.001]
-  mm: [cm, 0.1]
-  m: [cm, 100]
-  kW: [W, 1000]
+  ml:
+  - l
+  - 0.001
+  g:
+  - kg
+  - 0.001
+  mm:
+  - cm
+  - 0.1
+  m:
+  - cm
+  - 100
+  kW:
+  - W
+  - 1000
 tolerances:
-  l: {absolute: 1.0, relative: 0.0}
-  kg: {absolute: 0.5, relative: 0.03}
-  cm: {absolute: 0.6, relative: 0.0}
-  W: {absolute: 5, relative: 0.03}
-  dB: {absolute: 1.0, relative: 0.0}
-  kWh: {absolute: 2.0, relative: 0.02}
-  rpm: {absolute: 0, relative: 0.0}
-  pcs: {absolute: 0, relative: 0.0}
-  h: {absolute: 0.5, relative: 0.0}
-  month: {absolute: 0, relative: 0.0}
-  year: {absolute: 0, relative: 0.0}
+  l:
+    absolute: 1.0
+    relative: 0.0
+  kg:
+    absolute: 0.5
+    relative: 0.03
+  cm:
+    absolute: 0.6
+    relative: 0.0
+  W:
+    absolute: 5
+    relative: 0.03
+  dB:
+    absolute: 1.0
+    relative: 0.0
+  kWh:
+    absolute: 2.0
+    relative: 0.02
+  rpm:
+    absolute: 0
+    relative: 0.0
+  pcs:
+    absolute: 0
+    relative: 0.0
+  h:
+    absolute: 0.5
+    relative: 0.0
+  month:
+    absolute: 0
+    relative: 0.0
+  year:
+    absolute: 0
+    relative: 0.0
+excluded_label_patterns:
+- упаков
+- в упаковці
+- брутто
+- package
+- packaging
+- shipping
+- коробк

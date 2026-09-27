@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     specs_ttl_hours: float = 24 * 30
     offers_ttl_hours: float = 6
     in_stock_offers_ttl_hours: float = 1
+    reviews_ttl_hours: float = 24 * 7
+    request_timeout_s: float = 150
     serp_cache_days: float = 7
 
     min_valid_sources: int = 3

@@ -1,3 +1,4 @@
+import html
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -12,6 +13,8 @@ from pds.identity.normalizer import fold
 _NUMBER_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,](\d+))?")
 _DIMENSION_SPLIT_RE = re.compile(r"\s*[xх×*]\s*", re.I)
 _QUOTE_RE = re.compile(r"[’'`ʼ‘]")
+_BREAK_RE = re.compile(r"<br\s*/?>", re.I)
+_TAG_RE = re.compile(r"<[^>]+>")
 _YES = {"так", "є", "да", "есть", "yes", "+", "true", "наявна", "присутня", "є в наявності"}
 _NO = {"ні", "немає", "нет", "no", "-", "false", "відсутня", "відсутній", "отсутствует"}
 
@@ -56,6 +59,7 @@ class AttributeCatalog:
             for item in raw["attributes"]
         ]
         self.by_key = {spec.key: spec for spec in self.specs}
+        self.excluded_labels = [re.compile(p, re.I) for p in raw.get("excluded_label_patterns") or []]
         self.unit_aliases: dict[str, list[str]] = {}
         for unit, aliases in raw["units"].items():
             for alias in [unit.lower(), *aliases]:
@@ -76,6 +80,8 @@ class AttributeCatalog:
 
     def match_key(self, label: str) -> AttributeSpec | None:
         normalized = normalize_label(label)
+        if any(p.search(normalized) for p in self.excluded_labels):
+            return None
         for spec in self.specs:
             if any(p.search(normalized) for p in spec.patterns):
                 return spec
@@ -97,7 +103,8 @@ class AttributeCatalog:
         return value, unit or expected
 
     def normalize(self, label: str, raw_value: str) -> list[NormalizedValue]:
-        value = " ".join(raw_value.split())
+        value = strip_markup(raw_value)
+        label = strip_markup(label)
         spec = self.match_key(label)
         clean_label = " ".join(label.split()).strip(" :")
         if spec is None:
@@ -155,6 +162,13 @@ def _dimension_order(text: str) -> list[str] | None:
         return None
     order = [mapping[c] for c in m.groups()]
     return order if len(set(order)) == 3 else None
+
+
+def strip_markup(text: str) -> str:
+    text = _BREAK_RE.sub("; ", text)
+    text = _TAG_RE.sub("", text)
+    text = html.unescape(text)
+    return " ".join(text.split()).strip(" ;")
 
 
 def normalize_label(label: str) -> str:

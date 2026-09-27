@@ -1,16 +1,91 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
-from pds.config import get_settings
+from pds.config import Settings, get_settings
+from pds.domain import Intent
 from pds.observability import configure_logging
+from pds.review.routes import build_review_router
+from pds.service.container import Container, build_container
+from pds.service.schemas import (
+    ExtractionSubmission,
+    JudgmentSubmission,
+    ProductAnswer,
+    ProductQuery,
+    SubmissionResult,
+)
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="Product Data Search", version="0.1.0")
+def create_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    state: dict[str, Container] = {}
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        state["container"] = container or build_container(settings)
+        app.include_router(build_review_router(state["container"].review))
+        yield
+        if container is None:
+            await state["container"].close()
+
+    app = FastAPI(
+        title="Product Data Search",
+        version="0.1.0",
+        description="Specs, offers and reviews for home appliances on the Ukrainian web, with provenance.",
+        lifespan=lifespan,
+    )
+
+    def services() -> Container:
+        return state["container"]
+
+    async def run(query: ProductQuery, intent: Intent | None, operation: str) -> ProductAnswer:
+        if intent is not None:
+            query = query.model_copy(update={"intent": intent})
+        return await services().products.answer(query, operation)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/v1/search_product", response_model=ProductAnswer)
+    async def search_product(query: ProductQuery) -> ProductAnswer:
+        return await run(query, None, "search_product")
+
+    @app.post("/v1/get_specs", response_model=ProductAnswer)
+    async def get_specs(query: ProductQuery) -> ProductAnswer:
+        return await run(query, Intent.SPECS, "get_specs")
+
+    @app.post("/v1/find_offers", response_model=ProductAnswer)
+    async def find_offers(query: ProductQuery) -> ProductAnswer:
+        intent = Intent.USED if query.intent == Intent.USED else Intent.OFFERS
+        return await run(query, intent, "find_offers")
+
+    @app.post("/v1/get_reviews", response_model=ProductAnswer)
+    async def get_reviews(query: ProductQuery) -> ProductAnswer:
+        return await run(query, Intent.REVIEWS, "get_reviews")
+
+    @app.get("/v1/search", response_model=ProductAnswer)
+    async def search_text(q: str, refresh: bool = False) -> ProductAnswer:
+        return await run(ProductQuery(query=q, refresh=refresh), None, "search_text")
+
+    @app.post("/v1/submit_judgment", response_model=SubmissionResult)
+    async def submit_judgment(body: JudgmentSubmission) -> SubmissionResult:
+        return await services().products.submit_judgment(body.judgment_id, body.verdict, body.evidence)
+
+    @app.post("/v1/submit_extraction", response_model=SubmissionResult)
+    async def submit_extraction(body: ExtractionSubmission) -> SubmissionResult:
+        return await services().products.submit_extraction(body.extraction_id, body.data)
+
+    @app.get("/v1/metrics/fetch")
+    async def fetch_metrics() -> dict[str, dict[str, dict[str, int]]]:
+        return await services().metrics.snapshot()
+
+    @app.exception_handler(ValueError)
+    async def value_error(request: Request, exc: ValueError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
 
     return app
 
@@ -18,4 +93,4 @@ def create_app() -> FastAPI:
 def run() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
-    uvicorn.run(create_app(), host=settings.api_host, port=settings.api_port, log_config=None)
+    uvicorn.run(create_app(settings), host=settings.api_host, port=settings.api_port, log_config=None)

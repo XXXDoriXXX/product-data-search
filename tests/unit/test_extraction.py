@@ -288,3 +288,25 @@ async def test_ollama_provider_rejects_invalid_verdict() -> None:
 async def test_llm_http_failure_degrades_to_none() -> None:
     respx.post("https://api.anthropic.com/v1/messages").mock(return_value=httpx.Response(529))
     assert await AnthropicProvider("key", "m").judge_identity(QUESTION) is None
+
+
+@pytest.mark.parametrize(
+    ("label", "value", "key"),
+    [
+        ("Габарити упаковки (ВхШхГ)", "210.8 x 63.7 x 74 см", "raw:габарити_упаковки_вхшхг"),
+        ("Вага в упаковці", "74 кг", "raw:вага_в_упаковці"),
+        ("Корисний об'єм морозильної камери", "112 л", "freezer_volume"),
+        ("Загальний об'єм холодильника", "390 л", "volume_total"),
+        ("Об'єм холодильного відділення", "276 л", "fridge_volume"),
+        ("Потужність заморожування", "8 кг/24 год", "freezing_capacity"),
+        ("Річні витрати електроенергії", "320 кВт*год", "annual_energy"),
+        ("Рівень шуму при віджиманні", "74 дБ", "spin_noise_level"),
+    ],
+)
+def test_attribute_keys_prefer_specific_patterns(label: str, value: str, key: str) -> None:
+    assert get_attribute_catalog().normalize(label, value)[0].key == key
+
+
+def test_markup_is_stripped_from_values() -> None:
+    value = get_attribute_catalog().normalize("Комплектація", "Холодильник<br />Інструкція<b>!</b>")[0]
+    assert value.value_text == "Холодильник; Інструкція!"
