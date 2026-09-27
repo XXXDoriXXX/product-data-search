@@ -1,6 +1,16 @@
 domain: eldorado.ua
 source_type: top_retailer
 display_name: Eldorado
-start_level: 1
+start_level: 0
+max_level: 2
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://eldorado.ua/sitemap/sitemap-list.xml
+sitemap_url_filters:
+  - 'sitemap-main-kitchen-uk\.xml$'
+  - 'sitemap-main-home-uk\.xml$'
+product_url_patterns:
+  - '^https://eldorado\.ua/uk/[a-z0-9_-]+/p\d+/$'
+sitemap_max_urls: 10000
 adapter: eldorado
