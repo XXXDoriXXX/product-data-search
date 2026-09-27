@@ -17,8 +17,8 @@ from pds.extract.structured import merge_records, parse_html, record_from_json_l
 from pds.extract.values import parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
-from pds.sites.adapters.hotline import nuxt_state
 from pds.sites.base import SiteAdapter
+from pds.sites.js_state import nuxt_state
 
 HOST = "https://allo.ua"
 SEARCH_URL = "https://allo.ua/ua/catalogsearch/result/"
