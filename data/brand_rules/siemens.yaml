@@ -1,0 +1,6 @@
+brand: Siemens
+suffix_separators: ["/"]
+market_suffixes: []
+color_suffixes: []
+glued_tails: []
+production_index: '^\d{2}$'

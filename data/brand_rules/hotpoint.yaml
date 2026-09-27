@@ -1,0 +1,5 @@
+brand: Hotpoint
+suffix_separators: ["/"]
+market_suffixes: [UA, EU, EE, CIS]
+color_suffixes: []
+glued_tails: [UA, EE, EU, CIS]

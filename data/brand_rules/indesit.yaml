@@ -1,0 +1,7 @@
+brand: Indesit
+suffix_separators: ["/"]
+market_suffixes: [UA, EU, EE, CIS]
+color_suffixes: []
+glued_tails: [UA, EE, EU, CIS]
+notes: >
+  Indesit uses the same style as Whirlpool (OMTWSE 61051 WK UA) and sometimes "(CIS)".

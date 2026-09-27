@@ -1,0 +1,8 @@
+brand: Electrolux
+suffix_separators: ["/"]
+market_suffixes: [UA, EU]
+color_suffixes: []
+glued_tails: []
+notes: >
+  Electrolux models such as EW6SN406WI are complete; PNC numbers (914xxxxxx) are separate
+  identifiers and are not treated as a model.

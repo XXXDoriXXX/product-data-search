@@ -1,0 +1,8 @@
+brand: Samsung
+suffix_separators: ["/"]
+market_suffixes: [UA, EF, UK, EU, EO, LE, WT, XEU, UA1]
+color_suffixes: []
+glued_tails: []
+notes: >
+  Samsung marks the market after a slash (RB38T600FSA/UA, WW80T4020EE/UA). The colour/finish
+  is part of the core (FSA, FWW, EF), so different letters there are different products.

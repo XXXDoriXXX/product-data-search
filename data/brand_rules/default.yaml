@@ -1,0 +1,5 @@
+brand: default
+suffix_separators: ["/"]
+market_suffixes: [UA, EU]
+color_suffixes: []
+glued_tails: []

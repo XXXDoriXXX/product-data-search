@@ -1,0 +1,8 @@
+brand: Whirlpool
+suffix_separators: ["/"]
+market_suffixes: [UA, EU, EE, UK, CIS]
+color_suffixes: []
+glued_tails: [UA, EE, EU, CIS]
+notes: >
+  Whirlpool writes models with spaces and a market tail (FFB 7038 BV UA, W7X 94T SB UA).
+  After spaces are removed the tail is glued to the core, so known tails are split off.

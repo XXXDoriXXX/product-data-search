@@ -1,0 +1,9 @@
+brand: LG
+suffix_separators: ["/", "."]
+market_suffixes: [ABWEEUR, ABMEEUR, AUAEUR, UA, EU, BWEEUR]
+color_suffixes: []
+glued_tails: []
+notes: >
+  LG appliance models are compact (F2J3WS2W, GA-B509SQKL). The trailing letter is part of the
+  core (finish), so F2J3WS2W and F2J3WS2S are different products. Dotted internal SKUs like
+  F2J3WS2W.ABWEEUR carry the market after the dot.

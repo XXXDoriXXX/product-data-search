@@ -1,0 +1,8 @@
+brand: Gorenje
+suffix_separators: ["/"]
+market_suffixes: [UA, EU]
+color_suffixes: []
+glued_tails: []
+notes: >
+  Gorenje models (WNEI84APS, NRK6192AXL4) are complete; the digit at the end of fridge models
+  is a generation marker and part of the core.

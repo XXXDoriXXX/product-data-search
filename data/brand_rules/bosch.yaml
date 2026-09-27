@@ -1,0 +1,9 @@
+brand: Bosch
+suffix_separators: ["/"]
+market_suffixes: []
+color_suffixes: []
+glued_tails: []
+production_index: '^\d{2}$'
+notes: >
+  Bosch E-Nr like SMS4HVI33E is the full model. A "/01" style tail is a production index
+  (FD revision) of the same model.
