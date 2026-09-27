@@ -1,0 +1,46 @@
+brand: Beko
+model: WUE6512XAW
+needs_review: true
+manufacturer_url: null
+ean: null
+specs: {}
+hard_negatives:
+- model: WUE6512XWW
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/beko-wue6512xww-1.html
+  evidence_title: Пральна машина Beko WUE6512XAW ua stiralnye mashiny beko wue6512xww 1 html
+  verified_exists: true
+- model: WUE6512IXBW
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-beko-wue6512ixbw-tt-wue6512ixbw-tt.html
+  evidence_title: ua stiralnye mashiny stiral naja mashina beko wue6512ixbw tt wue6512ixbw tt html
+  verified_exists: true
+- model: WUE6512XSSW
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/beko-wue6512xssw.html
+  evidence_title: ua stiralnye mashiny beko wue6512xssw html
+  verified_exists: true
+labeled_pages:
+- url: https://eldorado.ua/uk/pralina-mashina-beko-wue-6512-xaw/p71289909/
+  label_model: WUE6512XAW
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/beko-wue6512xww.html
+  label_model: WUE6512XWW
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/beko-wue6512xww-1.html
+  label_model: WUE6512XWW
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-beko-wue6512ixbw-tt-wue6512ixbw-tt.html
+  label_model: WUE6512IXBW
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-beko-wue6512ixbw.html
+  label_model: WUE6512IXBW
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-beko-wue6512ixbw-uzkaja.html
+  label_model: WUE6512IXBW
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/beko-wue6512xssw.html
+  label_model: WUE6512XSSW
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/beko-wue6512xssw-1.html
+  label_model: WUE6512XSSW
+  label_source: url_slug
+notes:
+- manufacturer page not found by discovery, site adapter or site search

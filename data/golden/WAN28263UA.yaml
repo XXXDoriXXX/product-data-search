@@ -1,0 +1,37 @@
+brand: Bosch
+model: WAN28263UA
+needs_review: true
+manufacturer_url: https://www.bosch-home.ua/uk/mkt-product/WAN28263UA
+ean: 04242005394647
+specs:
+  max_load:
+    label: Об'єм завантаження
+    value: '8'
+    value_num: 8.0
+    unit: kg
+  spin_speed:
+    label: Швидкість віджиму
+    value: '0'
+    value_num: 0.0
+    unit: rpm
+  depth:
+    label: Глубина приладу
+    value: '55'
+    value_num: 55.0
+    unit: cm
+hard_negatives:
+- model: WAN28263
+  evidence_url: https://eldorado.ua/uk/pralina-mashina-bosch-wan28263-ua-71457634-0/p71457634/
+  evidence_title: Пральна машина BOSCH WAN28263UA uk pralina mashina bosch wan28263 ua 71457634 0 p71457634
+  verified_exists: true
+labeled_pages:
+- url: https://www.bosch-home.ua/uk/mkt-product/WAN28263UA
+  label_model: WAN28263UA
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-bosch-wan28263ua-wth85205ua-wtz11400.html
+  label_model: WAN28263UA
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-bosch-wan28263ua.html
+  label_model: WAN28263UA
+  label_source: url_slug
+notes: []

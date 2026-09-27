@@ -1,0 +1,20 @@
+brand: Whirlpool
+model: FFB 7038 BV UA
+needs_review: true
+manufacturer_url: null
+ean: null
+specs: {}
+hard_negatives:
+- model: FFB7038WVPL
+  evidence_url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/whirlpool-ffb7038wvpl/
+  evidence_title: ua bt stiralnye i sushilnye mashiny whirlpool ffb7038wvpl
+  verified_exists: true
+labeled_pages:
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-whirlpool-ffb-7038-bv-270019.html
+  label_model: FFB 7038 BV UA
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/whirlpool-ffb7038wvpl/
+  label_model: FFB7038WVPL
+  label_source: url_slug
+notes:
+- manufacturer page not found by discovery, site adapter or site search

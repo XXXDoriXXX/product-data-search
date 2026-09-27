@@ -42,14 +42,15 @@ def sibling_cores(model: ModelId, hits: list[SearchHit]) -> tuple[Counter[str], 
             other = normalize_model(token, model.brand)
             core = other.core
             shared = len(_common_prefix(core, model.core))
+            truncated_or_extended = core.startswith(model.core) or model.core.startswith(core)
             if (
-                core == model.core
+                truncated_or_extended
                 or shared < max(4, len(model.core) - 4)
                 or abs(len(core) - len(model.core)) > 2
             ):
                 continue
-            counts[other.full] += 1
-            evidence.setdefault(other.full, hit)
+            counts[core] += 1
+            evidence.setdefault(core, hit)
     return counts, evidence
 
 

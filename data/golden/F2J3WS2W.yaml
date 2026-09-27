@@ -1,0 +1,46 @@
+brand: LG
+model: F2J3WS2W
+needs_review: true
+manufacturer_url: null
+ean: null
+specs: {}
+hard_negatives:
+- model: F2J3WS8W
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-uzkaja-lg-f2j3ws8w.html
+  evidence_title: ua stiralnye mashiny stiral naja mashina uzkaja lg f2j3ws8w html
+  verified_exists: true
+- model: F2J3WS8W65
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
+  evidence_title: ua stiralnye mashiny stiral naja mashina lg f2j3ws8w 6 5 kg html
+  verified_exists: true
+- model: F2J3WN0W
+  evidence_url: https://www.lg.com/ua/washing-machines/lg-F2J3WN0W
+  evidence_title: ua washing machines lg F2J3WN0W
+  verified_exists: true
+labeled_pages:
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws2w-1-26502531.html
+  label_model: F2J3WS2W
+  label_source: url_slug
+- url: https://eldorado.ua/uk/pralna-mashina-f2-j3-ws2-w/p71289585/
+  label_model: F2J3WS2W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-uzkaja-lg-f2j3ws8w.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-frontal-naja-f2j3ws8w.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
+  label_model: F2J3WS8W65
+  label_source: url_slug
+- url: https://www.lg.com/ua/washing-machines/lg-F2J3WN0W
+  label_model: F2J3WN0W
+  label_source: url_slug
+notes:
+- manufacturer page not found by discovery, site adapter or site search

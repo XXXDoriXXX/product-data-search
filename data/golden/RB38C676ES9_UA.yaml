@@ -1,0 +1,128 @@
+brand: Samsung
+model: RB38C676ES9/UA
+needs_review: true
+manufacturer_url: https://www.samsung.com/ua/refrigerators/bottom-mount-freezer/bottom-mount-freezer-with-smartthings-ai-energy-mo-385l-refined-inox-rb38c676es9-ua/
+ean: null
+specs:
+  freezer_volume:
+    label: Корисний об'єм морозильної камери (л)
+    value: '114'
+    value_num: 114.0
+    unit: l
+  fridge_volume:
+    label: Корисний об'єм холодильної камери (л)
+    value: '276'
+    value_num: 276.0
+    unit: l
+  width:
+    label: Ширина без упаковки (мм)
+    value: '59.5'
+    value_num: 59.5
+    unit: cm
+  height:
+    label: Висота разом з петлями (мм)
+    value: '203'
+    value_num: 203.0
+    unit: cm
+  depth:
+    label: Глибина без урахування ручки (мм)
+    value: '65.8'
+    value_num: 65.8
+    unit: cm
+  energy_class:
+    label: Клас енергоефективності
+    value: E
+    value_num: null
+    unit: null
+  noise_level:
+    label: Рівень шуму (дБА)
+    value: '35'
+    value_num: 35.0
+    unit: dB
+hard_negatives:
+- model: RB38C676EEL
+  evidence_url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676eel-ua.html
+  evidence_title: ua holodil nik samsung rb38c676eel ua html
+  verified_exists: true
+- model: RB38C676EB1
+  evidence_url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676eb1-ua.html
+  evidence_title: ua holodil nik samsung rb38c676eb1 ua html
+  verified_exists: true
+- model: RB38C676EEL/UA
+  evidence_url: https://www.foxtrot.com.ua/uk/shop/holodilniki_samsung_rb38c676eelua.html
+  evidence_title: uk shop holodilniki samsung rb38c676eelua html
+  verified_exists: true
+labeled_pages:
+- url: https://www.samsung.com/ua/refrigerators/bottom-mount-freezer/bottom-mount-freezer-with-smartthings-ai-energy-mo-385l-refined-inox-rb38c676es9-ua/
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/holodilniki_samsung_rb38c676es9ua.html
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676es9-ua.html
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://eldorado.ua/uk/holodilnik-samsung-rb38c676es9ua/p71472928/
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38c676es9-267366.html
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://epicentrk.ua/ua/shop/kholodylnyk-samsung-rb38c676es9-u.html
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38c676es9-ua.html
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/ua/samsung-rb38c676es9-ua/p437472809/
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38c676es9/
+  label_model: RB38C676ES9/UA
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/holodilniki_samsung_rb38c676eelua.html
+  label_model: RB38C676EEL
+  label_source: url_slug
+- url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676eel-ua.html
+  label_model: RB38C676EEL
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38c676eel/
+  label_model: RB38C676EEL
+  label_source: url_slug
+- url: https://www.samsung.com/ua/refrigerators/bottom-mount-freezer/bottom-mount-freezer-with-smartthings-ai-energy-mo-385l-beige-rb38c676eel-ua/
+  label_model: RB38C676EEL
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38c676eel-ua-m130935.html
+  label_model: RB38C676EEL
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/holodilniki_samsung_rb38c676eb1ua.html
+  label_model: RB38C676EB1
+  label_source: url_slug
+- url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676eb1-ua.html
+  label_model: RB38C676EB1
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38c676eb1/
+  label_model: RB38C676EB1
+  label_source: url_slug
+- url: https://www.samsung.com/ua/refrigerators/bottom-mount-freezer/bottom-mount-freezer-with-smartthings-ai-energy-mo-385l-black-rb38c676eb1-ua/
+  label_model: RB38C676EB1
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38c676eb1-ua.html
+  label_model: RB38C676EB1
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/holodilniki_samsung_rb38c676eelua.html
+  label_model: RB38C676EEL/UA
+  label_source: url_slug
+- url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676eel-ua.html
+  label_model: RB38C676EEL/UA
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38c676eel/
+  label_model: RB38C676EEL/UA
+  label_source: url_slug
+- url: https://www.samsung.com/ua/refrigerators/bottom-mount-freezer/bottom-mount-freezer-with-smartthings-ai-energy-mo-385l-beige-rb38c676eel-ua/
+  label_model: RB38C676EEL/UA
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38c676eel-ua-m130935.html
+  label_model: RB38C676EEL/UA
+  label_source: url_slug
+notes: []

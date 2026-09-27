@@ -1,0 +1,45 @@
+brand: Samsung
+model: RB38T600FSA/UA
+needs_review: true
+manufacturer_url: https://www.samsung.com/ua/support/model/RB38T600FSA/UA/
+ean: null
+specs: {}
+hard_negatives:
+- model: RB38T600FWW
+  evidence_url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38t600fww-ua-2.html
+  evidence_title: ua holodilniki holodil nik samsung rb38t600fww ua 2 html
+  verified_exists: true
+- model: RB38T600ESA
+  evidence_url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38t600esa/
+  evidence_title: ua bt holodilniki samsung rb38t600esa
+  verified_exists: true
+- model: RB38T600EB1
+  evidence_url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38t600eb1/
+  evidence_title: ua bt holodilniki samsung rb38t600eb1
+  verified_exists: true
+labeled_pages:
+- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38t600fsa-ua-1.html
+  label_model: RB38T600FSA/UA
+  label_source: url_slug
+- url: https://eldorado.ua/uk/holodilinik-samsung-rb38-t600-fsaua/p71381273/
+  label_model: RB38T600FSA/UA
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38t600fsa/
+  label_model: RB38T600FSA/UA
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38t600fww-ua-2.html
+  label_model: RB38T600FWW
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38t600esa/
+  label_model: RB38T600ESA
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38t600esa.html
+  label_model: RB38T600ESA
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38t600eb1/
+  label_model: RB38T600EB1
+  label_source: url_slug
+notes:
+- 'https://samsung.com/ua/refrigerators/bottom-mount-freezer/rb7300t-spacemax-400l-silver-rb38t600fsa-ua: identity different
+  (model_not_on_page)'
+- manufacturer page found but no critical specs extracted

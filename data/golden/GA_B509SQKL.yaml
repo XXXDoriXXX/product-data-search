@@ -1,0 +1,34 @@
+brand: LG
+model: GA-B509SQKL
+needs_review: true
+manufacturer_url: null
+ean: null
+specs: {}
+hard_negatives:
+- model: GAB509SQKM
+  evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SQKM
+  evidence_title: ua refrigerators lg GA B509SQKM
+  verified_exists: true
+- model: GAB509SEKM
+  evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SEKM
+  evidence_title: ua refrigerators lg GA B509SEKM
+  verified_exists: true
+- model: GAB509SLKM
+  evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SLKM
+  evidence_title: ua refrigerators lg GA B509SLKM
+  verified_exists: true
+labeled_pages:
+- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SQKM
+  label_model: GAB509SQKM
+  label_source: url_slug
+- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SEKM
+  label_model: GAB509SEKM
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-lg-ga-b509sekm.html
+  label_model: GAB509SEKM
+  label_source: url_slug
+- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SLKM
+  label_model: GAB509SLKM
+  label_source: url_slug
+notes:
+- manufacturer page not found by discovery, site adapter or site search

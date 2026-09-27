@@ -1,0 +1,67 @@
+brand: LG
+model: GA-B509SQKM
+needs_review: true
+manufacturer_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SQKM
+ean: null
+specs:
+  energy_class:
+    label: Клас енергоспоживання
+    value: A++
+    value_num: null
+    unit: null
+  noise_level:
+    label: Рівень шуму, Дб
+    value: '36'
+    value_num: 36.0
+    unit: dB
+  freezer_volume:
+    label: Об’єм корисний (морозильна камера), л
+    value: '107'
+    value_num: 107.0
+    unit: l
+  fridge_volume:
+    label: Об’єм корисний (холодильна камера), л
+    value: '277'
+    value_num: 277.0
+    unit: l
+  width:
+    label: Розміри, без упаковки (ШхВхГ), мм
+    value: '59.5'
+    value_num: 59.5
+    unit: cm
+  height:
+    label: Розміри, без упаковки (ШхВхГ), мм
+    value: '203'
+    value_num: 203.0
+    unit: cm
+  depth:
+    label: Розміри, без упаковки (ШхВхГ), мм
+    value: '68.2'
+    value_num: 68.2
+    unit: cm
+hard_negatives:
+- model: GAB509SEKM
+  evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SEKM
+  evidence_title: ua refrigerators lg GA B509SEKM
+  verified_exists: true
+- model: GAB509SLKM
+  evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SLKM
+  evidence_title: ua refrigerators lg GA B509SLKM
+  verified_exists: true
+labeled_pages:
+- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SQKM
+  label_model: GA-B509SQKM
+  label_source: url_slug
+- url: https://eldorado.ua/uk/holodilinik-lg-ga-b-509-sqkm-71284326/p71284326/
+  label_model: GA-B509SQKM
+  label_source: url_slug
+- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SEKM
+  label_model: GAB509SEKM
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-lg-ga-b509sekm.html
+  label_model: GAB509SEKM
+  label_source: url_slug
+- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SLKM
+  label_model: GAB509SLKM
+  label_source: url_slug
+notes: []

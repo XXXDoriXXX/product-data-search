@@ -15,6 +15,17 @@ from pds.service.schemas import Freshness, ProductAnswer, ProductQuery, SourceRe
 MODEL = normalize_model("RB38T600FSA/UA", "Samsung")
 
 
+def test_sibling_cores_skip_truncated_and_extended_codes() -> None:
+    bosch = normalize_model("WAN28263UA", "Bosch")
+    hits = [
+        SearchHit(url="https://a.ua/1", title="Bosch WAN28263 пральна", provider="t"),
+        SearchHit(url="https://a.ua/2", title="Bosch WAN28263UA11", provider="t"),
+        SearchHit(url="https://a.ua/3", title="Bosch WAN28264UA", provider="t"),
+    ]
+    counts, _ = sibling_cores(bosch, hits)
+    assert set(counts) == {"WAN28264UA"}
+
+
 def test_sibling_cores_reads_titles_and_slugs() -> None:
     hits = [
         SearchHit(
@@ -26,7 +37,7 @@ def test_sibling_cores_reads_titles_and_slugs() -> None:
         SearchHit(url="https://shop.ua/z", title="Пральна машина Samsung WW80T4020EE", provider="t"),
     ]
     counts, evidence = sibling_cores(MODEL, hits)
-    assert set(counts) == {"RB38T603FSA", "RB38T600FWW/UA"}
+    assert set(counts) == {"RB38T603FSA", "RB38T600FWW"}
     assert evidence["RB38T603FSA"].url == "https://ek.ua/x"
 
 

@@ -1,0 +1,44 @@
+brand: Bosch
+model: SMS4HVI33E
+needs_review: true
+manufacturer_url: null
+ean: null
+specs: {}
+hard_negatives:
+- model: SMS4HVI02E
+  evidence_url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4hvi02e/
+  evidence_title: ua bt posudomoechnye mashiny bosch sms4hvi02e
+  verified_exists: true
+labeled_pages:
+- url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4hvi33e/
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://www.manualslib.com/manual/2834788/Bosch-Sms4hvi33e.html
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://www.manua.ls/bosch/sms4hvi33e/manual
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://luckylink.kiev.ua/ua/bosch-sms4hvi33e/
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://vse.ua/md/bosch-sms4hvi33e-4422729/
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://icecat.biz/uk/p/bosch/sms4hvi33e/serie+4-dishwashers-4242005198634-sms4hvi33e-87046809.html
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://www.manualslib.com/products/Bosch-Sms4hvi33e-12888998.html
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://www.manualscat.com/uk/bosch-sms4hvi33e-%D0%BF%D0%BE%D1%81%D1%96%D0%B1%D0%BD%D0%B8%D0%BA
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://megahit.com.ua/posudomoechnaya-mashina-bosch-sms4hvi33e/p21837/
+  label_model: SMS4HVI33E
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4hvi02e/
+  label_model: SMS4HVI02E
+  label_source: url_slug
+notes:
+- manufacturer page not found by discovery, site adapter or site search

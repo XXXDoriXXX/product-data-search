@@ -1,0 +1,73 @@
+brand: Gorenje
+model: NRK6192AXL4
+needs_review: true
+manufacturer_url: null
+ean: null
+specs: {}
+hard_negatives:
+- model: NRK6192AS4
+  evidence_url: https://comfy.ua/ua/holodil-nik-gorenje-nrk6192as4.html
+  evidence_title: ua holodil nik gorenje nrk6192as4 html
+  verified_exists: true
+- model: NRK6192ABK4
+  evidence_url: https://comfy.ua/ua/holodil-nik-gorenje-nrk6192abk4.html
+  evidence_title: ua holodil nik gorenje nrk6192abk4 html
+  verified_exists: true
+- model: NRK6192AW4
+  evidence_url: https://allo.ua/ua/holodilniki/holodil-nik-gorenje-nrk6192aw4.html
+  evidence_title: ua holodilniki holodil nik gorenje nrk6192aw4 html
+  verified_exists: true
+labeled_pages:
+- url: https://comfy.ua/ua/holodil-nik-gorenje-nrk-6192-axl4.html
+  label_model: NRK6192AXL4
+  label_source: url_slug
+- url: https://eldorado.ua/uk/holodilinik-gorenje-nrk6192-axl4/p71466873/
+  label_model: NRK6192AXL4
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/gorenje-nrk6192axl4.html
+  label_model: NRK6192AXL4
+  label_source: url_slug
+- url: https://epicentrk.ua/ua/shop/kholodylnyk-gorenje-nrk6192axl4.html
+  label_model: NRK6192AXL4
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/gorenje-nrk6192axl4/
+  label_model: NRK6192AXL4
+  label_source: url_slug
+- url: https://comfy.ua/ua/holodil-nik-gorenje-nrk6192as4.html
+  label_model: NRK6192AS4
+  label_source: url_slug
+- url: https://eldorado.ua/uk/holodilnik-gorenje-nrk6192as4/p71467473/
+  label_model: NRK6192AS4
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/gorenje-nrk6192as4/
+  label_model: NRK6192AS4
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-gorenje-nrk6192as4.html
+  label_model: NRK6192AS4
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-gorenje-nrk6192as4-m97843.html
+  label_model: NRK6192AS4
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/holodilniki_gorenje_nrk_6192_abk4.html
+  label_model: NRK6192ABK4
+  label_source: url_slug
+- url: https://comfy.ua/ua/holodil-nik-gorenje-nrk6192abk4.html
+  label_model: NRK6192ABK4
+  label_source: url_slug
+- url: https://eldorado.ua/uk/holodilnik-gorenje-nrk6192abk4/p71466649/
+  label_model: NRK6192ABK4
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/gorenje-nrk6192abk4/
+  label_model: NRK6192ABK4
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/gorenje-nrk6192abk4.html
+  label_model: NRK6192ABK4
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-gorenje-nrk-6192-aw4-f00250001.html
+  label_model: NRK6192AW4
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/holodil-nik-gorenje-nrk6192aw4.html
+  label_model: NRK6192AW4
+  label_source: url_slug
+notes:
+- manufacturer page not found by discovery, site adapter or site search

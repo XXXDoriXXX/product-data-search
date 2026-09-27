@@ -1,0 +1,82 @@
+brand: LG
+model: F2J3WN0W
+needs_review: true
+manufacturer_url: https://www.lg.com/ua/washing-machines/lg-F2J3WN0W
+ean: null
+specs:
+  max_load:
+    label: Максимальне завантаження при пранні, кг
+    value: '6.5'
+    value_num: 6.5
+    unit: kg
+  width:
+    label: Розміри пакування (ШхВхГ), мм
+    value: '66'
+    value_num: 66.0
+    unit: cm
+  height:
+    label: Розміри пакування (ШхВхГ), мм
+    value: '89'
+    value_num: 89.0
+    unit: cm
+  depth:
+    label: Розміри пакування (ШхВхГ), мм
+    value: '54'
+    value_num: 54.0
+    unit: cm
+  energy_class:
+    label: Клас енергоефективності (Прання)
+    value: A+++
+    value_num: null
+    unit: null
+hard_negatives:
+- model: F2J3WS8W
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
+  evidence_title: ua stiralnye mashiny stiral naja mashina lg f2j3ws8w 6 5 kg html
+  verified_exists: true
+- model: F2J3WY5WE
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-avtomaticheskaja-lg-f2j3wy5we.html
+  evidence_title: ua stiralnye mashiny stiral naja mashina avtomaticheskaja lg f2j3wy5we html
+  verified_exists: true
+- model: F2J3WS2W
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws2w-1-26502531.html
+  evidence_title: ua stiralnye mashiny stiral naja mashina lg f2j3ws2w 1 26502531 html
+  verified_exists: true
+labeled_pages:
+- url: https://www.lg.com/ua/washing-machines/lg-F2J3WN0W
+  label_model: F2J3WN0W
+  label_source: url_slug
+- url: https://eldorado.ua/uk/pralina-mashina-lg-f2-j3-wn0-w/p71269322/
+  label_model: F2J3WN0W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-uzkaja-lg-f2j3ws8w.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-frontal-naja-f2j3ws8w.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-avtomaticheskaja-lg-f2j3wy5we.html
+  label_model: F2J3WY5WE
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/lg_f2j3ws2w/p203326309/
+  label_model: F2J3WS2W
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/ua/lg_f2j3ws2w/p203326309/
+  label_model: F2J3WS2W
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/lg-f2j3ws2w/
+  label_model: F2J3WS2W
+  label_source: url_slug
+- url: https://comfy.ua/ua/stiral-naja-mashina-lg-f2j3ws2w.html
+  label_model: F2J3WS2W
+  label_source: url_slug
+- url: https://comfy.ua/stiral-naja-mashina-lg-f2j3ws2w.html
+  label_model: F2J3WS2W
+  label_source: url_slug
+notes: []

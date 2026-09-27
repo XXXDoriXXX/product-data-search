@@ -1,0 +1,54 @@
+brand: Bosch
+model: SMS4IKC62T
+needs_review: true
+manufacturer_url: https://www.bosch-home.ua/uk/mkt-product/posudomyini-mashyny/okremostoiachi-posudomyini-mashyny/posudomyini-mashyny-shyrynoiu-60sm/SMS4IKC62T
+ean: 04242005346790
+specs:
+  height:
+    label: Розміри (ВхШхГ)
+    value: '84.5'
+    value_num: 84.5
+    unit: cm
+  width:
+    label: Розміри (ВхШхГ)
+    value: '60'
+    value_num: 60.0
+    unit: cm
+  depth:
+    label: Розміри (ВхШхГ)
+    value: '60'
+    value_num: 60.0
+    unit: cm
+  energy_class:
+    label: Клас енергоефективності (Директива (ЄС) 2017/1369)
+    value: D
+    value_num: null
+    unit: null
+  noise_level:
+    label: Рівень шуму (клас)
+    value: C
+    value_num: null
+    unit: null
+hard_negatives:
+- model: SMS4IKC62T11
+  evidence_url: https://allo.ua/ua/otdel-no-stojaschie-posudomoechnye-mashiny/posudomoechnaja-mashina-bosch-sms4ikc62t-1-1.html
+  evidence_title: Посудомийна машина Bosch SMS4IKC62T ua otdel no stojaschie posudomoechnye mashiny posudomoechnaja mashina
+    bosch sms4ikc62t 1 1 html
+  verified_exists: true
+labeled_pages:
+- url: https://www.bosch-home.ua/uk/mkt-product/posudomyini-mashyny/okremostoiachi-posudomyini-mashyny/posudomyini-mashyny-shyrynoiu-60sm/SMS4IKC62T
+  label_model: SMS4IKC62T
+  label_source: url_slug
+- url: https://allo.ua/ua/otdel-no-stojaschie-posudomoechnye-mashiny/posudomijna-mashina-bosch-sms4ikc62t.html
+  label_model: SMS4IKC62T
+  label_source: url_slug
+- url: https://epicentrk.ua/ua/shop/posudomyina-mashyna-bosch-serie-4-sms4ikc62t.html
+  label_model: SMS4IKC62T
+  label_source: url_slug
+- url: https://eldorado.ua/uk/posudomoechnaya-mashina-bosch-sms4ikc62t/p71477473/
+  label_model: SMS4IKC62T
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4ikc62t/
+  label_model: SMS4IKC62T
+  label_source: url_slug
+notes: []

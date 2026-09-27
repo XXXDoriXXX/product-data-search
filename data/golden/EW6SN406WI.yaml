@@ -1,0 +1,73 @@
+brand: Electrolux
+model: EW6SN406WI
+needs_review: true
+manufacturer_url: null
+ean: null
+specs: {}
+hard_negatives:
+- model: EW6SN406WP
+  evidence_url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/electrolux-ew6sn406wp/
+  evidence_title: ua bt stiralnye i sushilnye mashiny electrolux ew6sn406wp
+  verified_exists: true
+- model: EW6SN406BPI
+  evidence_url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/electrolux-ew6sn406bpi/
+  evidence_title: ua bt stiralnye i sushilnye mashiny electrolux ew6sn406bpi
+  verified_exists: true
+- model: EW6SN406BP
+  evidence_url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/electrolux-ew6sn406bp/
+  evidence_title: ua bt stiralnye i sushilnye mashiny electrolux ew6sn406bp
+  verified_exists: true
+labeled_pages:
+- url: https://www.manualslib.com/manual/3746692/Electrolux-Ew6sn406wi.html
+  label_model: EW6SN406WI
+  label_source: url_slug
+- url: https://www.notice-facile.com/en/manual/1040741/electrolux+ew6sn406wi
+  label_model: EW6SN406WI
+  label_source: url_slug
+- url: https://www.manualslib.com/products/Electrolux-Ew6sn406wi-14552328.html
+  label_model: EW6SN406WI
+  label_source: url_slug
+- url: https://www.manua.ls/electrolux/ew6sn406wi/manual
+  label_model: EW6SN406WI
+  label_source: url_slug
+- url: https://www.manua.ls/electrolux/ew6sn406wi/specifications
+  label_model: EW6SN406WI
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/electrolux-ew6sn406wp/
+  label_model: EW6SN406WP
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-electrolux-ew6sn406wp.html
+  label_model: EW6SN406WP
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/electrolux-ew6sn406bpi/
+  label_model: EW6SN406BPI
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-electrolux-ew6sn406bpi.html
+  label_model: EW6SN406BPI
+  label_source: url_slug
+- url: https://ek.ua/ua/ELECTROLUX-PERFECTCARE-600-EW6SN406BPI.htm
+  label_model: EW6SN406BPI
+  label_source: url_slug
+- url: https://prom.ua/ua/Stiralnaya-mashina-electrolux-ew6sn406bpi.html
+  label_model: EW6SN406BPI
+  label_source: url_slug
+- url: https://www.luxhub.com.ua/product/pralna-mashyna-electrolux-ew6sn406bpi/
+  label_model: EW6SN406BPI
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/electrolux-ew6sn406bp/
+  label_model: EW6SN406BP
+  label_source: url_slug
+- url: https://davi.com.ua/pralna-mashyna-avtomatychna-electrolux-ew6sn406bp/
+  label_model: EW6SN406BP
+  label_source: url_slug
+- url: https://stls.store/uk/electrolux-ew6sn406bp-p923330c808.html
+  label_model: EW6SN406BP
+  label_source: url_slug
+- url: https://electrone.com.ua/velika-pobutova-tehn-ka/praln-mashini/uk-pralna-mashina-avtomatichna-electrolux-ew6sn406bp
+  label_model: EW6SN406BP
+  label_source: url_slug
+- url: https://stylus.ua/uk/electrolux-ew6sn406bp-p923330c808.html
+  label_model: EW6SN406BP
+  label_source: url_slug
+notes:
+- manufacturer page not found by discovery, site adapter or site search

@@ -1,0 +1,38 @@
+brand: Indesit
+model: OMTWSE 61051 WK UA
+needs_review: true
+manufacturer_url: null
+ean: null
+specs: {}
+hard_negatives: []
+labeled_pages:
+- url: https://www.foxtrot.com.ua/uk/shop/stiralki_indesit_omtwse-61051-wk-ua.html
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+- url: https://comfy.ua/ua/stiral-naja-mashina-indesit-omtwse-61051-wk-ua.html
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-indesit-omtwse-61051-wk-ua-1-18003293.html
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+- url: https://epicentrk.ua/ua/shop/stiralnaya-mashina-indesit-stiralnaya-mashina-indesit-omtwse-61051-wk-ua.html
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-uzkaja-indesit-omtwse-61051-wk-eu-ua.html
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/ua/indesit-omtwse61051wkua/p248379733/
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+- url: https://eldorado.ua/uk/pralina-mashina-indesit-omtwse-61051-wk-ua/p71293487/
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/indesit-omtwse-61051-wk-eu/
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/indesit-omtwse-61051-wk-ua/
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
+notes:
+- manufacturer page not found by discovery, site adapter or site search
+- no neighbouring models found by search, URL index or discovered pages
