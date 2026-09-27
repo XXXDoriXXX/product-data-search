@@ -27,7 +27,7 @@ class SiteSearchService:
             if intent not in adapter.searchable_for and Intent.ALL not in adapter.searchable_for:
                 continue
             config = self._domains.get(adapter.domain)
-            if config is None:
+            if config is None or not config.site_search:
                 continue
             if (
                 config.source_type == SourceType.MANUFACTURER

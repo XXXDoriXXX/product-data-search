@@ -1,3 +1,4 @@
+import html
 import json
 import re
 from collections.abc import Iterator
@@ -121,6 +122,7 @@ def _reviews_from(value: Any) -> list[ReviewData]:
         if not isinstance(review, dict):
             continue
         body = _text_of(review.get("reviewBody") or review.get("description"))
+        body = html.unescape(body) if body else body
         if not body:
             continue
         rating = _dict(review.get("reviewRating"))
@@ -170,7 +172,9 @@ def record_from_json_ld(tree: HtmlElement, url: str) -> ExtractedRecord | None:
         for k in ("gtin", "gtin13", "gtin12", "gtin8", "gtin14", "ean", "isbn")
         if product.get(k)
     ]
-    model_strings = [s for s in (_text_of(product.get("mpn")), _text_of(product.get("model"))) if s]
+    identifiers = [s for s in (_text_of(product.get("mpn")), _text_of(product.get("model"))) if s]
+    model_strings = [s for s in identifiers if not s.replace(" ", "").isdigit()]
+    gtins += [s for s in identifiers if s.replace(" ", "").isdigit()]
     rating = _dict(product.get("aggregateRating"))
     return ExtractedRecord(
         url=url,
@@ -272,7 +276,7 @@ def record_from_microdata(tree: HtmlElement, url: str) -> ExtractedRecord | None
         extractor="microdata",
         title=first("name"),
         brand=brand,
-        model_strings=[s for s in (first("mpn"), first("model")) if s],
+        model_strings=[s for s in (first("mpn"), first("model")) if s and not s.replace(" ", "").isdigit()],
         gtins=[s for s in (first("gtin13"), first("gtin"), first("gtin12"), first("gtin8")) if s],
         specs=specs,
         offers=offers,

@@ -21,3 +21,10 @@ def test_registry_lists_manufacturer_sites_per_brand() -> None:
 def test_domain_of_strips_www_and_mobile_prefixes() -> None:
     assert domain_of("https://www.foxtrot.com.ua/uk/shop/x.html") == "foxtrot.com.ua"
     assert domain_of("https://m.rozetka.com.ua/x") == "rozetka.com.ua"
+
+
+def test_site_search_can_be_disabled_per_domain() -> None:
+    registry = DomainRegistry.load(get_settings().domains_dir)
+    comfy = registry.get("comfy.ua")
+    assert comfy is not None
+    assert comfy.site_search is False

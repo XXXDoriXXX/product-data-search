@@ -310,3 +310,14 @@ def test_attribute_keys_prefer_specific_patterns(label: str, value: str, key: st
 def test_markup_is_stripped_from_values() -> None:
     value = get_attribute_catalog().normalize("Комплектація", "Холодильник<br />Інструкція<b>!</b>")[0]
     assert value.value_text == "Холодильник; Інструкція!"
+
+
+def test_numeric_mpn_is_treated_as_barcode_and_review_entities_decoded() -> None:
+    html_page = """<html><head><script type="application/ld+json">{"@type": "Product", "name": "Samsung X",
+    "mpn": "8806090962172", "review": [{"@type": "Review", "reviewBody": "It&#x27;s quiet"}]}</script></head>
+    <body><h1>Samsung X</h1></body></html>"""
+    record = extract_structured("https://shop.ua/x", html_page)
+    assert record is not None
+    assert record.model_strings == []
+    assert "8806090962172" in record.gtins
+    assert record.reviews[0].text == "It's quiet"

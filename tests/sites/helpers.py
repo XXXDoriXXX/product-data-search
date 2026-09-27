@@ -14,5 +14,11 @@ def fixture_text(domain: str, name: str) -> str:
     return raw.decode("utf-8")
 
 
-def fixture_client(domain: str, mapping: dict[str, str]) -> FixtureFetchClient:
-    return FixtureFetchClient({url: fixture_text(domain, name) for url, name in mapping.items()})
+def fixture_client(domain: str, mapping: dict[str, str | tuple[int, str]]) -> FixtureFetchClient:
+    pages: dict[str, str | Path | tuple[int, str]] = {}
+    for url, entry in mapping.items():
+        if isinstance(entry, tuple):
+            pages[url] = (entry[0], fixture_text(domain, entry[1]))
+        else:
+            pages[url] = fixture_text(domain, entry)
+    return FixtureFetchClient(pages)

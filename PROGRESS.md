@@ -41,9 +41,14 @@
 - [x] Словник атрибутів `data/attributes.yaml`: синоніми uk/ru/en, одиниці й конвертації (мм→см, кВт→Вт…), допуски, розбір габаритів ШхВхГ
 
 ## Етап 6 — Адаптери сайтів
-- [ ] Скрипт дослідження мережевих ендпоінтів (Patchright) і фікстури
-- [ ] 10 ритейлерів/агрегаторів + 8 сайтів виробників + generic
-- [ ] docs/sites/<domain>.md для кожного домену
+- [x] Скрипт дослідження мережевих ендпоінтів (`scripts/research_site.py`, Patchright) і фікстури
+- [x] Контракт адаптера з автодискавері, generic-адаптер (JSON-LD → таблиці → агент/LLM)
+- [x] rozetka.com.ua (JSON API), comfy.ua (SSR state), foxtrot.com.ua (HTML + JSON-LD), eldorado.ua (Redux state + comments API)
+- [ ] hotline.ua, allo.ua, moyo.ua (субагент)
+- [ ] epicentrk.ua, prom.ua, olx.ua (субагент)
+- [ ] samsung.com/ua, lg.com/ua, bosch-home.com.ua (субагент)
+- [ ] electrolux.ua, whirlpool.ua, indesit.ua, gorenje.ua, beko.ua (субагент)
+- [x] Прапорець `site_search` у конфігурації домену: пошук Comfy вимкнено, бо robots.txt забороняє `/api/`
 
 ## Етап 7 — Conflict resolution і review
 - [x] TruthFinder: підтримка 1 − Π(1 − довіра), штраф за конкурентне значення, довіра джерела = згладжене середнє впевненості його фактів

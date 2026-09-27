@@ -27,6 +27,7 @@ class DomainConfig(BaseModel):
     sitemap_max_urls: int = 200000
     use_for_specs: bool = True
     use_for_offers: bool = True
+    site_search: bool = True
     adapter: str | None = None
 
 
