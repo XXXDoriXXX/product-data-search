@@ -61,8 +61,10 @@
 - [x] HTTP API: /v1/search_product, /v1/get_specs, /v1/find_offers, /v1/get_reviews, /v1/search?q=, /v1/submit_judgment, /v1/submit_extraction, /v1/metrics/fetch, /review
 
 ## Етап 9 — MCP-сервер
-- [ ] search_product, get_specs, find_offers, get_reviews, submit_judgment, submit_extraction
-- [ ] Фрагменти конфігурації для Claude Code і Claude Desktop
+- [x] search_product, get_specs, find_offers, get_reviews, submit_judgment, submit_extraction (MCP SDK 2.x `MCPServer`, stdio і streamable-http)
+- [x] Відповідь кожного інструмента: confidence, sources, fetched_at, needs_judgment; інструкції сервера й описи пояснюють агенту, коли й як виносити вердикт
+- [x] `.mcp.json` для Claude Code, фрагменти для Claude Code і Claude Desktop у README; `scripts/mcp_smoke.py` (реальний stdio-запуск)
+- [x] Тести: MCP-клієнт in-process → MCP-сервер → HTTP API → оркестратор на фікстурах
 
 ## Етап 10 — Eval
 - [ ] seed_models, golden set (needs_review: true), hard negatives, `make eval`, звіт
