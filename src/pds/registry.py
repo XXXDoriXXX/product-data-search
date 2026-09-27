@@ -12,6 +12,7 @@ from pds.domain import SourceType
 
 class DomainConfig(BaseModel):
     domain: str
+    aliases: list[str] = Field(default_factory=list)
     source_type: SourceType
     display_name: str | None = None
     brand: str | None = None
@@ -34,6 +35,7 @@ class DomainConfig(BaseModel):
 class DomainRegistry:
     def __init__(self, domains: list[DomainConfig]) -> None:
         self._by_domain = {d.domain: d for d in domains}
+        self._aliases = {alias: d for d in domains for alias in d.aliases}
 
     @classmethod
     def load(cls, directory: Path) -> "DomainRegistry":
@@ -47,12 +49,13 @@ class DomainRegistry:
         return list(self._by_domain.values())
 
     def get(self, domain: str) -> DomainConfig | None:
-        return self._by_domain.get(normalize_domain(domain))
+        key = normalize_domain(domain)
+        return self._by_domain.get(key) or self._aliases.get(key)
 
     def for_url(self, url: str) -> DomainConfig | None:
         host = normalize_domain(urlsplit(url).hostname or "")
         while host:
-            config = self._by_domain.get(host)
+            config = self._by_domain.get(host) or self._aliases.get(host)
             if config is not None:
                 return config
             if "." not in host:

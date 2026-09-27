@@ -1,4 +1,6 @@
 domain: bosch-home.ua
+aliases:
+  - bosch-home.com.ua
 path_prefix: /uk/
 source_type: manufacturer
 brand: Bosch

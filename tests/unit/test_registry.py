@@ -28,3 +28,11 @@ def test_site_search_can_be_disabled_per_domain() -> None:
     comfy = registry.get("comfy.ua")
     assert comfy is not None
     assert comfy.site_search is False
+
+
+def test_domain_aliases_resolve_to_the_real_site() -> None:
+    registry = DomainRegistry.load(get_settings().domains_dir)
+    config = registry.for_url("https://www.bosch-home.com.ua/uk/mkt-product/WAN28263UA")
+    assert config is not None
+    assert config.domain == "bosch-home.ua"
+    assert registry.get("bosch-home.com.ua") is config

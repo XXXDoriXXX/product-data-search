@@ -46,7 +46,7 @@
 - [x] rozetka.com.ua (JSON API), comfy.ua (SSR state), foxtrot.com.ua (HTML + JSON-LD), eldorado.ua (Redux state + comments API)
 - [x] hotline.ua (Nuxt state, офери всіх магазинів), allo.ua (Nuxt state), moyo.ua (HTML + microdata)
 - [x] epicentrk.ua (Nuxt state), prom.ua (Apollo cache, ескалація на браузер при SSR-заглушці), olx.ua (публічний JSON API, б/у офери з містом, без персональних даних)
-- [ ] samsung.com/ua, lg.com/ua, bosch-home.com.ua (субагент)
+- [x] samsung.com/ua (HTML + JSON-LD, card API), lg.com/ua (HTML + reviews API), bosch-home.ua (Next.js JSON, EAN; bosch-home.com.ua — аліас)
 - [ ] electrolux.ua, whirlpool.ua, indesit.ua, gorenje.ua, beko.ua (субагент)
 - [x] Політика robots.txt (ADR 0006): правила `User-agent: *`; site-search comfy, hotline, moyo, epicentrk, prom вимкнено прапорцем `site_search`
 
@@ -78,6 +78,8 @@
 - [ ] README, docs/architecture.md (Mermaid), reports/final.md
 
 ## Журнал рішень
+- Частина моделей-прикладів знята з сайтів виробників (RB38T600FSA, F2J3WS2W, GA-B509SQKL, SMS4HVI33E, WW80T4020EE); у seed-список додано живі моделі (RB38C676ES9/UA, GA-B509SQKM, F2J3WN0W, SMS4IKC62T), щоб точність атрибутів проти виробника була вимірною.
+- Домени з редиректом описуються `aliases` у конфігурації (bosch-home.com.ua → bosch-home.ua).
 - robots.txt перевіряється у фетчері для кожного URL (ADR 0006); значення «●» у характеристиках → yes; «без упаковки» не відкидається фільтром пакування.
 - Усі app-сервіси compose використовують один образ `pds-app` (інакше compose збирав його чотири рази).
 - Габарити/вага «в упаковці» не мапляться на габарити товару (`excluded_label_patterns`), HTML у значеннях очищається.

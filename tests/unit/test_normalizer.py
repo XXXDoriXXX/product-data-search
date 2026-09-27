@@ -40,7 +40,12 @@ def test_normalize_model_canonicalizes_brand_aliases() -> None:
 
 
 def test_glued_tail_is_not_split_for_brands_without_that_rule() -> None:
-    assert normalize_model("RB38T600FSAUA", "Samsung").core == "RB38T600FSAUA"
+    assert normalize_model("SMS4HVI33EUA", "Bosch").core == "SMS4HVI33EUA"
+
+
+def test_samsung_glued_market_tails_are_split() -> None:
+    assert normalize_model("WW80FG5L32AELE", "Samsung").full == "WW80FG5L32AE/LE"
+    assert normalize_model("RB50DG601EB1UA", "Samsung").full == "RB50DG601EB1/UA"
 
 
 def test_glued_tail_never_leaves_a_too_short_core() -> None:
