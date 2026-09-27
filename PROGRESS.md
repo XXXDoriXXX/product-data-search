@@ -34,10 +34,11 @@
 - [ ] Site-search адаптери підключаються в етапі 6
 
 ## Етап 5 — Extraction
-- [ ] JSON-LD і microdata (Product, Offer, AggregateRating, Review)
-- [ ] HTML → Markdown з обрізанням до релевантних блоків
-- [ ] Generic екстрактор зі схемою, submit_extraction, опційний LLM на сервері
-- [ ] Нормалізація атрибутів і одиниць
+- [x] JSON-LD і microdata (Product, Offer, AggregateOffer, AggregateRating, Review, BreadcrumbList), перевірено на реальних сторінках hotline і brain
+- [x] Таблиці/dl характеристик лише всередині блоків із «spec/характ/param» або після заголовка «Характеристики»
+- [x] HTML → Markdown з обрізанням до релевантних блоків (≤12k символів)
+- [x] Схема `ExtractionPayload` для агента/LLM, `record_from_payload`; LLM-провайдери anthropic/gemini/ollama за інтерфейсом, `agent` за замовчуванням; вміст сторінки в `<page_content>`
+- [x] Словник атрибутів `data/attributes.yaml`: синоніми uk/ru/en, одиниці й конвертації (мм→см, кВт→Вт…), допуски, розбір габаритів ШхВхГ
 
 ## Етап 6 — Адаптери сайтів
 - [ ] Скрипт дослідження мережевих ендпоінтів (Patchright) і фікстури
@@ -62,6 +63,7 @@
 - [ ] README, docs/architecture.md (Mermaid), reports/final.md
 
 ## Журнал рішень
+- Реальні сторінки rozetka, comfy, hotline, brain, samsung.com/ua віддаються через L1 curl_cffi з домашнього IP; JSON-LD дає ціну/відгуки/хлібні крихти, але не характеристики — їх беруть адаптери (етап 6).
 - Сторінки-порівняння (дві моделі в title) ідуть на судження (`multiple_models_in_title`).
 - Фікстури Serper/Brave побудовані за документованою схемою відповіді (ключів немає); відповідь SearXNG записана з реального запиту.
 - ADR 0003: same_variant з ринковим/порожнім суфіксом дає ціни лише для UA-ринку.
