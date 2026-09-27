@@ -47,7 +47,7 @@
 - [x] hotline.ua (Nuxt state, офери всіх магазинів), allo.ua (Nuxt state), moyo.ua (HTML + microdata)
 - [x] epicentrk.ua (Nuxt state), prom.ua (Apollo cache, ескалація на браузер при SSR-заглушці), olx.ua (публічний JSON API, б/у офери з містом, без персональних даних)
 - [x] samsung.com/ua (HTML + JSON-LD, card API), lg.com/ua (HTML + reviews API), bosch-home.ua (Next.js JSON, EAN; bosch-home.com.ua — аліас)
-- [ ] electrolux.ua, whirlpool.ua, indesit.ua, gorenje.ua, beko.ua (субагент)
+- [x] electrolux.ua (HTML + store API), whirlpool.com.ua (аліас whirlpool.ua), indesit.ua (платформа Whirlpool), ua.gorenje.com (аліас gorenje.ua; EAN, відгуки), beko.com/ua-uk (аліас beko.ua)
 - [x] Політика robots.txt (ADR 0006): правила `User-agent: *`; site-search comfy, hotline, moyo, epicentrk, prom вимкнено прапорцем `site_search`
 
 ## Етап 7 — Conflict resolution і review

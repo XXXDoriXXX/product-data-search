@@ -1,4 +1,6 @@
 domain: beko.com
+aliases:
+  - beko.ua
 source_type: manufacturer
 brand: Beko
 display_name: Beko Україна

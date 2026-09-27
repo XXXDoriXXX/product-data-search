@@ -1,4 +1,6 @@
 domain: whirlpool.com.ua
+aliases:
+  - whirlpool.ua
 source_type: manufacturer
 brand: Whirlpool
 display_name: Whirlpool Україна

@@ -1,4 +1,6 @@
 domain: ua.gorenje.com
+aliases:
+  - gorenje.ua
 source_type: manufacturer
 brand: Gorenje
 display_name: Gorenje Україна

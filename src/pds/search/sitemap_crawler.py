@@ -163,6 +163,8 @@ class SitemapCrawler:
             if body is None:
                 continue
             children, urls = parse_sitemap(body)
+            if not children and not urls:
+                log.warning("sitemap_empty", url=sitemap, bytes=len(body))
             queue.extend(c for c in children if not filters or any(f.search(c) for f in filters))
             for item in urls:
                 yield item
