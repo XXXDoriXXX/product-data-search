@@ -44,11 +44,11 @@
 - [x] Скрипт дослідження мережевих ендпоінтів (`scripts/research_site.py`, Patchright) і фікстури
 - [x] Контракт адаптера з автодискавері, generic-адаптер (JSON-LD → таблиці → агент/LLM)
 - [x] rozetka.com.ua (JSON API), comfy.ua (SSR state), foxtrot.com.ua (HTML + JSON-LD), eldorado.ua (Redux state + comments API)
-- [ ] hotline.ua, allo.ua, moyo.ua (субагент)
+- [x] hotline.ua (Nuxt state, офери всіх магазинів), allo.ua (Nuxt state), moyo.ua (HTML + microdata)
 - [ ] epicentrk.ua, prom.ua, olx.ua (субагент)
 - [ ] samsung.com/ua, lg.com/ua, bosch-home.com.ua (субагент)
 - [ ] electrolux.ua, whirlpool.ua, indesit.ua, gorenje.ua, beko.ua (субагент)
-- [x] Прапорець `site_search` у конфігурації домену: пошук Comfy вимкнено, бо robots.txt забороняє `/api/`
+- [x] Політика robots.txt (ADR 0006): правила `User-agent: *`; site-search comfy, hotline, moyo вимкнено прапорцем `site_search`
 
 ## Етап 7 — Conflict resolution і review
 - [x] TruthFinder: підтримка 1 − Π(1 − довіра), штраф за конкурентне значення, довіра джерела = згладжене середнє впевненості його фактів
