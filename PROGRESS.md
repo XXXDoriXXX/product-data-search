@@ -1,0 +1,63 @@
+# PROGRESS
+
+Стан робіт за етапами. Кожен етап закривається зеленими `make test` і `make lint` та комітом.
+
+## Етап 1 — Каркас
+- [x] pyproject (uv, Python 3.12), структура `src/pds`, `tests/`
+- [x] docker-compose: Postgres 16 + pgvector + pg_trgm, Redis, SearXNG, api, worker, migrate
+- [x] Налаштування (`pds.config`), JSON-логи з trace_id і обліком вартості (`pds.observability`)
+- [x] Моделі БД і початкова міграція Alembic (розширення, GIN/trgm, HNSW)
+- [x] Protocol-інтерфейси: FetchClient/LevelFetcher/ProxyProvider, SearchProvider, LLMProvider; mock-реалізації в `pds.mocks`
+- [x] Конфіги: `config/domains.yaml`, `config/providers.yaml`, `data/source_trust.yaml`
+- [x] Makefile, GitHub Actions CI
+
+## Етап 2 — Ідентичність моделі
+- [ ] Нормалізатор (регістр, пробіли/дефіси/крапки, кирилиця→латиниця, ядро/суфікс)
+- [ ] brand_rules для брендів із seed-списку
+- [ ] GTIN/EAN з контрольною цифрою
+- [ ] Ієрархія доказів 1–5, вичерпні тести з hard negatives
+- [ ] Детермінований парсер рядка запиту (словник брендів + регулярка моделі)
+
+## Етап 3 — Fetcher cascade
+- [ ] L0 httpx, L1 curl_cffi, L2 Patchright, L3 Camoufox, L4 unblocker (вимкнений)
+- [ ] Детектор блокувань, автопідйом рівня, пам'ять рівня по домену
+- [ ] Cookie-harvesting у Redis (cookies + UA + сесія проксі)
+- [ ] Rate limiter (token bucket у Redis), проксі-інтерфейс (direct/static/rotating)
+- [ ] fetch-worker через Redis-чергу, метрики по доменах і рівнях
+
+## Етап 4 — Search layer
+- [ ] Канонікалізація і дедуплікація URL
+- [ ] Генерація multi-query
+- [ ] Провайдери: URL-індекс (sitemap), site-search, YML-фіди, SearXNG, Brave, Serper
+- [ ] Місячні бюджети провайдерів, SERP-кеш 7 днів (крім Brave), каскад discovery
+
+## Етап 5 — Extraction
+- [ ] JSON-LD і microdata (Product, Offer, AggregateRating, Review)
+- [ ] HTML → Markdown з обрізанням до релевантних блоків
+- [ ] Generic екстрактор зі схемою, submit_extraction, опційний LLM на сервері
+- [ ] Нормалізація атрибутів і одиниць
+
+## Етап 6 — Адаптери сайтів
+- [ ] Скрипт дослідження мережевих ендпоінтів (Patchright) і фікстури
+- [ ] 10 ритейлерів/агрегаторів + 8 сайтів виробників + generic
+- [ ] docs/sites/<domain>.md для кожного домену
+
+## Етап 7 — Conflict resolution і review
+- [ ] TruthFinder, групи копій, числові допуски, свіжість для цін
+- [ ] disputed → черга review, UI на FastAPI + HTMX, ground truth → довіра джерел
+
+## Етап 8 — Оркестратор і HTTP API
+- [ ] БЗ спочатку (точний збіг, BM25 + вектори, RRF, TTL), облік вартості, HTTP API
+
+## Етап 9 — MCP-сервер
+- [ ] search_product, get_specs, find_offers, get_reviews, submit_judgment, submit_extraction
+- [ ] Фрагменти конфігурації для Claude Code і Claude Desktop
+
+## Етап 10 — Eval
+- [ ] seed_models, golden set (needs_review: true), hard negatives, `make eval`, звіт
+
+## Етап 11 — Фіналізація
+- [ ] README, docs/architecture.md (Mermaid), reports/final.md
+
+## Журнал рішень
+- Хост-порти docker-compose винесено з типових (55432, 56379, 58888), бо 5432/6379 на машині розробки зайняті іншими стеками.

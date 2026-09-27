@@ -1,0 +1,23 @@
+from pds.config import get_settings
+from pds.domain import SourceType
+from pds.registry import DomainRegistry, domain_of
+
+
+def test_registry_resolves_subdomains_and_prefixes() -> None:
+    registry = DomainRegistry.load(get_settings().domains_file)
+    rozetka = registry.for_url("https://bt.rozetka.com.ua/ua/samsung_rb38t600fsa_ua/p123/")
+    assert rozetka is not None
+    assert rozetka.domain == "rozetka.com.ua"
+    assert registry.for_url("https://example.com/x") is None
+
+
+def test_registry_lists_manufacturer_sites_per_brand() -> None:
+    registry = DomainRegistry.load(get_settings().domains_file)
+    samsung = registry.manufacturers_for("samsung")
+    assert [d.domain for d in samsung] == ["samsung.com"]
+    assert samsung[0].source_type == SourceType.MANUFACTURER
+
+
+def test_domain_of_strips_www_and_mobile_prefixes() -> None:
+    assert domain_of("https://www.foxtrot.com.ua/uk/shop/x.html") == "foxtrot.com.ua"
+    assert domain_of("https://m.rozetka.com.ua/x") == "rozetka.com.ua"

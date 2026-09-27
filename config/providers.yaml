@@ -1,0 +1,35 @@
+search:
+  url_index:
+    enabled: true
+    monthly_requests: null
+    monthly_usd: 0
+  site_search:
+    enabled: true
+    monthly_requests: null
+    monthly_usd: 0
+  feeds:
+    enabled: true
+    monthly_requests: null
+    monthly_usd: 0
+  searxng:
+    enabled: true
+    monthly_requests: 20000
+    monthly_usd: 0
+    min_interval_s: 2.0
+    captcha_cooldown_s: 3600
+    engines: [bing, duckduckgo, brave, mojeek, google]
+  brave:
+    enabled: true
+    monthly_requests: 2000
+    monthly_usd: 0
+    cost_per_query_usd: 0
+  serper:
+    enabled: true
+    monthly_requests: 2500
+    monthly_usd: 3.0
+    cost_per_query_usd: 0.001
+    max_queries_per_request: 2
+unblocker:
+  enabled: false
+  monthly_requests: 1000
+  monthly_usd: 2.0
