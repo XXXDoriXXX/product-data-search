@@ -1,0 +1,18 @@
+domain: beko.com
+source_type: manufacturer
+brand: Beko
+display_name: Beko Україна
+path_prefix: /ua-uk/
+start_level: 1
+max_level: 2
+rps: 0.5
+burst: 2
+sitemaps:
+  - https://www.beko.com/ua-uk/sitemap-index.xml
+sitemap_url_filters:
+  - 'sitemap-products\.xml$'
+product_url_patterns:
+  - '^https://www\.beko\.com/ua-uk/produkcia/[a-z0-9-]+/[a-z0-9-]*\d[a-z0-9-]*$'
+sitemap_max_urls: 5000
+adapter: beko
+site_search: true
