@@ -1,0 +1,395 @@
+import asyncio
+import time
+from abc import ABC, abstractmethod
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+import httpx
+
+from pds.domain import FetchRequest, FetchResult
+from pds.fetch.base import HarvestedCookies, ProxySession
+from pds.fetch.blocking import detect_block
+from pds.observability import get_logger
+
+log = get_logger(__name__)
+
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+)
+DEFAULT_HEADERS = {
+    "User-Agent": DEFAULT_USER_AGENT,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7",
+    "Accept-Language": "uk-UA,uk;q=0.9,ru;q=0.6,en;q=0.5",
+}
+BLOCKED_RESOURCE_TYPES = frozenset({"image", "font", "media"})
+MAX_CAPTURED_JSON_BYTES = 2_000_000
+
+
+def _result(
+    request: FetchRequest,
+    level: int,
+    started: float,
+    status: int = 0,
+    body: str = "",
+    content_type: str = "",
+    final_url: str | None = None,
+    error: str | None = None,
+    captured_json: list[dict[str, Any]] | None = None,
+) -> FetchResult:
+    block = detect_block(status, body, content_type) if error is None else None
+    return FetchResult(
+        url=request.url,
+        final_url=final_url or request.url,
+        status=status,
+        body=body,
+        content_type=content_type,
+        level=level,
+        fetched_at=datetime.now(UTC),
+        elapsed_ms=int((time.monotonic() - started) * 1000),
+        bytes_downloaded=len(body.encode("utf-8", errors="ignore")),
+        blocked=block is not None,
+        block_reason=block,
+        error=error,
+        captured_json=captured_json or [],
+    )
+
+
+class HttpxFetcher:
+    level = 0
+    name = "httpx"
+
+    def __init__(self) -> None:
+        self._clients: dict[str | None, httpx.AsyncClient] = {}
+
+    def _client(self, proxy: ProxySession, timeout_s: float) -> httpx.AsyncClient:
+        client = self._clients.get(proxy.url)
+        if client is None:
+            client = httpx.AsyncClient(
+                proxy=proxy.url,
+                follow_redirects=True,
+                timeout=timeout_s,
+                headers=DEFAULT_HEADERS,
+                http2=False,
+            )
+            self._clients[proxy.url] = client
+        return client
+
+    async def fetch(
+        self,
+        request: FetchRequest,
+        proxy: ProxySession,
+        cookies: HarvestedCookies | None,
+        timeout_s: float,
+    ) -> tuple[FetchResult, HarvestedCookies | None]:
+        started = time.monotonic()
+        headers = dict(request.headers)
+        if cookies:
+            headers["User-Agent"] = cookies.user_agent
+        try:
+            response = await self._client(proxy, timeout_s).request(
+                request.method,
+                request.url,
+                headers=headers,
+                content=request.body,
+                cookies=cookies.cookies if cookies else None,
+                timeout=timeout_s,
+            )
+        except httpx.HTTPError as exc:
+            return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}"), None
+        return (
+            _result(
+                request,
+                self.level,
+                started,
+                status=response.status_code,
+                body=response.text,
+                content_type=response.headers.get("content-type", ""),
+                final_url=str(response.url),
+            ),
+            None,
+        )
+
+    async def close(self) -> None:
+        for client in self._clients.values():
+            await client.aclose()
+        self._clients.clear()
+
+
+class CurlCffiFetcher:
+    level = 1
+    name = "curl_cffi"
+
+    def __init__(self, impersonate: str = "chrome") -> None:
+        self._impersonate = impersonate
+
+    async def fetch(
+        self,
+        request: FetchRequest,
+        proxy: ProxySession,
+        cookies: HarvestedCookies | None,
+        timeout_s: float,
+    ) -> tuple[FetchResult, HarvestedCookies | None]:
+        from curl_cffi.requests import AsyncSession
+        from curl_cffi.requests.exceptions import RequestException
+
+        started = time.monotonic()
+        headers = {"Accept-Language": DEFAULT_HEADERS["Accept-Language"], **request.headers}
+        if cookies:
+            headers["User-Agent"] = cookies.user_agent
+            headers.update(cookies.headers)
+        try:
+            async with AsyncSession(
+                impersonate=self._impersonate, proxy=proxy.url, timeout=timeout_s
+            ) as session:
+                response = await session.request(
+                    request.method,
+                    request.url,
+                    headers=headers,
+                    cookies=cookies.cookies if cookies else None,
+                    data=request.body,
+                    allow_redirects=True,
+                )
+        except RequestException as exc:
+            return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}"), None
+        return (
+            _result(
+                request,
+                self.level,
+                started,
+                status=response.status_code,
+                body=response.text,
+                content_type=response.headers.get("content-type", ""),
+                final_url=str(response.url),
+            ),
+            None,
+        )
+
+    async def close(self) -> None:
+        return None
+
+
+class BrowserFetcher(ABC):
+    level = 2
+    name = "browser"
+    challenge_wait_s = 20.0
+
+    def __init__(self, headless: bool = True) -> None:
+        self._headless = headless
+        self._browser: Any = None
+        self._lock = asyncio.Lock()
+
+    @abstractmethod
+    async def _launch(self) -> Any: ...
+
+    async def _ensure_browser(self) -> Any:
+        async with self._lock:
+            if self._browser is None or not self._browser.is_connected():
+                self._browser = await self._launch()
+        return self._browser
+
+    async def fetch(
+        self,
+        request: FetchRequest,
+        proxy: ProxySession,
+        cookies: HarvestedCookies | None,
+        timeout_s: float,
+    ) -> tuple[FetchResult, HarvestedCookies | None]:
+        started = time.monotonic()
+        try:
+            browser = await self._ensure_browser()
+        except Exception as exc:
+            return _result(request, self.level, started, error=f"launch_failed: {exc}"), None
+        context_args: dict[str, Any] = {"locale": "uk-UA", "timezone_id": "Europe/Kyiv"}
+        if proxy.url:
+            context_args["proxy"] = _playwright_proxy(proxy.url)
+        context = await browser.new_context(**context_args)
+        captured: list[dict[str, Any]] = []
+        pending: list[asyncio.Task[None]] = []
+        try:
+            await context.route("**/*", _block_heavy_resources)
+            page = await context.new_page()
+            if request.capture_json:
+                page.on(
+                    "response",
+                    lambda response: pending.append(asyncio.ensure_future(_capture(response, captured))),
+                )
+            response = await page.goto(request.url, wait_until="domcontentloaded", timeout=timeout_s * 1000)
+            status = response.status if response is not None else 0
+            body = await page.content()
+            deadline = time.monotonic() + self.challenge_wait_s
+            while detect_block(status, body, "text/html") and time.monotonic() < deadline:
+                await asyncio.sleep(1.0)
+                body = await page.content()
+                if not detect_block(200, body, "text/html"):
+                    status = 200
+            if request.render_wait_selector:
+                try:
+                    await page.wait_for_selector(request.render_wait_selector, timeout=8000)
+                except Exception as exc:
+                    log.info("render_wait_selector_missing", url=request.url, error=str(exc))
+            try:
+                await page.wait_for_load_state("networkidle", timeout=5000)
+            except Exception as exc:
+                log.debug("networkidle_timeout", url=request.url, error=str(exc))
+            body = await page.content()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            user_agent = await page.evaluate("() => navigator.userAgent")
+            host = urlsplit(page.url).hostname or ""
+            jar = await context.cookies()
+            harvested = HarvestedCookies(
+                cookies={c["name"]: c["value"] for c in jar if _cookie_matches(c.get("domain", ""), host)},
+                user_agent=user_agent,
+                proxy_session_id=proxy.session_id,
+            )
+            result = _result(
+                request,
+                self.level,
+                started,
+                status=status,
+                body=body,
+                content_type="text/html",
+                final_url=page.url,
+                captured_json=captured,
+            )
+            return result, harvested if result.ok and harvested.cookies else None
+        except Exception as exc:
+            return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}"), None
+        finally:
+            await context.close()
+
+    async def close(self) -> None:
+        if self._browser is not None:
+            await self._browser.close()
+            self._browser = None
+
+
+def _cookie_matches(cookie_domain: str, host: str) -> bool:
+    cookie_domain = cookie_domain.lstrip(".")
+    return bool(cookie_domain) and (host == cookie_domain or host.endswith("." + cookie_domain))
+
+
+def _playwright_proxy(url: str) -> dict[str, str]:
+    parts = urlsplit(url)
+    proxy = {"server": f"{parts.scheme}://{parts.hostname}:{parts.port}"}
+    if parts.username:
+        proxy["username"] = parts.username
+    if parts.password:
+        proxy["password"] = parts.password
+    return proxy
+
+
+async def _block_heavy_resources(route: Any) -> None:
+    if route.request.resource_type in BLOCKED_RESOURCE_TYPES:
+        await route.abort()
+    else:
+        await route.continue_()
+
+
+async def _capture(response: Any, sink: list[dict[str, Any]]) -> None:
+    content_type = (response.headers or {}).get("content-type", "")
+    if "json" not in content_type:
+        return
+    try:
+        body = await response.text()
+    except Exception as exc:
+        log.debug("json_body_unavailable", url=response.url, error=str(exc))
+        return
+    if len(body) <= MAX_CAPTURED_JSON_BYTES:
+        sink.append(
+            {
+                "url": response.url,
+                "status": response.status,
+                "method": response.request.method,
+                "post_data": response.request.post_data,
+                "body": body,
+            }
+        )
+
+
+class PatchrightFetcher(BrowserFetcher):
+    level = 2
+    name = "patchright"
+
+    def __init__(self, headless: bool = True) -> None:
+        super().__init__(headless)
+        self._playwright: Any = None
+
+    async def _launch(self) -> Any:
+        from patchright.async_api import async_playwright
+
+        if self._playwright is None:
+            self._playwright = await async_playwright().start()
+        return await self._playwright.chromium.launch(headless=self._headless)
+
+    async def close(self) -> None:
+        await super().close()
+        if self._playwright is not None:
+            await self._playwright.stop()
+            self._playwright = None
+
+
+class CamoufoxFetcher(BrowserFetcher):
+    level = 3
+    name = "camoufox"
+
+    def __init__(self, headless: bool = True) -> None:
+        super().__init__(headless)
+        self._manager: Any = None
+
+    async def _launch(self) -> Any:
+        from camoufox.async_api import AsyncCamoufox
+
+        self._manager = AsyncCamoufox(
+            headless=self._headless, locale="uk-UA", block_images=True, i_know_what_im_doing=True
+        )
+        return await self._manager.__aenter__()
+
+    async def close(self) -> None:
+        if self._manager is not None:
+            await self._manager.__aexit__(None, None, None)
+            self._manager = None
+            self._browser = None
+
+
+class UnblockerFetcher:
+    level = 4
+    name = "unblocker"
+
+    def __init__(self, url_template: str, api_key: str | None, cost_per_request_usd: float) -> None:
+        if "{url}" not in url_template:
+            raise ValueError("UNBLOCKER_URL must contain {url}")
+        self._template = url_template
+        self._api_key = api_key or ""
+        self._cost = cost_per_request_usd
+        self._client = httpx.AsyncClient(follow_redirects=True)
+
+    async def fetch(
+        self,
+        request: FetchRequest,
+        proxy: ProxySession,
+        cookies: HarvestedCookies | None,
+        timeout_s: float,
+    ) -> tuple[FetchResult, HarvestedCookies | None]:
+        started = time.monotonic()
+        target = self._template.format(url=quote(request.url, safe=""), api_key=self._api_key)
+        try:
+            response = await self._client.get(target, timeout=max(timeout_s, 60))
+        except httpx.HTTPError as exc:
+            result = _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}")
+        else:
+            result = _result(
+                request,
+                self.level,
+                started,
+                status=response.status_code,
+                body=response.text,
+                content_type=response.headers.get("content-type", ""),
+            )
+        result.cost_usd = self._cost
+        return result, None
+
+    async def close(self) -> None:
+        await self._client.aclose()

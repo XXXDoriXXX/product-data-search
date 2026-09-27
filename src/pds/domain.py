@@ -72,7 +72,9 @@ class FetchResult(BaseModel):
     elapsed_ms: int = 0
     bytes_downloaded: int = 0
     blocked: bool = False
+    block_reason: str | None = None
     error: str | None = None
+    cost_usd: float = 0.0
     attempts: list[dict[str, Any]] = Field(default_factory=list)
     captured_json: list[dict[str, Any]] = Field(default_factory=list)
 

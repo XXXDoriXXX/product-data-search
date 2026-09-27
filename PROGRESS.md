@@ -19,11 +19,12 @@
 - [x] Детермінований парсер рядка запиту (словник брендів + регулярка моделі, intent, місто, in_stock)
 
 ## Етап 3 — Fetcher cascade
-- [ ] L0 httpx, L1 curl_cffi, L2 Patchright, L3 Camoufox, L4 unblocker (вимкнений)
-- [ ] Детектор блокувань, автопідйом рівня, пам'ять рівня по домену
-- [ ] Cookie-harvesting у Redis (cookies + UA + сесія проксі)
-- [ ] Rate limiter (token bucket у Redis), проксі-інтерфейс (direct/static/rotating)
-- [ ] fetch-worker через Redis-чергу, метрики по доменах і рівнях
+- [x] L0 httpx, L1 curl_cffi, L2 Patchright, L3 Camoufox, L4 unblocker (вимкнений без UNBLOCKER_URL)
+- [x] Детектор блокувань, автопідйом рівня, пам'ять рівня по домену (ADR 0004)
+- [x] Cookie-harvesting у Redis (cookies + UA + сесія проксі), повторне використання на L1
+- [x] Rate limiter (token bucket, Lua у Redis), проксі-інтерфейс (direct/static/rotating)
+- [x] fetch-worker через Redis-чергу з heartbeat, метрики по доменах і рівнях
+- [x] Тести: каскад на скриптованих рівнях; httpx/curl_cffi/Patchright проти локального HTTP-сервера
 
 ## Етап 4 — Search layer
 - [ ] Канонікалізація і дедуплікація URL

@@ -89,3 +89,4 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = ["patchright.*", "camoufox.*", "markdownify.*", "pgvector.*", "curl_cffi.*", "fakeredis.*"]
 ignore_missing_imports = true
+follow_imports = "skip"
