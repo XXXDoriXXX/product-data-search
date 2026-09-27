@@ -20,9 +20,17 @@ specs:
     value_num: 55.0
     unit: cm
 hard_negatives:
-- model: WAN28263
-  evidence_url: https://eldorado.ua/uk/pralina-mashina-bosch-wan28263-ua-71457634-0/p71457634/
-  evidence_title: Пральна машина BOSCH WAN28263UA uk pralina mashina bosch wan28263 ua 71457634 0 p71457634
+- model: WAN28260BY
+  evidence_url: https://www.bosch-home.ua/ru/mkt-product/WAN28260BY
+  evidence_title: WAN28260BY washing machine, frontloader fullsize | BOSCH UA
+  verified_exists: true
+- model: WAN28262UA
+  evidence_url: https://bt.rozetka.com.ua/ua/bosch_wan28262ua/p250152791/
+  evidence_title: Пральна Машина Повногабаритна Bosch Wan28262ua
+  verified_exists: true
+- model: WAN2826SPL
+  evidence_url: https://ek.ua/ua/BOSCH-WAN-2826S.htm
+  evidence_title: 'Bosch WAN 2826S білий (WAN2826SPL) - купити пральну машину: ціни ...'
   verified_exists: true
 labeled_pages:
 - url: https://www.bosch-home.ua/uk/mkt-product/WAN28263UA
@@ -33,5 +41,41 @@ labeled_pages:
   label_source: url_slug
 - url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-bosch-wan28263ua.html
   label_model: WAN28263UA
+  label_source: url_slug
+- url: https://eldorado.ua/uk/pralina-mashina-bosch-wan28263-ua-71457634-0/p71457634/
+  label_model: WAN28263UA
+  label_source: url_slug
+- url: https://www.bosch-home.ua/uk/mkt-product/WAN28260BY
+  label_model: WAN28260BY
+  label_source: url_slug
+- url: https://comfy.ua/ua/stiral-naja-mashina-bosch-wan28260by.html
+  label_model: WAN28260BY
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/bosch-wan28260by/
+  label_model: WAN28260BY
+  label_source: url_slug
+- url: https://www.bosch-home.ua/ru/mkt-product/WAN28260BY
+  label_model: WAN28260BY
+  label_source: url_slug
+- url: https://bosch-siemens.com.ua/pralna-mashyna-bosch-wan28260by
+  label_model: WAN28260BY
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/ua/bosch_wan28262ua/p250152791/
+  label_model: WAN28262UA
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/bosch-wan28262ua/
+  label_model: WAN28262UA
+  label_source: url_slug
+- url: https://www.bosch-home.ua/uk/mkt-product/WAN28262UA
+  label_model: WAN28262UA
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/bosch_wan28262ua/p250152791/
+  label_model: WAN28262UA
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/stiralki_bosch_wan28262ua.html
+  label_model: WAN28262UA
+  label_source: url_slug
+- url: https://www.bosch-home.pl/pl/mkt-product/WAN2826SPL
+  label_model: WAN2826SPL
   label_source: url_slug
 notes: []

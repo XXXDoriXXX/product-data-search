@@ -30,17 +30,17 @@ specs:
     value_num: null
     unit: null
 hard_negatives:
+- model: F2J3WS2W
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws2w-1-26502531.html
+  evidence_title: ua stiralnye mashiny stiral naja mashina lg f2j3ws2w 1 26502531 html
+  verified_exists: true
 - model: F2J3WS8W
   evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
   evidence_title: ua stiralnye mashiny stiral naja mashina lg f2j3ws8w 6 5 kg html
   verified_exists: true
-- model: F2J3WY5WE
-  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-avtomaticheskaja-lg-f2j3wy5we.html
-  evidence_title: ua stiralnye mashiny stiral naja mashina avtomaticheskaja lg f2j3wy5we html
-  verified_exists: true
-- model: F2J3WS2W
-  evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws2w-1-26502531.html
-  evidence_title: ua stiralnye mashiny stiral naja mashina lg f2j3ws2w 1 26502531 html
+- model: F2J3HS2W
+  evidence_url: https://bt.rozetka.com.ua/ua/lg_f2j3hs2w/p203069647/
+  evidence_title: Пральна машина вузька LG F2J3HS2W - ROZETKA
   verified_exists: true
 labeled_pages:
 - url: https://www.lg.com/ua/washing-machines/lg-F2J3WN0W
@@ -48,21 +48,6 @@ labeled_pages:
   label_source: url_slug
 - url: https://eldorado.ua/uk/pralina-mashina-lg-f2-j3-wn0-w/p71269322/
   label_model: F2J3WN0W
-  label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-uzkaja-lg-f2j3ws8w.html
-  label_model: F2J3WS8W
-  label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
-  label_model: F2J3WS8W
-  label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w.html
-  label_model: F2J3WS8W
-  label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-frontal-naja-f2j3ws8w.html
-  label_model: F2J3WS8W
-  label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-avtomaticheskaja-lg-f2j3wy5we.html
-  label_model: F2J3WY5WE
   label_source: url_slug
 - url: https://bt.rozetka.com.ua/lg_f2j3ws2w/p203326309/
   label_model: F2J3WS2W
@@ -78,5 +63,35 @@ labeled_pages:
   label_source: url_slug
 - url: https://comfy.ua/stiral-naja-mashina-lg-f2j3ws2w.html
   label_model: F2J3WS2W
+  label_source: url_slug
+- url: https://comfy.ua/ua/stiral-naja-mashina-lg-f2j3ws8w.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/ua/lg-f2j3ws8w/p404941083/
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/lg-f2j3ws8w/
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/stiralniye_mashiniy_lg_f2j3ws8w.html
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://ek.ua/ua/LG-F2J3WS8W.htm
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/ua/lg_f2j3hs2w/p203069647/
+  label_model: F2J3HS2W
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/lg-f2j3hs2w/
+  label_model: F2J3HS2W
+  label_source: url_slug
+- url: https://comfy.ua/ua/stiral-naja-mashina-lg-f2j3hs2w.html
+  label_model: F2J3HS2W
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/stiralki_lg_f2j3hs2w.html
+  label_model: F2J3HS2W
+  label_source: url_slug
+- url: https://www.lg.com/ua/support/product/lg-F2J3HS2W
+  label_model: F2J3HS2W
   label_source: url_slug
 notes: []

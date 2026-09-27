@@ -29,12 +29,7 @@ specs:
     value: C
     value_num: null
     unit: null
-hard_negatives:
-- model: SMS4IKC62T11
-  evidence_url: https://allo.ua/ua/otdel-no-stojaschie-posudomoechnye-mashiny/posudomoechnaja-mashina-bosch-sms4ikc62t-1-1.html
-  evidence_title: Посудомийна машина Bosch SMS4IKC62T ua otdel no stojaschie posudomoechnye mashiny posudomoechnaja mashina
-    bosch sms4ikc62t 1 1 html
-  verified_exists: true
+hard_negatives: []
 labeled_pages:
 - url: https://www.bosch-home.ua/uk/mkt-product/posudomyini-mashyny/okremostoiachi-posudomyini-mashyny/posudomyini-mashyny-shyrynoiu-60sm/SMS4IKC62T
   label_model: SMS4IKC62T
@@ -48,7 +43,11 @@ labeled_pages:
 - url: https://eldorado.ua/uk/posudomoechnaya-mashina-bosch-sms4ikc62t/p71477473/
   label_model: SMS4IKC62T
   label_source: url_slug
+- url: https://allo.ua/ua/otdel-no-stojaschie-posudomoechnye-mashiny/posudomoechnaja-mashina-bosch-sms4ikc62t-1-1.html
+  label_model: SMS4IKC62T
+  label_source: url_slug
 - url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4ikc62t/
   label_model: SMS4IKC62T
   label_source: url_slug
-notes: []
+notes:
+- no neighbouring models found by search, URL index or discovered pages

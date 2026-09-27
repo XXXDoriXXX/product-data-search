@@ -9,26 +9,59 @@ hard_negatives:
   evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SQKM
   evidence_title: ua refrigerators lg GA B509SQKM
   verified_exists: true
-- model: GAB509SEKM
-  evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SEKM
-  evidence_title: ua refrigerators lg GA B509SEKM
+- model: GAB509SQSM
+  evidence_url: https://comfy.ua/ua/holodil-nik-lg-ga-b509sqsm.html
+  evidence_title: Холодильник Lg Ga-b509sqsm Купити - Ціна, Характеристики | Comfy
   verified_exists: true
-- model: GAB509SLKM
-  evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SLKM
-  evidence_title: ua refrigerators lg GA B509SLKM
+- model: GAB509SLSM
+  evidence_url: https://bt.rozetka.com.ua/355434942/p355434942/
+  evidence_title: Холодильник З Морозильною Камерою Lg Ga-b509slsm
   verified_exists: true
 labeled_pages:
 - url: https://www.lg.com/ua/refrigerators/lg-GA-B509SQKM
   label_model: GAB509SQKM
   label_source: url_slug
-- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SEKM
-  label_model: GAB509SEKM
+- url: https://www.lg.com/ua/support/product/lg-GA-B509SQKM
+  label_model: GAB509SQKM
   label_source: url_slug
-- url: https://allo.ua/ua/holodilniki/holodil-nik-lg-ga-b509sekm.html
-  label_model: GAB509SEKM
+- url: https://bt.rozetka.com.ua/ua/lg_ga-b509sqkm/p188706897/
+  label_model: GAB509SQKM
   label_source: url_slug
-- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SLKM
-  label_model: GAB509SLKM
+- url: https://hotline.ua/ua/bt-holodilniki/lg-ga-b509sqkm/
+  label_model: GAB509SQKM
+  label_source: url_slug
+- url: https://brain.com.ua/ukr/Holodilnik_LG_GA-B509SQKM-p661824.html
+  label_model: GAB509SQKM
+  label_source: url_slug
+- url: https://comfy.ua/ua/holodil-nik-lg-ga-b509sqsm.html
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://comfy.ua/holodil-nik-lg-ga-b509sqsm.html
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://www.lg.com/ua/support/product/lg-GA-B509SQSM
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://ek.ua/ua/LG-GA-B509SQSM.htm
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/lg-ga-b509sqsm/
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://www.lg.com/ua/support/product/lg-GA-B509SLSM
+  label_model: GAB509SLSM
+  label_source: url_slug
+- url: https://comfy.ua/holodil-nik-lg-ga-b509slsm.html
+  label_model: GAB509SLSM
+  label_source: url_slug
+- url: https://ek.ua/ua/LG-GA-B509SLSM.htm
+  label_model: GAB509SLSM
+  label_source: url_slug
+- url: https://eldorado.ua/uk/holodilinik-lg-ga-b509-slsm/p71325917/
+  label_model: GAB509SLSM
+  label_source: url_slug
+- url: https://www.itbox.ua/ua/product/Holodilnik_LG_GA-B509SLSM-p659080/
+  label_model: GAB509SLSM
   label_source: url_slug
 notes:
 - manufacturer page not found by discovery, site adapter or site search

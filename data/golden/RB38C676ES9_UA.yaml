@@ -41,16 +41,16 @@ specs:
     unit: dB
 hard_negatives:
 - model: RB38C676EEL
-  evidence_url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676eel-ua.html
-  evidence_title: ua holodil nik samsung rb38c676eel ua html
-  verified_exists: true
-- model: RB38C676EB1
-  evidence_url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676eb1-ua.html
-  evidence_title: ua holodil nik samsung rb38c676eb1 ua html
-  verified_exists: true
-- model: RB38C676EEL/UA
   evidence_url: https://www.foxtrot.com.ua/uk/shop/holodilniki_samsung_rb38c676eelua.html
   evidence_title: uk shop holodilniki samsung rb38c676eelua html
+  verified_exists: true
+- model: RB38C676EB1
+  evidence_url: https://www.foxtrot.com.ua/uk/shop/holodilniki_samsung_rb38c676eb1ua.html
+  evidence_title: uk shop holodilniki samsung rb38c676eb1ua html
+  verified_exists: true
+- model: RB38C676CSA
+  evidence_url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38c676csa/
+  evidence_title: ua bt holodilniki samsung rb38c676csa
   verified_exists: true
 labeled_pages:
 - url: https://www.samsung.com/ua/refrigerators/bottom-mount-freezer/bottom-mount-freezer-with-smartthings-ai-energy-mo-385l-refined-inox-rb38c676es9-ua/
@@ -110,19 +110,7 @@ labeled_pages:
 - url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38c676eb1-ua.html
   label_model: RB38C676EB1
   label_source: url_slug
-- url: https://www.foxtrot.com.ua/uk/shop/holodilniki_samsung_rb38c676eelua.html
-  label_model: RB38C676EEL/UA
-  label_source: url_slug
-- url: https://comfy.ua/ua/holodil-nik-samsung-rb38c676eel-ua.html
-  label_model: RB38C676EEL/UA
-  label_source: url_slug
-- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38c676eel/
-  label_model: RB38C676EEL/UA
-  label_source: url_slug
-- url: https://www.samsung.com/ua/refrigerators/bottom-mount-freezer/bottom-mount-freezer-with-smartthings-ai-energy-mo-385l-beige-rb38c676eel-ua/
-  label_model: RB38C676EEL/UA
-  label_source: url_slug
-- url: https://allo.ua/ua/holodilniki/holodil-nik-samsung-rb38c676eel-ua-m130935.html
-  label_model: RB38C676EEL/UA
+- url: https://hotline.ua/ua/bt-holodilniki/samsung-rb38c676csa/
+  label_model: RB38C676CSA
   label_source: url_slug
 notes: []

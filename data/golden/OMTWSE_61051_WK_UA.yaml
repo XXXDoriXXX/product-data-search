@@ -1,11 +1,49 @@
 brand: Indesit
 model: OMTWSE 61051 WK UA
 needs_review: true
-manufacturer_url: null
-ean: null
-specs: {}
+manufacturer_url: https://www.indesit.ua/uk_UA/i/pral-na-mashina-indesit-z-frontal-nim-zavantazhennyam-solo-6-kg-omtwse-61051-wk-ua/f158824
+ean: 08050147588246
+specs:
+  energy_class:
+    label: Клас енергоефективності
+    value: A+++
+    value_num: null
+    unit: null
+  spin_speed:
+    label: Максимальна швидкість віджиму (об./хв.)
+    value: '1000'
+    value_num: 1000.0
+    unit: rpm
+  noise_level:
+    label: Рівень шуму під час прання (дБ(А)
+    value: '59'
+    value_num: 59.0
+    unit: dB
+  height:
+    label: Висота (см)
+    value: '85'
+    value_num: 85.0
+    unit: cm
+  width:
+    label: Ширина (см)
+    value: '59.5'
+    value_num: 59.5
+    unit: cm
+  depth:
+    label: Глибина (см)
+    value: '42.5'
+    value_num: 42.5
+    unit: cm
+  max_load:
+    label: Тип завантаження
+    value: Front loader
+    value_num: null
+    unit: null
 hard_negatives: []
 labeled_pages:
+- url: https://www.indesit.ua/uk_UA/i/pral-na-mashina-indesit-z-frontal-nim-zavantazhennyam-solo-6-kg-omtwse-61051-wk-ua/f158824
+  label_model: OMTWSE 61051 WK UA
+  label_source: url_slug
 - url: https://www.foxtrot.com.ua/uk/shop/stiralki_indesit_omtwse-61051-wk-ua.html
   label_model: OMTWSE 61051 WK UA
   label_source: url_slug
@@ -34,5 +72,4 @@ labeled_pages:
   label_model: OMTWSE 61051 WK UA
   label_source: url_slug
 notes:
-- manufacturer page not found by discovery, site adapter or site search
 - no neighbouring models found by search, URL index or discovered pages

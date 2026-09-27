@@ -1,21 +1,46 @@
 brand: LG
 model: F2J3WS2W
 needs_review: true
-manufacturer_url: null
+manufacturer_url: https://www.lg.com/ua/products/MD06244116.page
 ean: null
-specs: {}
+specs:
+  max_load:
+    label: Максимальне завантаження при пранні, кг
+    value: '6.5'
+    value_num: 6.5
+    unit: kg
+  width:
+    label: Розміри пакування (ШхВхГ), мм
+    value: '66'
+    value_num: 66.0
+    unit: cm
+  height:
+    label: Розміри пакування (ШхВхГ), мм
+    value: '89'
+    value_num: 89.0
+    unit: cm
+  depth:
+    label: Розміри пакування (ШхВхГ), мм
+    value: '54'
+    value_num: 54.0
+    unit: cm
+  energy_class:
+    label: Клас енергоефективності (Прання)
+    value: A+++
+    value_num: null
+    unit: null
 hard_negatives:
 - model: F2J3WS8W
   evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-uzkaja-lg-f2j3ws8w.html
   evidence_title: ua stiralnye mashiny stiral naja mashina uzkaja lg f2j3ws8w html
   verified_exists: true
+- model: F2J3HS2W
+  evidence_url: https://allo.ua/ua/stiralnye-mashiny/lg-f2j3hs2w-1.html
+  evidence_title: Пральна машина LG F2J3WS2W ua stiralnye mashiny lg f2j3hs2w 1 html
+  verified_exists: true
 - model: F2J3WS8W65
   evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
   evidence_title: ua stiralnye mashiny stiral naja mashina lg f2j3ws8w 6 5 kg html
-  verified_exists: true
-- model: F2J3WN0W
-  evidence_url: https://www.lg.com/ua/washing-machines/lg-F2J3WN0W
-  evidence_title: ua washing machines lg F2J3WN0W
   verified_exists: true
 labeled_pages:
 - url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws2w-1-26502531.html
@@ -24,23 +49,37 @@ labeled_pages:
 - url: https://eldorado.ua/uk/pralna-mashina-f2-j3-ws2-w/p71289585/
   label_model: F2J3WS2W
   label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-uzkaja-lg-f2j3ws8w.html
+- url: https://comfy.ua/ua/stiral-naja-mashina-lg-f2j3ws8w.html
   label_model: F2J3WS8W
   label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
+- url: https://bt.rozetka.com.ua/ua/lg-f2j3ws8w/p404941083/
   label_model: F2J3WS8W
   label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w.html
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/lg-f2j3ws8w/
   label_model: F2J3WS8W
   label_source: url_slug
-- url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-frontal-naja-f2j3ws8w.html
+- url: https://www.foxtrot.com.ua/uk/shop/stiralniye_mashiniy_lg_f2j3ws8w.html
   label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://ek.ua/ua/LG-F2J3WS8W.htm
+  label_model: F2J3WS8W
+  label_source: url_slug
+- url: https://bt.rozetka.com.ua/ua/lg_f2j3hs2w/p203069647/
+  label_model: F2J3HS2W
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/lg-f2j3hs2w/
+  label_model: F2J3HS2W
+  label_source: url_slug
+- url: https://comfy.ua/ua/stiral-naja-mashina-lg-f2j3hs2w.html
+  label_model: F2J3HS2W
+  label_source: url_slug
+- url: https://www.foxtrot.com.ua/uk/shop/stiralki_lg_f2j3hs2w.html
+  label_model: F2J3HS2W
+  label_source: url_slug
+- url: https://www.lg.com/ua/support/product/lg-F2J3HS2W
+  label_model: F2J3HS2W
   label_source: url_slug
 - url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-lg-f2j3ws8w-6-5-kg.html
   label_model: F2J3WS8W65
   label_source: url_slug
-- url: https://www.lg.com/ua/washing-machines/lg-F2J3WN0W
-  label_model: F2J3WN0W
-  label_source: url_slug
-notes:
-- manufacturer page not found by discovery, site adapter or site search
+notes: []

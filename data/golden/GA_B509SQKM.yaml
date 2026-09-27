@@ -40,13 +40,17 @@ specs:
     value_num: 68.2
     unit: cm
 hard_negatives:
+- model: GAB509SQSM
+  evidence_url: https://comfy.ua/ua/holodil-nik-lg-ga-b509sqsm.html
+  evidence_title: Холодильник LG GA-B509SQSM купити - ціна, характеристики
+  verified_exists: true
+- model: GAB509SLSM
+  evidence_url: https://bt.rozetka.com.ua/355434942/p355434942/
+  evidence_title: Холодильник з морозильною камерою LG GA-B509SLSM
+  verified_exists: true
 - model: GAB509SEKM
   evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SEKM
   evidence_title: ua refrigerators lg GA B509SEKM
-  verified_exists: true
-- model: GAB509SLKM
-  evidence_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SLKM
-  evidence_title: ua refrigerators lg GA B509SLKM
   verified_exists: true
 labeled_pages:
 - url: https://www.lg.com/ua/refrigerators/lg-GA-B509SQKM
@@ -55,13 +59,40 @@ labeled_pages:
 - url: https://eldorado.ua/uk/holodilinik-lg-ga-b-509-sqkm-71284326/p71284326/
   label_model: GA-B509SQKM
   label_source: url_slug
+- url: https://comfy.ua/ua/holodil-nik-lg-ga-b509sqsm.html
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://comfy.ua/holodil-nik-lg-ga-b509sqsm.html
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://www.lg.com/ua/support/product/lg-GA-B509SQSM
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://ek.ua/ua/LG-GA-B509SQSM.htm
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-holodilniki/lg-ga-b509sqsm/
+  label_model: GAB509SQSM
+  label_source: url_slug
+- url: https://www.lg.com/ua/support/product/lg-GA-B509SLSM
+  label_model: GAB509SLSM
+  label_source: url_slug
+- url: https://comfy.ua/holodil-nik-lg-ga-b509slsm.html
+  label_model: GAB509SLSM
+  label_source: url_slug
+- url: https://ek.ua/ua/LG-GA-B509SLSM.htm
+  label_model: GAB509SLSM
+  label_source: url_slug
+- url: https://eldorado.ua/uk/holodilinik-lg-ga-b509-slsm/p71325917/
+  label_model: GAB509SLSM
+  label_source: url_slug
+- url: https://www.itbox.ua/ua/product/Holodilnik_LG_GA-B509SLSM-p659080/
+  label_model: GAB509SLSM
+  label_source: url_slug
 - url: https://www.lg.com/ua/refrigerators/lg-GA-B509SEKM
   label_model: GAB509SEKM
   label_source: url_slug
 - url: https://allo.ua/ua/holodilniki/holodil-nik-lg-ga-b509sekm.html
   label_model: GAB509SEKM
-  label_source: url_slug
-- url: https://www.lg.com/ua/refrigerators/lg-GA-B509SLKM
-  label_model: GAB509SLKM
   label_source: url_slug
 notes: []

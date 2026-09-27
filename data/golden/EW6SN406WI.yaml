@@ -39,6 +39,15 @@ labeled_pages:
 - url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-electrolux-ew6sn406wp.html
   label_model: EW6SN406WP
   label_source: url_slug
+- url: https://vse.ua/md/electrolux-ew6sn406wp-5337286/
+  label_model: EW6SN406WP
+  label_source: url_slug
+- url: https://www.luxhub.com.ua/product/pralna-mashyna-electrolux-ew6sn406wp/
+  label_model: EW6SN406WP
+  label_source: url_slug
+- url: https://electrone.com.ua/velika-pobutova-tehn-ka/praln-mashini/uk-pralna-mashina-avtomatichna-electrolux-ew6sn406wp
+  label_model: EW6SN406WP
+  label_source: url_slug
 - url: https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/electrolux-ew6sn406bpi/
   label_model: EW6SN406BPI
   label_source: url_slug
@@ -70,4 +79,10 @@ labeled_pages:
   label_model: EW6SN406BP
   label_source: url_slug
 notes:
-- manufacturer page not found by discovery, site adapter or site search
+- 'https://www.electrolux.ua/ua/laundry/laundry/washing-machines/front-loader-washing-machine/ew6s404wu2/: identity different
+  (model_not_on_page)'
+- 'https://www.electrolux.ua/ua/: identity different (model_not_on_page)'
+- 'https://support.electrolux.ua/support/user-manuals: identity different (model_not_on_page)'
+- 'https://catalogues.electrolux.ua/: identity different (model_not_on_page)'
+- 'https://support.electrolux.ua/: identity different (model_not_on_page)'
+- 'https://www.electrolux.ua/ua/laundry/laundry/washing-machines/compact-washing-machine/ew6s4r06w/: identity different (model_not_on_page)'

@@ -9,6 +9,14 @@ hard_negatives:
   evidence_url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4hvi02e/
   evidence_title: ua bt posudomoechnye mashiny bosch sms4hvi02e
   verified_exists: true
+- model: SMS4HVI03E
+  evidence_url: https://www.manualslib.com/manual/3562744/Bosch-Sms4hvi03e.html
+  evidence_title: Bosch SMS4HVI03E Information For Use - ManualsLib
+  verified_exists: true
+- model: SMS4HVI00E
+  evidence_url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4hvi00e/
+  evidence_title: Посудомийна машина Bosch SMS4HVI00E - Hotline.ua
+  verified_exists: true
 labeled_pages:
 - url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4hvi33e/
   label_model: SMS4HVI33E
@@ -37,8 +45,55 @@ labeled_pages:
 - url: https://megahit.com.ua/posudomoechnaya-mashina-bosch-sms4hvi33e/p21837/
   label_model: SMS4HVI33E
   label_source: url_slug
+- url: https://bosch-siemens.com.ua/ru/posudomyina-mashyna-bosch-sms4hvi02e
+  label_model: SMS4HVI02E
+  label_source: url_slug
 - url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4hvi02e/
   label_model: SMS4HVI02E
   label_source: url_slug
+- url: https://bosch-siemens.com.ua/posudomyina-mashyna-bosch-sms4hvi02e/
+  label_model: SMS4HVI02E
+  label_source: url_slug
+- url: https://ek.ua/BOSCH-SMS-4HVI02E.htm
+  label_model: SMS4HVI02E
+  label_source: url_slug
+- url: https://stls.store/uk/bosch-sms4hvi02e-p1200485c807.html
+  label_model: SMS4HVI02E
+  label_source: url_slug
+- url: https://www.manualslib.com/manual/3562744/Bosch-Sms4hvi03e.html
+  label_model: SMS4HVI03E
+  label_source: url_slug
+- url: https://www.manualslib.com/products/Bosch-Sms4hvi03e-14200904.html
+  label_model: SMS4HVI03E
+  label_source: url_slug
+- url: https://www.dishwashermanuals.org/bosch-sms4hvi03e-dishwasher/
+  label_model: SMS4HVI03E
+  label_source: url_slug
+- url: https://manuals.plus/bosch/sms4hvi03e-dishwasher-manual
+  label_model: SMS4HVI03E
+  label_source: url_slug
+- url: https://www.dishwashermanuals.org/wp-content/uploads/downloads/bosch-sms4hvi03e-dishwasher.pdf
+  label_model: SMS4HVI03E
+  label_source: url_slug
+- url: https://hotline.ua/ua/bt-posudomoechnye-mashiny/bosch-sms4hvi00e/
+  label_model: SMS4HVI00E
+  label_source: url_slug
+- url: https://www.manualslib.com/manual/3633038/Bosch-Sms4hvi00e.html
+  label_model: SMS4HVI00E
+  label_source: url_slug
+- url: https://www.manua.ls/bosch/sms4hvi00e/manual
+  label_model: SMS4HVI00E
+  label_source: url_slug
+- url: https://www.dishwashermanuals.org/bosch-sms4hvi00e-dishwasher/
+  label_model: SMS4HVI00E
+  label_source: url_slug
+- url: https://ek.ua/BOSCH-SMS-4HVI00E.htm
+  label_model: SMS4HVI00E
+  label_source: url_slug
 notes:
-- manufacturer page not found by discovery, site adapter or site search
+- 'https://www.bosch-home.ua/uk/mkt-category/p?em_c=p: identity different (model_not_on_page)'
+- 'https://www.bosch-home.ua/uk/servis/poshuk-zapchastyn: identity different (model_not_on_page)'
+- 'https://www.bosch-home.ua/uk/servis/instrukcii: identity different (model_not_on_page)'
+- 'https://www.bosch-home.ua/uk/productservice/SMS2HVI72E-40: identity different (model_not_on_page)'
+- 'https://www.bosch-home.ua/uk/mkt-category/multicooker?em_c=accessories: identity different (model_not_on_page)'
+- 'https://www.bosch-home.ua/uk/mkt-product/BHZPROKIT: identity different (model_not_on_page)'

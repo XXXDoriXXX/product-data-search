@@ -1,9 +1,44 @@
 brand: Gorenje
 model: NRK6192AXL4
 needs_review: true
-manufacturer_url: null
-ean: null
-specs: {}
+manufacturer_url: https://ua.gorenje.com/products/cooling-and-freezing/freestanding-refrigerators/REFRIG-HZF3268SED-NRK6192AXL4-GOR/p/000000000000736066
+ean: 03838782417320
+specs:
+  energy_class:
+    label: Клас енергоспоживання
+    value: E
+    value_num: null
+    unit: null
+  noise_level:
+    label: Рівень шуму
+    value: C
+    value_num: null
+    unit: null
+  volume_total:
+    label: Загальний об'єм
+    value: '300'
+    value_num: 300.0
+    unit: l
+  fridge_volume:
+    label: Об'єм холодильного відділення
+    value: '204'
+    value_num: 204.0
+    unit: l
+  width:
+    label: Ширина
+    value: '60'
+    value_num: 60.0
+    unit: cm
+  height:
+    label: Висота
+    value: '185'
+    value_num: 185.0
+    unit: cm
+  depth:
+    label: Глибина
+    value: '59.2'
+    value_num: 59.2
+    unit: cm
 hard_negatives:
 - model: NRK6192AS4
   evidence_url: https://comfy.ua/ua/holodil-nik-gorenje-nrk6192as4.html
@@ -18,10 +53,16 @@ hard_negatives:
   evidence_title: ua holodilniki holodil nik gorenje nrk6192aw4 html
   verified_exists: true
 labeled_pages:
+- url: https://ua.gorenje.com/products/cooling-and-freezing/freestanding-refrigerators/REFRIG-HZF3268SED-NRK6192AXL4-GOR/p/000000000000736066
+  label_model: NRK6192AXL4
+  label_source: url_slug
 - url: https://comfy.ua/ua/holodil-nik-gorenje-nrk-6192-axl4.html
   label_model: NRK6192AXL4
   label_source: url_slug
 - url: https://eldorado.ua/uk/holodilinik-gorenje-nrk6192-axl4/p71466873/
+  label_model: NRK6192AXL4
+  label_source: url_slug
+- url: https://allo.ua/ua/holodilniki/dvuhkamernyj-holodil-nik-gorenje-nrk6192axl4-1.html
   label_model: NRK6192AXL4
   label_source: url_slug
 - url: https://allo.ua/ua/holodilniki/gorenje-nrk6192axl4.html
@@ -69,5 +110,7 @@ labeled_pages:
 - url: https://allo.ua/ua/holodilniki/holodil-nik-gorenje-nrk6192aw4.html
   label_model: NRK6192AW4
   label_source: url_slug
-notes:
-- manufacturer page not found by discovery, site adapter or site search
+- url: https://ua.gorenje.com/products/cooling-and-freezing/freestanding-refrigerators/REFRIG-HZF3268SED-NRK6192AW4-GOR/p/000000000000735889
+  label_model: NRK6192AW4
+  label_source: url_slug
+notes: []
