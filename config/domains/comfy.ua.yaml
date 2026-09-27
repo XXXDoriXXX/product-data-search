@@ -1,0 +1,6 @@
+domain: comfy.ua
+source_type: top_retailer
+display_name: Comfy
+start_level: 1
+rps: 0.5
+adapter: comfy

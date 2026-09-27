@@ -8,3 +8,5 @@ __pycache__/
 .idea/
 .worktrees/
 reports/cassettes-tmp/
+reports/research/
+reports/pages/

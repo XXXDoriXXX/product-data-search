@@ -1,0 +1,39 @@
+# rozetka.com.ua
+
+Дата дослідження: 2026-09-27. Інструмент: `scripts/research_site.py` (Patchright) + ручна перевірка ендпоінтів через curl_cffi.
+
+## Що знайдено
+- Headless Chromium (Patchright) отримує 403 зі сторінкою «Трохи зачекайте…» на пошуку й картці товару.
+  curl_cffi з імперсонацією Chrome з українського IP отримує 200 і на HTML, і на JSON API.
+- JSON API доступні без логіну:
+  - пошук: `https://search.rozetka.com.ua/ua/search/api/v6/?front-type=xl&country=UA&lang=ua&text=<запит>` —
+    повертає лише `id` товарів (`data.goods[].id`), без назв і цін;
+  - картка: `https://product-api.rozetka.com.ua/v4/goods/get-main?...&goodsId=<id>` — назва, бренд, ціна,
+    `sell_status`, `seller_id`, хлібні крихти, `href`;
+  - характеристики: `https://product-api.rozetka.com.ua/v4/goods/get-characteristic?...&goodsId=<id>` —
+    групи з опціями `title` / `values[].title`, одиниці вже в значенні («390 л», «203 см»);
+  - відгуки: `https://product-api.rozetka.com.ua/v4/comments/get?...&goods=<id>&page=1&sort=date&limit=10`
+    (`text`, `dignity`, `shortcomings`, `mark`, `created`; імена авторів `usertitle` не беремо).
+- `id` товару є в URL картки: `/p<id>/`.
+- Архівні товари (`sell_status: archive`) не з'являються в пошуку сайту, але картка й API працюють;
+  їх знаходять через SearXNG або URL-індекс.
+
+## Адаптер
+- `product_request` замінює HTML-картку на `get-main` (JSON), `extract` додатково тягне характеристики
+  і відгуки. Екстрактор: `adapter:rozetka:api`.
+- Пошук: search API → до 6 `id` → `get-main` для кожного, лишаються тільки ті, де назва містить модель.
+- `sell_status`: `available`/`limited` → in_stock, `waiting_for_supply` → on_order, `archive`/`unavailable`/
+  `out_of_stock` → out_of_stock. `seller_id == 5` — сама Rozetka, інакше продавець маркетплейсу.
+
+## Фетчер
+- Стартовий рівень: L1 (curl_cffi). L0 httpx отримує 403. Браузерні рівні отримують 403, тож ескалація
+  на них для rozetka марна; `max_level` для API-запитів обмежено L1.
+- Rate limit: 0.5 rps на хост (API-хости рахуються окремо від сайту).
+
+## Фікстури
+`tests/fixtures/sites/rozetka.com.ua/`: search, get-main, get-characteristic, comments для
+Samsung RB38T600FSA/UA (id 330272713), search для SMS4HVI33E.
+
+## Обмеження
+- Пошук API не повертає назв: на запит іде до 7 HTTP-викликів.
+- Коментарі змішують відгуки й питання; питання без оцінки потрапляють як відгуки без `rating`.

@@ -1,0 +1,6 @@
+domain: epicentrk.ua
+source_type: top_retailer
+display_name: Epicentr K
+start_level: 1
+rps: 0.5
+adapter: epicentrk

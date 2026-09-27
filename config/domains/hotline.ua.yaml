@@ -1,0 +1,6 @@
+domain: hotline.ua
+source_type: aggregator
+display_name: Hotline
+start_level: 1
+rps: 0.5
+adapter: hotline

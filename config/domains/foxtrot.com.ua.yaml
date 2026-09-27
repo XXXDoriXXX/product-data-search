@@ -1,0 +1,6 @@
+domain: foxtrot.com.ua
+source_type: top_retailer
+display_name: Foxtrot
+start_level: 1
+rps: 0.5
+adapter: foxtrot

@@ -35,9 +35,12 @@ class DomainRegistry:
         self._by_domain = {d.domain: d for d in domains}
 
     @classmethod
-    def load(cls, path: Path) -> "DomainRegistry":
-        raw: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        return cls([DomainConfig.model_validate(item) for item in raw.get("domains", [])])
+    def load(cls, directory: Path) -> "DomainRegistry":
+        configs = []
+        for path in sorted(directory.glob("*.yaml")):
+            raw: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            configs.append(DomainConfig.model_validate(raw))
+        return cls(configs)
 
     def all(self) -> list[DomainConfig]:
         return list(self._by_domain.values())
@@ -79,4 +82,4 @@ def domain_of(url: str) -> str:
 
 @lru_cache
 def get_domain_registry() -> DomainRegistry:
-    return DomainRegistry.load(get_settings().domains_file)
+    return DomainRegistry.load(get_settings().domains_dir)

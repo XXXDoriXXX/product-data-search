@@ -1,0 +1,6 @@
+domain: allo.ua
+source_type: top_retailer
+display_name: Allo
+start_level: 1
+rps: 0.5
+adapter: allo

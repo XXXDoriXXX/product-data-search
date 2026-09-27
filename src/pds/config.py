@@ -61,8 +61,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     @property
-    def domains_file(self) -> Path:
-        return self.config_dir / "domains.yaml"
+    def domains_dir(self) -> Path:
+        return self.config_dir / "domains"
 
     @property
     def providers_file(self) -> Path:

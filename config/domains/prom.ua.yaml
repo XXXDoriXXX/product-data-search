@@ -1,0 +1,6 @@
+domain: prom.ua
+source_type: small_shop
+display_name: Prom.ua
+start_level: 1
+rps: 0.5
+adapter: prom

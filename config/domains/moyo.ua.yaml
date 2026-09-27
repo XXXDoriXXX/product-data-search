@@ -1,0 +1,6 @@
+domain: moyo.ua
+source_type: top_retailer
+display_name: MOYO
+start_level: 1
+rps: 0.5
+adapter: moyo

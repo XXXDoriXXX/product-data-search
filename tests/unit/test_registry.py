@@ -4,7 +4,7 @@ from pds.registry import DomainRegistry, domain_of
 
 
 def test_registry_resolves_subdomains_and_prefixes() -> None:
-    registry = DomainRegistry.load(get_settings().domains_file)
+    registry = DomainRegistry.load(get_settings().domains_dir)
     rozetka = registry.for_url("https://bt.rozetka.com.ua/ua/samsung_rb38t600fsa_ua/p123/")
     assert rozetka is not None
     assert rozetka.domain == "rozetka.com.ua"
@@ -12,7 +12,7 @@ def test_registry_resolves_subdomains_and_prefixes() -> None:
 
 
 def test_registry_lists_manufacturer_sites_per_brand() -> None:
-    registry = DomainRegistry.load(get_settings().domains_file)
+    registry = DomainRegistry.load(get_settings().domains_dir)
     samsung = registry.manufacturers_for("samsung")
     assert [d.domain for d in samsung] == ["samsung.com"]
     assert samsung[0].source_type == SourceType.MANUFACTURER

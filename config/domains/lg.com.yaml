@@ -1,0 +1,8 @@
+domain: lg.com
+path_prefix: /ua/
+source_type: manufacturer
+brand: LG
+display_name: LG Україна
+start_level: 1
+rps: 0.5
+adapter: lg

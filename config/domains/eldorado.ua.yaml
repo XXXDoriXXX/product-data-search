@@ -1,0 +1,6 @@
+domain: eldorado.ua
+source_type: top_retailer
+display_name: Eldorado
+start_level: 1
+rps: 0.5
+adapter: eldorado

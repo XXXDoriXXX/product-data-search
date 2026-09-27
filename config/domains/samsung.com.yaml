@@ -1,0 +1,9 @@
+domain: samsung.com
+path_prefix: /ua/
+source_type: manufacturer
+brand: Samsung
+display_name: Samsung Україна
+start_level: 1
+rps: 0.5
+use_for_offers: true
+adapter: samsung
