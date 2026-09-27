@@ -2,15 +2,113 @@
 
 Сервіс знаходить характеристики, ціни, наявність і відгуки на побутову техніку в українському
 інтернеті й віддає їх AI-агентам через MCP і HTTP API. Кожне значення має `confidence` і
-`sources` (url, домен, час отримання, екстрактор). Дані сусідньої моделі не змішуються з
-запитаною: `RB38T600FSA` і `RB38T603FSA` — різні товари.
+`sources` (url, домен, час отримання, екстрактор, сирий фрагмент). Дані сусідньої моделі не
+змішуються з запитаною: `RB38T600FSA` і `RB38T603FSA` — різні товари.
 
-Повний опис запуску, архітектури й метрик — нижче та в `docs/`.
+За замовчуванням сервіс не викликає LLM: неоднозначні кроки повертаються агенту в полі
+`needs_judgment`, а його вердикти кешуються (ADR 0001, ADR 0005).
+
+## Запуск за 5 хвилин
+
+Потрібні Docker (з Compose) і [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone <repo> SEARCH && cd SEARCH
+```
+
+```bash
+cp .env.example .env
+```
+
+```bash
+make up
+```
+
+`make up` збирає образ (Python 3.12, Chromium для Patchright, Camoufox), піднімає Postgres 16
+з pgvector і pg_trgm, Redis, SearXNG, застосовує міграції й запускає `api` (порт 8000),
+`worker` (каскад фетчерів через Redis-чергу) і `sitemaps` (щотижневий обхід sitemap/фідів).
+Хост-порти: Postgres 55432, Redis 56379, SearXNG 58888 (змінюються через `PDS_*_PORT`).
+
+Перевірка:
+
+```bash
+curl -s localhost:8000/healthz
+```
+
+```bash
+curl -s -X POST localhost:8000/v1/get_specs -H 'content-type: application/json' -d '{"brand": "Samsung", "model": "RB38T600FSA/UA"}'
+```
+
+Перший запит по новій моделі йде в мережу (15–60 с), повторний — із БЗ за мілісекунди.
+Черга перевірки для людини: <http://localhost:8000/review>.
+
+### Розробка без Docker для коду
+
+```bash
+make install
+```
+
+```bash
+docker compose up -d postgres redis searxng && make migrate
+```
+
+```bash
+uv run pds-api
+```
+
+## Команди
+
+| Команда | Що робить |
+|---|---|
+| `make up` / `make down` | підняти / зупинити весь стек |
+| `make test` | юніт і інтеграційні тести без мережі (Postgres/Redis з compose) |
+| `make lint` | ruff + mypy --strict |
+| `make live` | smoke-тести з реальною мережею (`@pytest.mark.live`) |
+| `make golden` | зібрати чернетки еталону `data/golden/*.yaml` з мережі (`needs_review: true`) |
+| `make eval` | прогін golden set на записаній касеті без мережі → `reports/eval-<дата>-replay.md` |
+| `make eval-live BUDGET_USD=2` | прогін з мережею з лімітом витрат, запис нової касети → `reports/eval-<дата>.md` |
+| `make sitemaps` | разовий обхід sitemap/фідів у URL-індекс |
+| `make mcp` | запустити MCP-сервер у stdio |
+
+## HTTP API
+
+| Метод | Шлях | Тіло / параметри |
+|---|---|---|
+| POST | `/v1/search_product` | `ProductQuery`: `brand`, `model` або `query`, `intent` (all/specs/offers/reviews/used), `city`, `in_stock`, `refresh` |
+| POST | `/v1/get_specs`, `/v1/find_offers`, `/v1/get_reviews` | те саме |
+| GET | `/v1/search?q=…` | вільний рядок, детермінований парсер бренду й моделі |
+| POST | `/v1/submit_judgment` | `judgment_id`, `verdict` (same/different/unsure), `evidence` |
+| POST | `/v1/submit_extraction` | `extraction_id`, `data` за `json_schema` запиту |
+| GET | `/v1/metrics/fetch` | успіхи/блокування по доменах і рівнях фетчера |
+| GET | `/review` | HTMX-інтерфейс черги disputed/unsure |
+
+Відповідь (`ProductAnswer`): `product`, `confidence`, `specs` (перевірені), `disputed_specs`,
+`offers`, `reviews`, `needs_judgment`, `sources`, `fetched_at`, `freshness`, `total_cost_usd`,
+`cost_breakdown`, `trace_id`, `warnings`.
+
+## Налаштування (.env)
+
+| Змінна | За замовчуванням | Призначення |
+|---|---|---|
+| `LLM_PROVIDER` | `agent` | `anthropic` / `gemini` / `ollama` для автономних батчів |
+| `SERPER_API_KEY`, `BRAVE_API_KEY` | — | платні/лімітовані рівні пошуку; без ключів пропускаються |
+| `SEARXNG_URL` | `http://localhost:58888` | self-hosted SearXNG |
+| `FETCH_MODE` | `local` | `queue` — фетч через `pds-worker` (на домашньому ПК) |
+| `PROXY_MODE` | `direct` | `static` (`PROXY_URLS`) або `rotating` (`PROXY_ROTATING_TEMPLATE` з `{session}`) |
+| `UNBLOCKER_URL` | — | L4, шаблон з `{url}` і `{api_key}`; вимкнено без значення |
+| `BROWSER_ENABLED` | `true` | L2/L3 браузерні рівні |
+
+Бюджети провайдерів — `config/providers.yaml`; домени, стартові рівні, rate limit і sitemap —
+`config/domains/<domain>.yaml`; довіра джерел — `data/source_trust.yaml`; правила суфіксів —
+`data/brand_rules/<brand>.yaml`; атрибути й одиниці — `data/attributes.yaml`.
+
+Архітектура: [docs/architecture.md](docs/architecture.md). Дослідження сайтів: `docs/sites/`.
+Стан робіт: [PROGRESS.md](PROGRESS.md), блокери: [BLOCKERS.md](BLOCKERS.md).
 
 ## Підключення MCP
 
 MCP-сервер `pds-mcp` — тонкий клієнт до HTTP API (за замовчуванням `http://localhost:8000`),
-тому спершу має працювати API (`make up`).
+тому спершу має працювати API (`make up`). Для MCP-сервера на хості потрібен лише `uv sync`.
 
 ### Claude Code
 
