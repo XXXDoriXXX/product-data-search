@@ -17,6 +17,7 @@ _STRONG_MARKERS = _compile(
     r"checking your browser before accessing",
     r"request unsuccessful\. incapsula",
     r"geo\.captcha-delivery\.com",
+    r"window\._SSR_SKIPPED\s*=\s*true",
 )
 _WEAK_MARKERS = _compile(
     r"challenges\.cloudflare\.com",

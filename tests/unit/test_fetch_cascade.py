@@ -205,3 +205,10 @@ async def test_cascade_refuses_urls_disallowed_by_robots(redis: fakeredis.FakeAs
     assert blocked.error == "robots_disallowed"
     assert allowed.ok
     assert len(l1.calls) == 1
+
+
+def test_detect_block_flags_prom_ssr_skipped_shell() -> None:
+    shell = (
+        "<html><head><script>window._SSR_SKIPPED=true;</script></head><body>" + "x" * 8000 + "</body></html>"
+    )
+    assert detect_block(200, shell, "text/html") is not None

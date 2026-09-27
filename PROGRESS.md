@@ -45,10 +45,10 @@
 - [x] Контракт адаптера з автодискавері, generic-адаптер (JSON-LD → таблиці → агент/LLM)
 - [x] rozetka.com.ua (JSON API), comfy.ua (SSR state), foxtrot.com.ua (HTML + JSON-LD), eldorado.ua (Redux state + comments API)
 - [x] hotline.ua (Nuxt state, офери всіх магазинів), allo.ua (Nuxt state), moyo.ua (HTML + microdata)
-- [ ] epicentrk.ua, prom.ua, olx.ua (субагент)
+- [x] epicentrk.ua (Nuxt state), prom.ua (Apollo cache, ескалація на браузер при SSR-заглушці), olx.ua (публічний JSON API, б/у офери з містом, без персональних даних)
 - [ ] samsung.com/ua, lg.com/ua, bosch-home.com.ua (субагент)
 - [ ] electrolux.ua, whirlpool.ua, indesit.ua, gorenje.ua, beko.ua (субагент)
-- [x] Політика robots.txt (ADR 0006): правила `User-agent: *`; site-search comfy, hotline, moyo вимкнено прапорцем `site_search`
+- [x] Політика robots.txt (ADR 0006): правила `User-agent: *`; site-search comfy, hotline, moyo, epicentrk, prom вимкнено прапорцем `site_search`
 
 ## Етап 7 — Conflict resolution і review
 - [x] TruthFinder: підтримка 1 − Π(1 − довіра), штраф за конкурентне значення, довіра джерела = згладжене середнє впевненості його фактів
