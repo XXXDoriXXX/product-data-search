@@ -3,5 +3,13 @@ source_type: manufacturer
 brand: Electrolux
 display_name: Electrolux Україна
 start_level: 1
+max_level: 2
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://www.electrolux.ua/globalassets/sitemaps/www.electrolux.ua/sitemapindex.xml
+product_url_patterns:
+  - '^https://(?:www\.)?electrolux\.ua/ua/(?!local/)(?!.*/accessories/)(?:[a-z0-9-]+/){2,}[a-z]{2,}\d[a-z0-9]{3,}/$'
+sitemap_max_urls: 20000
 adapter: electrolux
+site_search: false

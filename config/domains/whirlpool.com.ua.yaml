@@ -1,0 +1,15 @@
+domain: whirlpool.com.ua
+source_type: manufacturer
+brand: Whirlpool
+display_name: Whirlpool Україна
+start_level: 1
+max_level: 2
+rps: 0.5
+burst: 3
+sitemaps:
+  - https://www.whirlpool.com.ua/wp-sitemaps/sitemap.xml
+product_url_patterns:
+  - '^https://(?:www\.)?whirlpool\.com\.ua/w/[a-z0-9-]+/\d{12}$'
+sitemap_max_urls: 5000
+adapter: whirlpool
+site_search: true

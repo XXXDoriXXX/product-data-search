@@ -1,0 +1,17 @@
+domain: ua.gorenje.com
+source_type: manufacturer
+brand: Gorenje
+display_name: Gorenje Україна
+start_level: 1
+max_level: 2
+rps: 0.5
+burst: 2
+sitemaps:
+  - https://ua.gorenje.com/sitemap.xml
+sitemap_url_filters:
+  - 'type=Product$'
+product_url_patterns:
+  - '^https://ua\.gorenje\.com/products/(?:[a-z0-9-]+/)+[A-Za-z0-9-]+/p/\d{6,18}$'
+sitemap_max_urls: 5000
+adapter: gorenje
+site_search: false

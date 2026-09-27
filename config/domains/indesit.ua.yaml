@@ -3,5 +3,13 @@ source_type: manufacturer
 brand: Indesit
 display_name: Indesit Україна
 start_level: 1
+max_level: 2
 rps: 0.5
+burst: 3
+sitemaps:
+  - https://www.indesit.ua/uk_UA/id-sitemaps/sitemap.xml
+product_url_patterns:
+  - '^https://(?:www\.)?indesit\.ua/uk_UA/i/[a-z0-9-]+/f\d+$'
+sitemap_max_urls: 5000
 adapter: indesit
+site_search: true
