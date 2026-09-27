@@ -93,3 +93,9 @@ def test_parse_yml_feed_extracts_offer_fields() -> None:
     assert offers[0].payload["price"] == "25999"
     assert offers[0].payload["barcodes"] == ["8806090962172"]
     assert "RB38T600FSA" in offers[0].model_token
+
+
+def test_empty_sitemap_and_feed_bodies_are_tolerated() -> None:
+    assert parse_sitemap(b"") == ([], [])
+    assert parse_sitemap(b"   \n") == ([], [])
+    assert parse_yml_feed(b"") == []

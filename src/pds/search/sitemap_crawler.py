@@ -65,6 +65,8 @@ def _local(tag: object) -> str:
 
 
 def parse_sitemap(xml: bytes) -> tuple[list[str], list[SitemapUrl]]:
+    if not xml.strip():
+        return [], []
     root = etree.fromstring(xml, _PARSER)
     if root is None:
         return [], []
@@ -84,6 +86,8 @@ def parse_sitemap(xml: bytes) -> tuple[list[str], list[SitemapUrl]]:
 
 
 def parse_yml_feed(xml: bytes) -> list[FeedOffer]:
+    if not xml.strip():
+        return []
     root = etree.fromstring(xml, _PARSER)
     if root is None:
         return []
