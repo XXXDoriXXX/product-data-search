@@ -35,6 +35,8 @@ class Container:
     products: ProductService
     review: ReviewService
     metrics: FetchMetrics
+    discovery: DiscoveryService
+    serp_providers: list[SearchProvider]
 
     async def close(self) -> None:
         await self.fetch.close()
@@ -73,6 +75,7 @@ def build_container(
     trust = get_trust_priors()
     providers_config = get_providers_config()
     adapters = get_adapter_registry()
+    serp = serp_providers if serp_providers is not None else build_serp_providers(settings, fetch, redis)
     discovery = DiscoveryService(
         settings=settings,
         trust=trust,
@@ -107,4 +110,6 @@ def build_container(
         products=products,
         review=ReviewService(db, resolution),
         metrics=FetchMetrics(redis),
+        discovery=discovery,
+        serp_providers=serp,
     )

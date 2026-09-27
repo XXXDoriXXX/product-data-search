@@ -4,7 +4,7 @@ TEST_DATABASE_URL ?= postgresql+asyncpg://pds:pds@localhost:$${PDS_PG_PORT:-5543
 TEST_REDIS_URL ?= redis://localhost:$${PDS_REDIS_PORT:-56379}/15
 BUDGET_USD ?= 2
 
-.PHONY: up down logs install test live eval eval-live lint fmt migrate test-deps sitemaps mcp
+.PHONY: up down logs install test live eval eval-live golden lint fmt migrate test-deps sitemaps mcp
 
 install:
 	$(UV) sync --extra browser
@@ -34,6 +34,9 @@ live:
 
 eval:
 	$(UV) run pds-eval --mode replay
+
+golden:
+	$(UV) run pds-golden
 
 eval-live:
 	$(UV) run pds-eval --mode live --budget-usd $(BUDGET_USD)

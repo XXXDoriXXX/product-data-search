@@ -39,6 +39,7 @@ pds-worker = "pds.fetch.worker:run"
 pds-mcp = "pds.mcp_server:run"
 pds-sitemaps = "pds.search.sitemap_crawler:run"
 pds-eval = "pds.eval.runner:run"
+pds-golden = "pds.eval.build:run"
 
 [dependency-groups]
 dev = [
