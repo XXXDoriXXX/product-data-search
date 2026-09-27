@@ -15,8 +15,9 @@ search:
     enabled: true
     monthly_requests: 20000
     monthly_usd: 0
-    min_interval_s: 2.0
+    min_interval_s: 3.0
     captcha_cooldown_s: 3600
+    max_queries_per_request: 2
     engines: [bing, duckduckgo, brave, mojeek, google]
   brave:
     enabled: true

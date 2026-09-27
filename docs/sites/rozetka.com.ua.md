@@ -28,7 +28,7 @@
 ## Фетчер
 - Стартовий рівень: L1 (curl_cffi). L0 httpx отримує 403. Браузерні рівні отримують 403, тож ескалація
   на них для rozetka марна; `max_level` для API-запитів обмежено L1.
-- Rate limit: 0.5 rps на хост (API-хости рахуються окремо від сайту).
+- Rate limit: 1 rps, burst 3 на хост (API-хости рахуються окремо від сайту); пошук з перевіркою назв робить до 7 викликів.
 
 ## Фікстури
 `tests/fixtures/sites/rozetka.com.ua/`: search, get-main, get-characteristic, comments для

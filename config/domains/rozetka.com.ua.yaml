@@ -3,6 +3,6 @@ source_type: top_retailer
 display_name: Rozetka
 start_level: 1
 max_level: 1
-rps: 0.5
-burst: 2
+rps: 1.0
+burst: 3
 adapter: rozetka
