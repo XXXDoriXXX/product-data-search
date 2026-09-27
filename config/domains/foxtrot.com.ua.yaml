@@ -1,6 +1,16 @@
 domain: foxtrot.com.ua
 source_type: top_retailer
 display_name: Foxtrot
-start_level: 1
+start_level: 0
+max_level: 2
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://www.foxtrot.com.ua/sitemap.xml
+sitemap_url_filters:
+  - 'sitemap_tehnika-dlia-kuhni\.xml$'
+  - 'sitemap_tehnika-dlia-doma\.xml$'
+product_url_patterns:
+  - '^https://www\.foxtrot\.com\.ua/uk/shop/[a-z0-9_-]*\d[a-z0-9_-]*\.html$'
+sitemap_max_urls: 20000
 adapter: foxtrot
