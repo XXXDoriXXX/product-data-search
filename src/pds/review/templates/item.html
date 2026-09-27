@@ -1,0 +1,42 @@
+<section class="item" id="item-{{ item.id }}">
+  <div class="meta">
+    #{{ item.id }} · {{ "Спірний атрибут" if item.kind == "attribute_disputed" else "Неоднозначна ідентичність" }}
+    · {% if product %}{{ product.brand }} {{ product.display_model }}{% else %}{{ item.payload.get("query_canonical", "") }}{% endif %}
+    · {{ item.created_at.strftime("%Y-%m-%d %H:%M") }}
+  </div>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  {% if item.kind == "attribute_disputed" %}
+    <strong>{{ item.payload.get("label", item.subject_key) }}</strong>
+    <div class="meta">{{ item.payload.get("reasons", []) | join("; ") }}</div>
+    <table>
+      <tr><th>Значення</th><th>Впевненість</th><th>Джерела</th><th></th></tr>
+      {% for option in item.payload.get("options", []) %}
+      <tr>
+        <td>{{ option.value_text }}{% if option.unit %} {{ option.unit }}{% endif %}</td>
+        <td>{{ "%.2f"|format(option.confidence or 0) }}</td>
+        <td>{% for source in option.sources %}<div><code>{{ source.domain }}</code> — <code>{{ source.raw_snippet or "" }}</code></div>{% endfor %}</td>
+        <td>{% if item.status == "open" %}<button class="accept" hx-post="/review/{{ item.id }}/decide" hx-vals='{"choice": "{{ loop.index0 }}"}' hx-target="#item-{{ item.id }}" hx-swap="outerHTML">Прийняти</button>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% if item.status == "open" %}
+    <p><button class="reject" hx-post="/review/{{ item.id }}/decide" hx-vals='{"choice": "reject"}' hx-target="#item-{{ item.id }}" hx-swap="outerHTML">Відхилити всі</button></p>
+    {% endif %}
+  {% else %}
+    <strong>Чи це та сама модель, що {{ item.payload.get("query_model", "") }}?</strong>
+    <div><a href="{{ item.subject_key }}" rel="noreferrer noopener" target="_blank">{{ item.subject_key }}</a></div>
+    <table>
+      {% for name, value in item.payload.get("candidate", {}).items() %}
+      <tr><th>{{ name }}</th><td>{{ value }}</td></tr>
+      {% endfor %}
+      <tr><th>Докази</th><td>{{ item.payload.get("evidence", []) | join("; ") }}</td></tr>
+    </table>
+    {% if item.status == "open" %}
+    <p>
+      <button class="accept" hx-post="/review/{{ item.id }}/decide" hx-vals='{"choice": "accept"}' hx-target="#item-{{ item.id }}" hx-swap="outerHTML">Прийняти (та сама)</button>
+      <button class="reject" hx-post="/review/{{ item.id }}/decide" hx-vals='{"choice": "reject"}' hx-target="#item-{{ item.id }}" hx-swap="outerHTML">Відхилити (інша)</button>
+    </p>
+    {% endif %}
+  {% endif %}
+  {% if item.status != "open" %}<p class="decided">Рішення: {{ item.status }} {{ item.decision or "" }}</p>{% endif %}
+</section>

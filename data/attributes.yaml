@@ -172,7 +172,7 @@ conversions:
   m: [cm, 100]
   kW: [W, 1000]
 tolerances:
-  l: {absolute: 1.0, relative: 0.02}
+  l: {absolute: 1.0, relative: 0.0}
   kg: {absolute: 0.5, relative: 0.03}
   cm: {absolute: 0.6, relative: 0.0}
   W: {absolute: 5, relative: 0.03}

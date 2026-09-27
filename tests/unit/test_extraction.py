@@ -154,7 +154,8 @@ def test_numeric_tolerance_by_unit() -> None:
     catalog = get_attribute_catalog()
     assert catalog.numbers_agree(203.0, 203.5, "cm")
     assert not catalog.numbers_agree(203.0, 204.0, "cm")
-    assert catalog.numbers_agree(385, 390, "l")
+    assert catalog.numbers_agree(385, 385.5, "l")
+    assert not catalog.numbers_agree(385, 390, "l")
     assert not catalog.numbers_agree(1200, 1400, "rpm")
 
 

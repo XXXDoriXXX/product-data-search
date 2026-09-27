@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Черга перевірки</title>
+  <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"></script>
+  <style>
+    :root { --bg: #fafafa; --fg: #1d1d1f; --muted: #6b6b70; --card: #fff; --line: #e3e3e6; --ok: #1f7a3a; --bad: #b3261e; --accent: #2456c7; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #151517; --fg: #ececf0; --muted: #9a9aa2; --card: #1e1e22; --line: #2e2e33; --ok: #5fcf83; --bad: #ff8a80; --accent: #8fb0ff; } }
+    body { margin: 0; font: 15px/1.45 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    nav a { color: var(--accent); margin-right: 12px; }
+    .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+    .meta { color: var(--muted); font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    td, th { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+    button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+    button.accept { border-color: var(--ok); color: var(--ok); }
+    button.reject { border-color: var(--bad); color: var(--bad); }
+    .decided { color: var(--muted); }
+    .error { color: var(--bad); }
+    code { font-size: 12px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body><main>{% block content %}{% endblock %}</main></body>
+</html>

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Черга перевірки: {{ status }}</h1>
+<nav>
+  <a href="?status=open">Відкриті</a>
+  <a href="?status=accepted">Прийняті</a>
+  <a href="?status=rejected">Відхилені</a>
+  <a href="?status=auto_resolved">Розв'язані автоматично</a>
+</nav>
+{% if not items %}<p class="meta">Немає записів.</p>{% endif %}
+{% for item, product in items %}{% include "item.html" %}{% endfor %}
+{% endblock %}

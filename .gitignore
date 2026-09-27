@@ -10,3 +10,4 @@ __pycache__/
 reports/cassettes-tmp/
 reports/research/
 reports/pages/
+.claude/worktrees/
