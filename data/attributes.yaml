@@ -450,7 +450,7 @@ tolerances:
     absolute: 0
     relative: 0.0
 excluded_label_patterns:
-- упаков
+- (?<!без )упаков
 - в упаковці
 - брутто
 - package

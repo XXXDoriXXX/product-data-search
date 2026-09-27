@@ -321,3 +321,10 @@ def test_numeric_mpn_is_treated_as_barcode_and_review_entities_decoded() -> None
     assert record.model_strings == []
     assert "8806090962172" in record.gtins
     assert record.reviews[0].text == "It's quiet"
+
+
+def test_dimensions_without_packaging_and_checkmarks() -> None:
+    catalog = get_attribute_catalog()
+    values = catalog.normalize("Розміри без упаковки (ШхВхГ), мм", "600x850x440")
+    assert [(v.key, v.value_num) for v in values] == [("width", 60.0), ("height", 85.0), ("depth", 44.0)]
+    assert catalog.normalize("Блокування від дітей", "●")[0].value_text == "yes"

@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pds.config import Settings
 from pds.domain import FetchRequest, FetchResult
 from pds.fetch.base import LevelFetcher, ProxyProvider
+from pds.fetch.robots import RobotsPolicy
 from pds.fetch.state import CookieStore, FetchMetrics, RedisRateLimiter
 from pds.observability import get_logger
 from pds.registry import DomainRegistry, domain_of
@@ -30,6 +31,7 @@ class CascadeFetchClient:
         limiter: RedisRateLimiter,
         cookies: CookieStore,
         metrics: FetchMetrics,
+        robots: RobotsPolicy | None = None,
     ) -> None:
         self._settings = settings
         self._registry = registry
@@ -38,6 +40,7 @@ class CascadeFetchClient:
         self._limiter = limiter
         self._cookies = cookies
         self._metrics = metrics
+        self._robots = robots
 
     async def _plan_levels(self, request: FetchRequest, domain: str) -> list[int]:
         config = self._registry.for_url(request.url)
@@ -58,6 +61,17 @@ class CascadeFetchClient:
         return levels
 
     async def fetch(self, request: FetchRequest) -> FetchResult:
+        if self._robots is not None and not await self._robots.allowed(request.url):
+            log.info("fetch_robots_disallowed", url=request.url)
+            return FetchResult(
+                url=request.url,
+                final_url=request.url,
+                status=0,
+                body="",
+                level=-1,
+                fetched_at=datetime.now(UTC),
+                error="robots_disallowed",
+            )
         domain = domain_of(request.url)
         config = self._registry.for_url(request.url)
         rps = config.rps if config else DEFAULT_RPS

@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     fetch_max_level: int = 3
     fetch_concurrency: int = 6
     browser_enabled: bool = True
+    respect_robots: bool = True
     unblocker_url: str | None = None
     unblocker_api_key: str | None = None
     unblocker_cost_per_request_usd: float = 0.0015

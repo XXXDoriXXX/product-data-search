@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import fakeredis
 import pytest
+from tests.unit.test_robots import RobotsFetcher
 
 from pds.config import Settings
 from pds.domain import FetchRequest, FetchResult
@@ -9,6 +10,7 @@ from pds.fetch.base import HarvestedCookies, ProxySession
 from pds.fetch.blocking import detect_block
 from pds.fetch.cascade import CascadeFetchClient
 from pds.fetch.proxy import DirectProxy, RotatingResidentialProxy, StaticProxyPool
+from pds.fetch.robots import RobotsPolicy
 from pds.fetch.state import CookieStore, FetchMetrics, RedisRateLimiter
 from pds.registry import DomainConfig, DomainRegistry
 
@@ -48,7 +50,10 @@ class ScriptedFetcher:
 
 
 def make_client(
-    redis: fakeredis.FakeAsyncRedis, fetchers: dict[int, ScriptedFetcher], start_level: int = 1
+    redis: fakeredis.FakeAsyncRedis,
+    fetchers: dict[int, ScriptedFetcher],
+    start_level: int = 1,
+    robots: RobotsPolicy | None = None,
 ) -> CascadeFetchClient:
     registry = DomainRegistry(
         [
@@ -65,6 +70,7 @@ def make_client(
         limiter=RedisRateLimiter(redis),
         cookies=CookieStore(redis),
         metrics=FetchMetrics(redis),
+        robots=robots,
     )
 
 
@@ -185,3 +191,17 @@ def test_rotating_proxy_keeps_sticky_session_until_marked_bad() -> None:
     assert first.session_id.removeprefix("rot-") in first.url
     proxy.mark_bad(first)
     assert proxy.session_for("shop.ua") != first
+
+
+async def test_cascade_refuses_urls_disallowed_by_robots(redis: fakeredis.FakeAsyncRedis) -> None:
+
+    from pds.fetch.robots import RobotsPolicy
+
+    l1 = ScriptedFetcher(1, [(200, GOOD_HTML)])
+    client = make_client(redis, {1: l1})
+    client._robots = RobotsPolicy(redis, RobotsFetcher(200, "User-agent: *\nDisallow: /api/\n"))
+    blocked = await client.fetch(FetchRequest(url="https://shop.ua/api/search?q=x"))
+    allowed = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert blocked.error == "robots_disallowed"
+    assert allowed.ok
+    assert len(l1.calls) == 1

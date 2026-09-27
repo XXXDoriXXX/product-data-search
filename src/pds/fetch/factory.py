@@ -12,6 +12,7 @@ from pds.fetch.levels import (
 )
 from pds.fetch.proxy import build_proxy_provider
 from pds.fetch.queue import QueueFetchClient
+from pds.fetch.robots import RobotsPolicy
 from pds.fetch.state import CookieStore, FetchMetrics, RedisRateLimiter
 from pds.registry import DomainRegistry
 
@@ -37,6 +38,7 @@ def build_cascade(settings: Settings, redis: Redis, registry: DomainRegistry) ->
         limiter=RedisRateLimiter(redis),
         cookies=CookieStore(redis),
         metrics=FetchMetrics(redis),
+        robots=RobotsPolicy(redis, CurlCffiFetcher()) if settings.respect_robots else None,
     )
 
 

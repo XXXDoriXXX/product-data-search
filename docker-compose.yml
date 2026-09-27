@@ -1,6 +1,7 @@
 name: pds
 
 x-app: &app
+  image: pds-app:latest
   build:
     context: .
     dockerfile: Dockerfile
