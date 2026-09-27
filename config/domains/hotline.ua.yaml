@@ -1,6 +1,13 @@
 domain: hotline.ua
 source_type: aggregator
 display_name: Hotline
-start_level: 1
+start_level: 0
+max_level: 2
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://hotline.ua/sitemap/sitemap_uk.xml
+product_url_patterns:
+  - ^https://hotline\.ua/ua/bt-[a-z0-9_-]+/[a-z0-9][a-z0-9_-]*/$
+sitemap_max_urls: 60000
 adapter: hotline
