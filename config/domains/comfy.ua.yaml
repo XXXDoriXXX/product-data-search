@@ -2,5 +2,12 @@ domain: comfy.ua
 source_type: top_retailer
 display_name: Comfy
 start_level: 1
+max_level: 1
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://comfy.ua/media/im/sitemap/sitemap.xml
+product_url_patterns:
+  - '^https://comfy\.ua/ua/(holodil|morozil|stiral|posudomoech|sushil|duhov|dukhov|varochn|vytjazhk|mikrovolnov|kondicioner|bojler|vodonagrevatel)[a-z0-9-]*\d[a-z0-9-]*\.html$'
+sitemap_max_urls: 60000
 adapter: comfy
