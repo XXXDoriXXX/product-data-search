@@ -2,5 +2,12 @@ domain: epicentrk.ua
 source_type: top_retailer
 display_name: Epicentr K
 start_level: 1
+max_level: 2
 rps: 0.5
+burst: 2
+sitemaps:
+  - https://epicentrk.ua/upload/sitemap/new/products_ep/products_main_ua.xml
+product_url_patterns:
+  - '^https://epicentrk\.ua/ua/shop/(?:vitryna-)?(?:vbudovuvan[a-z]*-)?(?:pralna-mashyna|stiraln[a-z]*-mashina|kholod[a-z]*|morozyl[a-z]*-kamera|morozil[a-z]*-kamera|posudomyin[a-z]*-mashyna|posudomoechn[a-z]*-mashina|dukhova-shafa|dukhovoy-shkaf|varylna-poverkhnia|varochnaya-poverkhnost|sushyln[a-z]*-mashyna|sushiln[a-z]*-mashina|plyta-(?:hazova|elektrychna|kombinovana)|plita-(?:gazovaya|elektricheskaya|kombinirovannaya)|vytiazhka|vytyazhka)-[a-z0-9-]+\.html$'
+sitemap_max_urls: 20000
 adapter: epicentrk
