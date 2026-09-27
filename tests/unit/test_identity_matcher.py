@@ -177,3 +177,17 @@ def test_lg_internal_sku_with_market_is_variant() -> None:
 def test_generic_shop_sku_does_not_block_title_match() -> None:
     decision = decide_identity(SAMSUNG, page(structured_models=["123456"], title="Samsung RB38T600FSA/UA"))
     assert decision.verdict == Verdict.SAME
+
+
+def test_comparison_page_naming_two_models_goes_to_judgment() -> None:
+    decision = decide_identity(SAMSUNG, page(title="Порівняння RB38T600FSA vs RB38T603FSA"))
+    assert decision.verdict == Verdict.NEEDS_JUDGMENT
+    assert decision.rule == "multiple_models_in_title"
+
+
+def test_structured_match_outweighs_sibling_in_title() -> None:
+    decision = decide_identity(
+        SAMSUNG,
+        page(structured_models=["RB38T600FSA/UA"], title="Samsung RB38T600FSA/UA (аналог RB38T603FSA)"),
+    )
+    assert decision.verdict == Verdict.SAME

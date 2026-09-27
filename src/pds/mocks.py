@@ -1,3 +1,4 @@
+import base64
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,6 +52,8 @@ class FixtureFetchClient:
             status, body = 200, entry.read_text(encoding="utf-8")
         elif isinstance(entry, str):
             status, body = 200, entry
+        if request.binary and body:
+            body = base64.b64encode(body.encode("utf-8")).decode("ascii")
         return FetchResult(
             url=request.url,
             final_url=request.url,

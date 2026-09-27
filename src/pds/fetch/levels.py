@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import time
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
@@ -27,6 +28,12 @@ BLOCKED_RESOURCE_TYPES = frozenset({"image", "font", "media"})
 MAX_CAPTURED_JSON_BYTES = 2_000_000
 
 
+def _body(request: FetchRequest, content: bytes, text: str) -> str:
+    if request.binary:
+        return base64.b64encode(content).decode("ascii")
+    return text
+
+
 def _result(
     request: FetchRequest,
     level: int,
@@ -38,7 +45,7 @@ def _result(
     error: str | None = None,
     captured_json: list[dict[str, Any]] | None = None,
 ) -> FetchResult:
-    block = detect_block(status, body, content_type) if error is None else None
+    block = detect_block(status, body, content_type) if error is None and not request.binary else None
     return FetchResult(
         url=request.url,
         final_url=final_url or request.url,
@@ -104,7 +111,7 @@ class HttpxFetcher:
                 self.level,
                 started,
                 status=response.status_code,
-                body=response.text,
+                body=_body(request, response.content, response.text),
                 content_type=response.headers.get("content-type", ""),
                 final_url=str(response.url),
             ),
@@ -159,7 +166,7 @@ class CurlCffiFetcher:
                 self.level,
                 started,
                 status=response.status_code,
-                body=response.text,
+                body=_body(request, response.content, response.text),
                 content_type=response.headers.get("content-type", ""),
                 final_url=str(response.url),
             ),

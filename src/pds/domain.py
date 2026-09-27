@@ -47,6 +47,7 @@ class SearchHit(BaseModel):
     provider: str
     rank: int = 0
     price: Decimal | None = None
+    payload: dict[str, Any] | None = None
 
 
 class FetchRequest(BaseModel):
@@ -59,6 +60,7 @@ class FetchRequest(BaseModel):
     body: str | None = None
     render_wait_selector: str | None = None
     capture_json: bool = False
+    binary: bool = False
 
 
 class FetchResult(BaseModel):

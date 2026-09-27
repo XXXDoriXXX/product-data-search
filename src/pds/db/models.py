@@ -59,6 +59,12 @@ class Product(Base):
         Index("ix_products_model_core", "model_core"),
         Index("ix_products_search_tsv", "search_tsv", postgresql_using="gin"),
         Index(
+            "ix_products_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+        Index(
             "ix_products_search_trgm",
             "search_text",
             postgresql_using="gin",
@@ -264,6 +270,8 @@ class UrlIndexEntry(Base):
     title: Mapped[str | None] = mapped_column(Text)
     slug: Mapped[str] = mapped_column(Text, nullable=False)
     model_token: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(20), nullable=False, server_default="sitemap")
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     lastmod: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     seen_at: Mapped[datetime] = _now_column()
 

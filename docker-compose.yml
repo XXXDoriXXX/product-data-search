@@ -88,5 +88,16 @@ services:
       SEARXNG_URL: http://searxng:8080
     shm_size: "1gb"
 
+  sitemaps:
+    <<: *app
+    command: ["pds-sitemaps", "--every-days", "7"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://pds:pds@postgres:5432/pds
+      REDIS_URL: redis://redis:6379/0
+      FETCH_MODE: queue
+
 volumes:
   pgdata:

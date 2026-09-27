@@ -87,7 +87,9 @@ def _has_letters_and_digits(value: str) -> bool:
     return len(folded) >= 5 and any(c.isalpha() for c in folded) and any(c.isdigit() for c in folded)
 
 
-def _other_models_in_title(query: ModelId, title: str, rules: BrandRules) -> list[str]:
+def _other_models_in_title(
+    query: ModelId, title: str, rules: BrandRules, ignore_truncated: bool = False
+) -> list[str]:
     others: list[str] = []
     tokens = model_like_tokens(title)
     spaced = extract_model_string(title)
@@ -97,7 +99,8 @@ def _other_models_in_title(query: ModelId, title: str, rules: BrandRules) -> lis
         if find_model_in_text(query, token, rules):
             continue
         core = normalize_model(token, query.brand).core
-        if core and core != query.core and _looks_like_sibling(core, query.core):
+        truncated = ignore_truncated and core in query.core
+        if core and core != query.core and not truncated and _looks_like_sibling(core, query.core):
             others.append(token)
     return others
 
@@ -172,6 +175,12 @@ def decide_identity(
     if brand_conflict:
         evidence.append(f"brand on page is {candidate_brand}, expected {query.brand}")
         return IdentityDecision(Verdict.NEEDS_JUDGMENT, "brand_conflict", evidence, query.core)
+
+    if title_matched and not structured_matches:
+        title_siblings = _other_models_in_title(query, candidate.title or "", rules, ignore_truncated=True)
+        if title_siblings:
+            evidence.append(f"title names {query.core} together with {', '.join(title_siblings)}")
+            return IdentityDecision(Verdict.NEEDS_JUDGMENT, "multiple_models_in_title", evidence, query.core)
 
     best = observations[0]
     candidate_model = f"{query.core}/{best.suffix}" if best.suffix else query.core

@@ -1,0 +1,217 @@
+import json
+from datetime import timedelta
+from pathlib import Path
+
+import fakeredis
+import httpx
+import pytest
+import respx
+
+from pds.config import Settings, get_settings
+from pds.db.session import Database
+from pds.domain import Intent, SearchHit
+from pds.identity.normalizer import ModelId, normalize_model
+from pds.mocks import FixtureFetchClient, StaticSearchProvider
+from pds.registry import DomainConfig, DomainRegistry
+from pds.resolve.trust import get_trust_priors
+from pds.search.base import ProviderUnavailable
+from pds.search.budget import BudgetLedger, ProviderLimits, ProvidersConfig, SerpCacheStore
+from pds.search.discovery import DiscoveryService
+from pds.search.providers import (
+    BRAVE_URL,
+    SERPER_URL,
+    BraveProvider,
+    SearxngProvider,
+    SerperProvider,
+    UrlIndexProvider,
+)
+from pds.search.sitemap_crawler import SitemapCrawler
+
+pytestmark = pytest.mark.db
+
+MODEL = normalize_model("RB38T600FSA/UA", "Samsung")
+
+
+def config(**overrides: ProviderLimits) -> ProvidersConfig:
+    search = {
+        "url_index": ProviderLimits(),
+        "site_search": ProviderLimits(),
+        "searxng": ProviderLimits(),
+        "brave": ProviderLimits(monthly_requests=10),
+        "serper": ProviderLimits(
+            monthly_requests=10, monthly_usd=1.0, cost_per_query_usd=0.001, max_queries_per_request=2
+        ),
+    }
+    search.update(overrides)
+    return ProvidersConfig(search=search)
+
+
+def hit(url: str, title: str, provider: str) -> SearchHit:
+    return SearchHit(url=url, title=title, provider=provider)
+
+
+FREE_HITS = [
+    hit(
+        "https://bt.rozetka.com.ua/ua/samsung_rb38t600fsa_ua/p330272713/", "Samsung RB38T600FSA/UA", "searxng"
+    ),
+    hit("https://comfy.ua/ua/holodil-nik-samsung-rb38t600fsa-ua.html", "Samsung RB38T600FSA/UA", "searxng"),
+    hit("https://hotline.ua/ua/bt-holodilniki/samsung-rb38t600fsa/", "Samsung RB38T600FSA", "searxng"),
+    hit("https://ek.ua/ua/cmp/98355/rb38t600fsa-vs-rb38t603fsa/", "RB38T603FSA", "searxng"),
+    hit("https://www.samsung.com/pl/support/model/RB38T600FSA/EF/", "RB38T600FSA/EF", "searxng"),
+]
+
+
+class StaticSiteSearch:
+    def __init__(self, hits: list[SearchHit]) -> None:
+        self._hits = hits
+
+    async def search(self, model: ModelId, intent: Intent) -> list[SearchHit]:
+        return self._hits
+
+
+def service(
+    db: Database,
+    providers_config: ProvidersConfig,
+    serp: list[StaticSearchProvider],
+    site_hits: list[SearchHit] | None = None,
+) -> DiscoveryService:
+    return DiscoveryService(
+        settings=Settings(min_valid_sources=3),
+        trust=get_trust_priors(),
+        providers_config=providers_config,
+        budget=BudgetLedger(db, providers_config),
+        cache=SerpCacheStore(db, timedelta(days=7)),
+        url_index=UrlIndexProvider(db),
+        site_search=StaticSiteSearch(site_hits or []),
+        serp_providers=serp,
+    )
+
+
+async def test_free_channels_short_circuit_paid_serp(db: Database) -> None:
+    searx = StaticSearchProvider("searxng", lambda q: FREE_HITS)
+    serper = StaticSearchProvider("serper", lambda q: [], cost_per_query_usd=0.001)
+    result = await service(db, config(), [searx, serper]).discover(MODEL, Intent.SPECS)
+    assert serper.queries == []
+    domains = [c.domain for c in result.candidates]
+    assert "rozetka.com.ua" in domains
+    assert "samsung.com" not in domains
+
+
+async def test_site_search_counts_towards_sufficiency(db: Database) -> None:
+    searx = StaticSearchProvider("searxng", lambda q: [])
+    result = await service(db, config(), [searx], site_hits=FREE_HITS[:3]).discover(MODEL, Intent.OFFERS)
+    assert searx.queries == []
+    assert {c.channel for c in result.candidates} == {"site_search"}
+
+
+async def test_paid_serp_runs_when_free_channels_are_thin_and_is_cached(db: Database) -> None:
+    searx = StaticSearchProvider("searxng", lambda q: FREE_HITS[:1])
+    serper = StaticSearchProvider("serper", lambda q: FREE_HITS[1:3], cost_per_query_usd=0.001)
+    svc = service(db, config(), [searx, serper])
+    first = await svc.discover(MODEL, Intent.SPECS)
+    assert len(serper.queries) == 2
+    assert "serper" in first.channels_used
+    await svc.discover(MODEL, Intent.SPECS)
+    assert len(serper.queries) == 2
+    requests, spent = await BudgetLedger(db, config()).usage("serper")
+    assert requests == 2
+    assert float(spent) == pytest.approx(0.002)
+
+
+async def test_exhausted_budget_skips_provider(db: Database) -> None:
+    searx = StaticSearchProvider("searxng", lambda q: [])
+    serper = StaticSearchProvider("serper", lambda q: FREE_HITS, cost_per_query_usd=0.001)
+    cfg = config(serper=ProviderLimits(monthly_requests=0, cost_per_query_usd=0.001))
+    result = await service(db, cfg, [searx, serper]).discover(MODEL, Intent.SPECS)
+    assert serper.queries == []
+    assert "budget" in result.channels_skipped["serper"]
+
+
+async def test_brave_results_are_not_cached(db: Database) -> None:
+    brave = StaticSearchProvider("brave", lambda q: FREE_HITS[:1], cacheable=False)
+    svc = service(db, config(), [brave])
+    await svc.discover(MODEL, Intent.SPECS)
+    first_round = len(brave.queries)
+    await svc.discover(MODEL, Intent.SPECS)
+    assert first_round > 0
+    assert len(brave.queries) == first_round * 2
+
+
+async def test_url_index_hits_are_found_by_model_core(db: Database) -> None:
+    fetch = FixtureFetchClient(
+        {
+            "https://shop.ua/sitemap.xml": """<?xml version="1.0"?>
+            <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+            <url><loc>https://shop.ua/p/samsung-rb38t600fsa-ua/</loc></url>
+            <url><loc>https://shop.ua/p/samsung-rb38t603fsa-ua/</loc></url>
+            <url><loc>https://shop.ua/blog/how-to-choose/</loc></url></urlset>"""
+        }
+    )
+    registry = DomainRegistry(
+        [
+            DomainConfig(
+                domain="shop.ua",
+                source_type="top_retailer",
+                sitemaps=["https://shop.ua/sitemap.xml"],
+                product_url_patterns=["/p/"],
+            )
+        ]
+    )
+    stored = await SitemapCrawler(db, fetch, registry).crawl()
+    assert stored == {"shop.ua": 2}
+    hits = await UrlIndexProvider(db).search_core("RB38T600FSA")
+    assert [h.url for h in hits] == ["https://shop.ua/p/samsung-rb38t600fsa-ua/"]
+
+
+async def test_searxng_disables_engines_that_return_captcha(fixtures_dir: Path) -> None:
+    redis = fakeredis.FakeAsyncRedis()
+    payload = json.loads((fixtures_dir / "search" / "searxng_samsung_rb38t600fsa.json").read_text("utf-8"))
+    payload["unresponsive_engines"] = [["google", "CAPTCHA"], ["mojeek", "timeout"]]
+    fetch = FixtureFetchClient()
+    provider = SearxngProvider(
+        "http://searx:8080", fetch, redis, ["google", "bing", "mojeek"], min_interval_s=0.01
+    )
+    fetch.add(
+        "http://searx:8080/search?q=RB38T600FSA&format=json&language=uk-UA&engines=google%2Cbing%2Cmojeek",
+        json.dumps(payload),
+    )
+    hits = await provider.search("RB38T600FSA")
+    assert hits
+    assert await provider.active_engines() == ["bing", "mojeek"]
+    assert fetch.requests[0].allow_escalation is False
+    for engine in ("bing", "mojeek"):
+        await provider.disable_engine(engine, "CAPTCHA")
+    with pytest.raises(ProviderUnavailable):
+        await provider.search("RB38T600FSA")
+
+
+@respx.mock
+async def test_serper_provider_sends_ukrainian_locale(fixtures_dir: Path) -> None:
+    sample = json.loads((fixtures_dir / "search" / "serper_schema_sample.json").read_text())
+    route = respx.post(SERPER_URL).mock(return_value=httpx.Response(200, json=sample))
+    hits = await SerperProvider("key", 0.001).search('Samsung "RB38T600FSA"')
+    sent = json.loads(route.calls[0].request.content)
+    assert sent["gl"] == "ua"
+    assert sent["hl"] == "uk"
+    assert route.calls[0].request.headers["X-API-KEY"] == "key"
+    assert hits[0].provider == "serper"
+
+
+@respx.mock
+async def test_brave_provider_reports_bad_key() -> None:
+    respx.get(BRAVE_URL).mock(return_value=httpx.Response(401))
+    with pytest.raises(ProviderUnavailable):
+        await BraveProvider("bad").search("x")
+
+
+async def test_providers_without_keys_are_unavailable() -> None:
+    assert not SerperProvider(None, 0.001).available
+    assert not BraveProvider(None).available
+    with pytest.raises(ProviderUnavailable):
+        await SerperProvider(None, 0.001).search("x")
+
+
+def test_provider_config_file_loads() -> None:
+    loaded = ProvidersConfig.load(get_settings().providers_file)
+    assert loaded.limits("serper").cost_per_query_usd == 0.001
+    assert loaded.limits("brave").monthly_requests == 2000

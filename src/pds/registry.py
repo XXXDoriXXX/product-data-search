@@ -24,6 +24,7 @@ class DomainConfig(BaseModel):
     product_url_patterns: list[str] = Field(default_factory=list)
     sitemap_url_filters: list[str] = Field(default_factory=list)
     feeds: list[str] = Field(default_factory=list)
+    sitemap_max_urls: int = 200000
     use_for_specs: bool = True
     use_for_offers: bool = True
     adapter: str | None = None
