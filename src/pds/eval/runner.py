@@ -1,5 +1,7 @@
 import argparse
 import asyncio
+import gzip
+import json
 import re
 import statistics
 import time
@@ -11,11 +13,14 @@ import fakeredis
 from alembic import command
 from alembic.config import Config
 from redis.asyncio import Redis
-from sqlalchemy import text
+from sqlalchemy import or_, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from pds.config import ROOT_DIR, Settings, get_settings
+from pds.db.models import UrlIndexEntry
+from pds.db.session import Database
 from pds.domain import ExtractedRecord, Intent, SourceType, Verdict
 from pds.eval.golden import GoldenModel, load_golden
 from pds.eval.recording import FetchStats, RecordingFetchClient, ReplayFetchClient
@@ -352,8 +357,65 @@ def render_report(
     return "\n".join(lines) + "\n"
 
 
+def url_index_snapshot_path(cassette: Path) -> Path:
+    return cassette.with_name(cassette.name.replace(".jsonl.gz", ".url_index.jsonl.gz"))
+
+
+def index_patterns(goldens: list[GoldenModel]) -> list[str]:
+    patterns = set()
+    for golden in goldens:
+        core = normalize_model(golden.model, golden.brand).core
+        patterns.add(f"%{core[: max(5, len(core) - 3)]}%")
+    return sorted(patterns)
+
+
+async def snapshot_url_index(source_url: str, target_url: str, goldens: list[GoldenModel], path: Path) -> int:
+    source = Database(source_url)
+    async with source.session() as session:
+        rows = (
+            await session.execute(
+                select(UrlIndexEntry).where(
+                    or_(*(UrlIndexEntry.model_token.like(p) for p in index_patterns(goldens)))
+                )
+            )
+        ).scalars()
+        data = [
+            {
+                "url": r.url,
+                "domain": r.domain,
+                "title": r.title,
+                "slug": r.slug,
+                "model_token": r.model_token,
+                "source": r.source,
+                "payload": r.payload,
+                "lastmod": r.lastmod.isoformat() if r.lastmod else None,
+            }
+            for r in rows
+        ]
+    await source.dispose()
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        for row in data:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return await restore_url_index(target_url, path)
+
+
+async def restore_url_index(target_url: str, path: Path) -> int:
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
+    for row in rows:
+        row["lastmod"] = datetime.fromisoformat(row["lastmod"]) if row["lastmod"] else None
+    target = Database(target_url)
+    async with target.session() as session:
+        for start in range(0, len(rows), 1000):
+            await session.execute(
+                insert(UrlIndexEntry).values(rows[start : start + 1000]).on_conflict_do_nothing()
+            )
+    await target.dispose()
+    return len(rows)
+
+
 def latest_cassette(directory: Path) -> Path | None:
-    cassettes = sorted(directory.glob("*.jsonl.gz"))
+    cassettes = sorted(p for p in directory.glob("*.jsonl.gz") if ".url_index." not in p.name)
     return cassettes[-1] if cassettes else None
 
 
@@ -375,6 +437,11 @@ async def run_eval(mode: str, budget_usd: float, models: list[str], settings: Se
         cassette = cassette_dir / f"{datetime.now(UTC).strftime('%Y-%m-%dT%H%M')}.jsonl.gz"
         fetch = RecordingFetchClient(build_fetch_client(settings, redis, registry), cassette, stats)
         notes.append(f"касета: {cassette.relative_to(ROOT_DIR)}")
+        snapshot = url_index_snapshot_path(cassette)
+        copied = await snapshot_url_index(settings.database_url, database_url, goldens, snapshot)
+        notes.append(
+            f"знімок URL-індексу для golden-моделей: {copied} рядків ({snapshot.relative_to(ROOT_DIR)})"
+        )
     else:
         cassette_path = latest_cassette(cassette_dir)
         if cassette_path is None:
@@ -382,6 +449,10 @@ async def run_eval(mode: str, budget_usd: float, models: list[str], settings: Se
         redis = fakeredis.FakeAsyncRedis()
         fetch = ReplayFetchClient(cassette_path, stats)
         notes.append(f"відтворення касети {cassette_path.relative_to(ROOT_DIR)} без мережі")
+        snapshot = url_index_snapshot_path(cassette_path)
+        if snapshot.exists():
+            restored = await restore_url_index(database_url, snapshot)
+            notes.append(f"відновлено знімок URL-індексу: {restored} рядків")
     container = build_container(eval_settings, fetch=fetch, redis=redis)
     results: list[ModelResult] = []
     spent = 0.0

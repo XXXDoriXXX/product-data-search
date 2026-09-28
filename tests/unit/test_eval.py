@@ -5,7 +5,15 @@ from pds.domain import FetchRequest, SearchHit
 from pds.eval.build import sibling_cores, slug_text
 from pds.eval.golden import GoldenModel, GoldenSpec, LabeledPage, load_golden, save_golden
 from pds.eval.recording import FetchStats, RecordingFetchClient, ReplayFetchClient
-from pds.eval.runner import ModelResult, PairOutcome, compare_specs, render_report
+from pds.eval.runner import (
+    ModelResult,
+    PairOutcome,
+    compare_specs,
+    index_patterns,
+    latest_cassette,
+    render_report,
+    url_index_snapshot_path,
+)
 from pds.extract.attributes import get_attribute_catalog
 from pds.identity.normalizer import normalize_model
 from pds.mocks import FixtureFetchClient
@@ -147,3 +155,10 @@ def test_report_contains_every_metric() -> None:
     assert "100.0% (TP 1, FP 0)" in report
     assert "50.0% (TP 1, FN 1)" in report
     assert datetime.now(UTC).date().isoformat() in report
+
+
+def test_url_index_snapshot_sits_next_to_cassette_and_covers_neighbours() -> None:
+    cassette = Path("data/eval/cassettes/2026-09-28T0100.jsonl.gz")
+    assert url_index_snapshot_path(cassette).name == "2026-09-28T0100.url_index.jsonl.gz"
+    assert index_patterns([golden()]) == ["%RB38T600%"]
+    assert latest_cassette(Path("does-not-exist")) is None
