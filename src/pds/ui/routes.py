@@ -9,9 +9,10 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from pds.domain import Intent
+from pds.fetch.guard import UnsafeUrl
 from pds.service.listings import ListingSearchService, ListingsQuery
 from pds.service.orchestrator import ProductService
-from pds.service.pages import PageRequest, PageService, UnsafeUrl
+from pds.service.pages import PageRequest, PageService
 from pds.service.schemas import ProductQuery
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))

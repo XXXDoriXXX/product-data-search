@@ -20,6 +20,7 @@ UNBLOCKER_LEVEL = 4
 DEFAULT_RPS = 0.5
 DEFAULT_BURST = 2
 BLOCKED_DOMAIN_COOLDOWN_S = 3600
+GUARDED_LEVEL = 1
 
 
 class CascadeFetchClient:
@@ -57,6 +58,8 @@ class CascadeFetchClient:
         if remembered is not None and remembered > start and request.min_level is None:
             start = min(remembered, ceiling)
         levels = [lvl for lvl in range(start, max(start, ceiling) + 1) if lvl in self._fetchers]
+        if request.public_only and config is None:
+            levels = [GUARDED_LEVEL] if GUARDED_LEVEL in self._fetchers else []
         if not request.allow_escalation:
             levels = levels[:1]
         return levels

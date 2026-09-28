@@ -1,9 +1,4 @@
-import asyncio
-import ipaddress
-import socket
-from collections.abc import Awaitable, Callable
 from datetime import datetime
-from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
@@ -12,6 +7,7 @@ from pds.domain import ExtractedRecord, FetchRequest, OfferData, ReviewData, Spe
 from pds.extract.generic import extract_structured
 from pds.extract.markdown import page_markdown
 from pds.fetch.base import FetchClient
+from pds.fetch.guard import AddressPolicy, UnsafeUrl
 from pds.observability import record_cost, request_scope
 from pds.registry import domain_of
 from pds.sites.registry import GENERIC_ADAPTER, AdapterRegistry
@@ -55,33 +51,8 @@ class PageContent(BaseModel):
     trace_id: str = ""
 
 
-class UnsafeUrl(ValueError):
-    pass
-
-
-Resolver = Callable[[str], Awaitable[list[str]]]
-
-
-async def resolve_host(host: str) -> list[str]:
-    loop = asyncio.get_running_loop()
-    infos = await loop.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-    return [str(info[4][0]) for info in infos]
-
-
-async def ensure_public_url(url: str, resolver: Resolver = resolve_host) -> None:
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise UnsafeUrl("only absolute http(s) URLs can be opened")
-    try:
-        addresses = await resolver(parts.hostname)
-    except (socket.gaierror, OSError) as exc:
-        raise UnsafeUrl(f"host {parts.hostname} does not resolve") from exc
-    if not addresses:
-        raise UnsafeUrl(f"host {parts.hostname} does not resolve")
-    for value in addresses:
-        address = ipaddress.ip_address(value)
-        if not address.is_global:
-            raise UnsafeUrl("URLs pointing to private, local or reserved addresses are not allowed")
+async def ensure_public_url(url: str, policy: AddressPolicy) -> None:
+    await policy.pin(url)
 
 
 def _is_html(body: str) -> bool:
@@ -91,15 +62,15 @@ def _is_html(body: str) -> bool:
 
 class PageService:
     def __init__(
-        self, adapters: AdapterRegistry, fetch: FetchClient, redis: Redis, resolver: Resolver = resolve_host
+        self, adapters: AdapterRegistry, fetch: FetchClient, redis: Redis, policy: AddressPolicy | None = None
     ) -> None:
         self._adapters = adapters
         self._fetch = fetch
         self._redis = redis
-        self._resolver = resolver
+        self._policy = policy or AddressPolicy()
 
     async def open(self, request: PageRequest) -> PageContent:
-        await ensure_public_url(request.url, self._resolver)
+        await ensure_public_url(request.url, self._policy)
         with request_scope() as (trace_id, ledger):
             key = f"page:{request.max_chars}:{request.url}"
             cached = await self._redis.get(key)
@@ -108,11 +79,11 @@ class PageService:
                 return content.model_copy(
                     update={"served_from_cache": True, "total_cost_usd": 0.0, "trace_id": trace_id}
                 )
-            page = await self._fetch.fetch(FetchRequest(url=request.url))
+            page = await self._fetch.fetch(FetchRequest(url=request.url, public_only=True))
             record_cost(f"fetch:{domain_of(request.url)}", page.cost_usd)
             if page.final_url and page.final_url != request.url:
                 try:
-                    await ensure_public_url(page.final_url, self._resolver)
+                    await ensure_public_url(page.final_url, self._policy)
                 except UnsafeUrl:
                     page = page.model_copy(
                         update={"body": "", "status": 0, "error": "redirect_to_non_public_address"}
@@ -120,7 +91,9 @@ class PageService:
             record: ExtractedRecord | None = None
             adapter = self._adapters.for_url(request.url)
             if adapter is not GENERIC_ADAPTER and adapter.is_product_url(request.url):
-                product_request = adapter.product_request(request.url)
+                product_request = adapter.product_request(request.url).model_copy(
+                    update={"public_only": True}
+                )
                 source = page
                 if product_request.url != request.url:
                     source = await self._fetch.fetch(product_request)

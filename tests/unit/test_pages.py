@@ -3,8 +3,9 @@ import pytest
 from tests.sites.helpers import fixture_text
 
 from pds.domain import FetchRequest, FetchResult
+from pds.fetch.guard import AddressPolicy, UnsafeUrl
 from pds.mocks import FixtureFetchClient
-from pds.service.pages import PageRequest, PageService, UnsafeUrl, ensure_public_url
+from pds.service.pages import PageRequest, PageService, ensure_public_url
 from pds.sites.adapters.rozetka import CHARACTERISTIC_API, COMMENTS_API, MAIN_API, api_url
 from pds.sites.registry import get_adapter_registry
 
@@ -27,15 +28,17 @@ async def fake_resolver(host: str) -> list[str]:
 )
 async def test_non_public_urls_are_rejected(url: str) -> None:
     with pytest.raises(UnsafeUrl):
-        await ensure_public_url(url, fake_resolver)
+        await ensure_public_url(url, AddressPolicy(fake_resolver))
 
 
 async def test_public_url_passes() -> None:
-    await ensure_public_url("https://shop.ua/p/1", fake_resolver)
+    await ensure_public_url("https://shop.ua/p/1", AddressPolicy(fake_resolver))
 
 
 def service(fetch: FixtureFetchClient) -> PageService:
-    return PageService(get_adapter_registry(), fetch, fakeredis.FakeAsyncRedis(), resolver=fake_resolver)
+    return PageService(
+        get_adapter_registry(), fetch, fakeredis.FakeAsyncRedis(), policy=AddressPolicy(fake_resolver)
+    )
 
 
 async def test_generic_page_returns_structured_data_and_wrapped_text() -> None:

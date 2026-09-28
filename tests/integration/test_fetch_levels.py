@@ -1,4 +1,5 @@
 import asyncio
+import ipaddress
 import json
 import shutil
 from collections.abc import Iterator
@@ -6,10 +7,11 @@ from pathlib import Path
 
 import fakeredis
 import pytest
-from tests.local_server import local_server
+from tests.local_server import HITS, local_server
 
 from pds.domain import FetchRequest
 from pds.fetch.base import HarvestedCookies, ProxySession
+from pds.fetch.guard import AddressPolicy
 from pds.fetch.levels import CurlCffiFetcher, HttpxFetcher, PatchrightFetcher
 from pds.fetch.queue import QueueFetchClient
 from pds.fetch.worker import FetchWorker
@@ -99,3 +101,54 @@ async def test_queue_client_round_trips_through_worker(redis: fakeredis.FakeAsyn
 async def test_queue_client_fails_fast_without_workers(redis: fakeredis.FakeAsyncRedis) -> None:
     result = await QueueFetchClient(redis, timeout_s=1).fetch(FetchRequest(url="https://shop.ua/p"))
     assert result.error == "no_fetch_worker"
+
+
+GUARD_HOSTS = {"public.test": ["127.0.0.1"], "internal.test": ["10.0.0.1"]}
+
+
+async def guard_resolver(host: str) -> list[str]:
+    return GUARD_HOSTS.get(host, ["192.168.1.1"])
+
+
+def allow_loopback_as_public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return address.is_global or str(address) == "127.0.0.1"
+
+
+def guarded_fetcher() -> CurlCffiFetcher:
+    return CurlCffiFetcher(policy=AddressPolicy(guard_resolver, allow_loopback_as_public))
+
+
+async def test_public_only_request_is_pinned_to_the_validated_address(server: str) -> None:
+    port = server.rsplit(":", 1)[1]
+    result, _ = await guarded_fetcher().fetch(
+        FetchRequest(url=f"http://public.test:{port}/product", public_only=True), DIRECT, None, 5
+    )
+    assert result.ok, result.error
+    assert "RB38T600FSA" in result.body
+
+
+async def test_public_only_redirect_is_validated_before_it_is_followed(server: str) -> None:
+    port = server.rsplit(":", 1)[1]
+    HITS.clear()
+    followed, _ = await guarded_fetcher().fetch(
+        FetchRequest(url=f"http://public.test:{port}/redirect-public", public_only=True), DIRECT, None, 5
+    )
+    assert followed.ok
+    assert HITS == ["/redirect-public", "/product"]
+    HITS.clear()
+    blocked, _ = await guarded_fetcher().fetch(
+        FetchRequest(url=f"http://public.test:{port}/redirect-internal", public_only=True), DIRECT, None, 5
+    )
+    assert blocked.error is not None
+    assert blocked.error.startswith("unsafe_url")
+    assert HITS == ["/redirect-internal"]
+
+
+async def test_public_only_rejects_private_targets_without_connecting(server: str) -> None:
+    HITS.clear()
+    result, _ = await guarded_fetcher().fetch(
+        FetchRequest(url="http://router.local/admin", public_only=True), DIRECT, None, 5
+    )
+    assert result.error is not None
+    assert result.error.startswith("unsafe_url")
+    assert HITS == []

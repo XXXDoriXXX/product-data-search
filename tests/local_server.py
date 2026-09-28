@@ -20,6 +20,9 @@ fetch('/api/product').then(r => r.json()).then(d => {
 </script></body></html>"""
 
 
+HITS: list[str] = []
+
+
 class _Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         return None
@@ -35,7 +38,13 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self) -> None:
-        if self.path == "/product":
+        HITS.append(self.path)
+        port = self.server.server_address[1]
+        if self.path == "/redirect-internal":
+            self._send(302, "", "text/html", {"Location": f"http://internal.test:{port}/product"})
+        elif self.path == "/redirect-public":
+            self._send(302, "", "text/html", {"Location": f"http://public.test:{port}/product"})
+        elif self.path == "/product":
             self._send(200, PRODUCT_HTML, "text/html; charset=utf-8")
         elif self.path == "/challenge":
             self._send(403, "<html><head><title>Just a moment...</title></head></html>", "text/html")

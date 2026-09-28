@@ -4,13 +4,14 @@ import time
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 
 from pds.domain import FetchRequest, FetchResult
 from pds.fetch.base import HarvestedCookies, ProxySession
 from pds.fetch.blocking import detect_block
+from pds.fetch.guard import AddressPolicy, UnsafeUrl
 from pds.observability import get_logger
 
 log = get_logger(__name__)
@@ -24,6 +25,8 @@ DEFAULT_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7",
     "Accept-Language": "uk-UA,uk;q=0.9,ru;q=0.6,en;q=0.5",
 }
+MAX_GUARDED_REDIRECTS = 5
+REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 BLOCKED_RESOURCE_TYPES = frozenset({"image", "font", "media"})
 MAX_CAPTURED_JSON_BYTES = 2_000_000
 
@@ -128,8 +131,9 @@ class CurlCffiFetcher:
     level = 1
     name = "curl_cffi"
 
-    def __init__(self, impersonate: str = "chrome") -> None:
+    def __init__(self, impersonate: str = "chrome", policy: AddressPolicy | None = None) -> None:
         self._impersonate = impersonate
+        self._policy = policy or AddressPolicy()
 
     async def fetch(
         self,
@@ -138,6 +142,7 @@ class CurlCffiFetcher:
         cookies: HarvestedCookies | None,
         timeout_s: float,
     ) -> tuple[FetchResult, HarvestedCookies | None]:
+        from curl_cffi import CurlOpt
         from curl_cffi.requests import AsyncSession
         from curl_cffi.requests.exceptions import RequestException
 
@@ -146,18 +151,33 @@ class CurlCffiFetcher:
         if cookies:
             headers["User-Agent"] = cookies.user_agent
             headers.update(cookies.headers)
+        url = request.url
+        pin_to_address = request.public_only and proxy.url is None
         try:
-            async with AsyncSession(
-                impersonate=self._impersonate, proxy=proxy.url, timeout=timeout_s
-            ) as session:
-                response = await session.request(
-                    request.method,
-                    request.url,
-                    headers=headers,
-                    cookies=cookies.cookies if cookies else None,
-                    data=request.body,
-                    allow_redirects=True,
-                )
+            for _ in range(MAX_GUARDED_REDIRECTS + 1):
+                options: dict[CurlOpt, object] = {}
+                if pin_to_address:
+                    target = await self._policy.pin(url)
+                    options[CurlOpt.RESOLVE] = target.curl_resolve()
+                async with AsyncSession(
+                    impersonate=self._impersonate, proxy=proxy.url, timeout=timeout_s, curl_options=options
+                ) as session:
+                    response = await session.request(
+                        request.method,
+                        url,
+                        headers=headers,
+                        cookies=cookies.cookies if cookies else None,
+                        data=request.body,
+                        allow_redirects=not request.public_only,
+                    )
+                location = response.headers.get("location")
+                if not request.public_only or response.status_code not in REDIRECT_STATUSES or not location:
+                    break
+                url = urljoin(url, location)
+            else:
+                return _result(request, self.level, started, error="too_many_redirects"), None
+        except UnsafeUrl as exc:
+            return _result(request, self.level, started, final_url=url, error=f"unsafe_url: {exc}"), None
         except RequestException as exc:
             return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}"), None
         return (

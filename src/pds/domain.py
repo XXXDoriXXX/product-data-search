@@ -62,6 +62,7 @@ class FetchRequest(BaseModel):
     capture_json: bool = False
     binary: bool = False
     crawl: bool = False
+    public_only: bool = False
 
 
 class FetchResult(BaseModel):

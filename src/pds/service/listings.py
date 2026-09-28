@@ -147,7 +147,7 @@ class WebListings:
         return urls[: self._max_pages]
 
     async def _page(self, url: str) -> list[Listing]:
-        page = await self._fetch.fetch(FetchRequest(url=url, max_level=2))
+        page = await self._fetch.fetch(FetchRequest(url=url, max_level=2, public_only=True))
         tree = parse_html(page.body) if page.ok else None
         if tree is None:
             return []
