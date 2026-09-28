@@ -30,6 +30,7 @@ from pds.fetch.factory import build_fetch_client
 from pds.identity.matcher import decide_identity
 from pds.identity.normalizer import ModelId, find_model_in_text, normalize_model
 from pds.observability import configure_logging, get_logger
+from pds.redis_client import connect
 from pds.registry import DomainRegistry, get_domain_registry
 from pds.search.sitemap_crawler import slug_of
 from pds.service.container import Container, build_container
@@ -432,7 +433,7 @@ async def run_eval(mode: str, budget_usd: float, models: list[str], settings: Se
     fetch: FetchClient
     redis: Redis
     if mode == "live":
-        redis = Redis.from_url(f"{settings.redis_url.rsplit('/', 1)[0]}/{EVAL_REDIS_DB}")
+        redis = connect(f"{settings.redis_url.rsplit('/', 1)[0]}/{EVAL_REDIS_DB}")
         await redis.flushdb()
         cassette = cassette_dir / f"{datetime.now(UTC).strftime('%Y-%m-%dT%H%M')}.jsonl.gz"
         fetch = RecordingFetchClient(build_fetch_client(settings, redis, registry), cassette, stats)

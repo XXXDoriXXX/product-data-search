@@ -12,6 +12,7 @@ from pds.fetch.state import FetchMetrics
 from pds.kb.embedding import HashingEmbedder
 from pds.kb.repository import KnowledgeBase
 from pds.llm.providers import build_llm_provider
+from pds.redis_client import connect
 from pds.registry import DomainRegistry, get_domain_registry
 from pds.resolve.service import ResolutionService
 from pds.resolve.trust import get_trust_priors
@@ -85,7 +86,7 @@ def build_container(
     redis: Redis | None = None,
 ) -> Container:
     db = Database(settings.database_url)
-    redis = redis or Redis.from_url(settings.redis_url)
+    redis = redis or connect(settings.redis_url)
     registry = get_domain_registry()
     fetch = fetch or build_fetch_client(settings, redis, registry)
     catalog = get_attribute_catalog()

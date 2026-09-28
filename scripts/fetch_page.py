@@ -3,17 +3,16 @@ import asyncio
 import json
 from pathlib import Path
 
-from redis.asyncio import Redis
-
 from pds.config import get_settings
 from pds.domain import FetchRequest
 from pds.fetch.factory import build_cascade
+from pds.redis_client import connect
 from pds.registry import get_domain_registry
 
 
 async def main(urls: list[str], out_dir: Path, min_level: int | None, capture_json: bool) -> None:
     settings = get_settings()
-    redis = Redis.from_url(settings.redis_url)
+    redis = connect(settings.redis_url)
     cascade = build_cascade(settings, redis, get_domain_registry())
     await asyncio.to_thread(out_dir.mkdir, parents=True, exist_ok=True)
     try:

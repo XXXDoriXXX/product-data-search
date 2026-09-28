@@ -12,6 +12,7 @@ from pds.fetch.base import FetchClient
 from pds.fetch.factory import build_cascade
 from pds.fetch.queue import JOBS_KEY, REPLY_TTL_S, WORKER_HEARTBEAT_PREFIX, failed_result
 from pds.observability import configure_logging, get_logger
+from pds.redis_client import connect
 from pds.registry import get_domain_registry
 
 log = get_logger(__name__)
@@ -76,7 +77,7 @@ class FetchWorker:
 async def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
-    redis = Redis.from_url(settings.redis_url)
+    redis = connect(settings.redis_url)
     worker = FetchWorker(
         redis, build_cascade(settings, redis, get_domain_registry()), settings.fetch_concurrency
     )

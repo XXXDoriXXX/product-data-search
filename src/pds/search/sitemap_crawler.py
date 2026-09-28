@@ -10,7 +10,6 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from lxml import etree
-from redis.asyncio import Redis
 from sqlalchemy.dialects.postgresql import insert
 
 from pds.config import get_settings
@@ -21,6 +20,7 @@ from pds.fetch.base import FetchClient
 from pds.fetch.factory import build_fetch_client
 from pds.identity.normalizer import compact
 from pds.observability import configure_logging, get_logger
+from pds.redis_client import connect
 from pds.registry import DomainConfig, DomainRegistry, domain_of, get_domain_registry
 
 log = get_logger(__name__)
@@ -269,7 +269,7 @@ async def main(domains: list[str], every_days: float | None) -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     db = Database(settings.database_url)
-    redis = Redis.from_url(settings.redis_url)
+    redis = connect(settings.redis_url)
     fetch = build_fetch_client(settings, redis, get_domain_registry())
     crawler = SitemapCrawler(db, fetch, get_domain_registry())
     try:
