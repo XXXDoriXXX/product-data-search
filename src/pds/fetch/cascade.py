@@ -19,6 +19,7 @@ COOKIE_REUSE_LEVEL = 1
 UNBLOCKER_LEVEL = 4
 DEFAULT_RPS = 0.5
 DEFAULT_BURST = 2
+BLOCKED_DOMAIN_COOLDOWN_S = 3600
 
 
 class CascadeFetchClient:
@@ -73,6 +74,18 @@ class CascadeFetchClient:
                 error="robots_disallowed",
             )
         domain = domain_of(request.url)
+        if request.allow_escalation and await self._metrics.is_blocked(domain):
+            log.info("fetch_domain_cooling_down", domain=domain, url=request.url)
+            return FetchResult(
+                url=request.url,
+                final_url=request.url,
+                status=0,
+                body="",
+                level=-1,
+                fetched_at=datetime.now(UTC),
+                blocked=True,
+                error="domain_blocked_cooldown",
+            )
         config = self._registry.for_url(request.url)
         rps = config.rps if config else DEFAULT_RPS
         burst = config.burst if config else DEFAULT_BURST
@@ -144,6 +157,14 @@ class CascadeFetchClient:
                 self._proxy.mark_bad(proxy)
                 proxy = self._proxy.session_for(domain)
 
+        tried_levels = {a.get("level") for a in attempts}
+        if (
+            request.allow_escalation
+            and len(tried_levels) > 1
+            and attempts
+            and all(a.get("outcome") == "blocked" for a in attempts)
+        ):
+            await self._metrics.mark_blocked(domain, BLOCKED_DOMAIN_COOLDOWN_S)
         if last is None:
             last = FetchResult(
                 url=request.url,

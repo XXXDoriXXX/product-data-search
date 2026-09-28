@@ -125,3 +125,9 @@ class FetchMetrics:
 
     async def remember_level(self, domain: str, level: int) -> None:
         await self._redis.set(f"fetch:level:{domain}", level, ex=self._level_ttl)
+
+    async def mark_blocked(self, domain: str, seconds: int) -> None:
+        await self._redis.set(f"fetch:blocked:{domain}", "1", ex=seconds)
+
+    async def is_blocked(self, domain: str) -> bool:
+        return bool(await self._redis.exists(f"fetch:blocked:{domain}"))

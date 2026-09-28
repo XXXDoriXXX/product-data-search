@@ -212,3 +212,23 @@ def test_detect_block_flags_prom_ssr_skipped_shell() -> None:
         "<html><head><script>window._SSR_SKIPPED=true;</script></head><body>" + "x" * 8000 + "</body></html>"
     )
     assert detect_block(200, shell, "text/html") is not None
+
+
+async def test_domain_blocked_on_every_level_cools_down(redis: fakeredis.FakeAsyncRedis) -> None:
+    l1 = ScriptedFetcher(1, [(403, CHALLENGE_HTML)])
+    l2 = ScriptedFetcher(2, [(403, CHALLENGE_HTML)])
+    client = make_client(redis, {1: l1, 2: l2})
+    first = await client.fetch(FetchRequest(url="https://shop.ua/a"))
+    second = await client.fetch(FetchRequest(url="https://shop.ua/b"))
+    assert first.blocked
+    assert second.error == "domain_blocked_cooldown"
+    assert len(l1.calls) == 1
+    assert len(l2.calls) == 1
+
+
+async def test_single_level_block_does_not_cool_down(redis: fakeredis.FakeAsyncRedis) -> None:
+    l1 = ScriptedFetcher(1, [(403, CHALLENGE_HTML), (200, GOOD_HTML)])
+    client = make_client(redis, {1: l1})
+    await client.fetch(FetchRequest(url="https://shop.ua/a"))
+    second = await client.fetch(FetchRequest(url="https://shop.ua/b"))
+    assert second.ok
