@@ -21,6 +21,7 @@ DEFAULT_RPS = 0.5
 DEFAULT_BURST = 2
 BLOCKED_DOMAIN_COOLDOWN_S = 3600
 GUARDED_LEVEL = 1
+CRAWL_RATE_SHARE = 0.5
 
 
 class CascadeFetchClient:
@@ -111,7 +112,10 @@ class CascadeFetchClient:
             fetcher = self._fetchers[level]
             use_cookies = cookies if level == COOKIE_REUSE_LEVEL else None
             try:
-                await self._limiter.acquire(domain, rps, burst)
+                if request.crawl:
+                    await self._limiter.acquire(f"crawl:{domain}", rps * CRAWL_RATE_SHARE, 1)
+                else:
+                    await self._limiter.acquire(domain, rps, burst)
             except TimeoutError as exc:
                 attempts.append({"level": level, "outcome": "rate_limited", "error": str(exc)})
                 break

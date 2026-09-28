@@ -234,3 +234,25 @@ async def test_single_level_block_does_not_cool_down(redis: fakeredis.FakeAsyncR
     await client.fetch(FetchRequest(url="https://shop.ua/a"))
     second = await client.fetch(FetchRequest(url="https://shop.ua/b"))
     assert second.ok
+
+
+async def test_background_crawl_does_not_consume_the_interactive_rate_budget(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = ScriptedFetcher(1, [(200, GOOD_HTML)])
+    registry = DomainRegistry(
+        [DomainConfig(domain="shop.ua", source_type="top_retailer", start_level=1, rps=0.01, burst=1)]
+    )
+    client = CascadeFetchClient(
+        settings=Settings(fetch_max_level=3),
+        registry=registry,
+        fetchers={1: l1},
+        proxy=DirectProxy(),
+        limiter=RedisRateLimiter(redis),
+        cookies=CookieStore(redis),
+        metrics=FetchMetrics(redis),
+    )
+    crawled = await client.fetch(FetchRequest(url="https://shop.ua/sitemap.xml", crawl=True))
+    interactive = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert crawled.ok
+    assert interactive.ok
