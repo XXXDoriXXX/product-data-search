@@ -191,3 +191,16 @@ def test_structured_match_outweighs_sibling_in_title() -> None:
         page(structured_models=["RB38T600FSA/UA"], title="Samsung RB38T600FSA/UA (аналог RB38T603FSA)"),
     )
     assert decision.verdict == Verdict.SAME
+
+
+def test_listing_page_mentioning_model_only_in_body_goes_to_judgment() -> None:
+    decision = decide_identity(
+        SAMSUNG,
+        page(
+            title="Холодильники",
+            breadcrumbs=["Великопобутова техніка", "Холодильники"],
+            page_text="ТОП-5 Холодильник Samsung RB38T600FSA/UA Холодильник Beko B5BC",
+        ),
+    )
+    assert decision.verdict == Verdict.NEEDS_JUDGMENT
+    assert decision.rule == "body_only_mention"

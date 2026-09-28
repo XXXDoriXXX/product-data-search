@@ -4,11 +4,6 @@ needs_review: true
 manufacturer_url: https://www.lg.com/ua/refrigerators/lg-GA-B509SQKM
 ean: null
 specs:
-  energy_class:
-    label: Клас енергоспоживання
-    value: A++
-    value_num: null
-    unit: null
   noise_level:
     label: Рівень шуму, Дб
     value: '36'

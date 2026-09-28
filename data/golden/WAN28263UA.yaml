@@ -14,11 +14,6 @@ specs:
     value: '0'
     value_num: 0.0
     unit: rpm
-  depth:
-    label: Глубина приладу
-    value: '55'
-    value_num: 55.0
-    unit: cm
 hard_negatives:
 - model: WAN28260BY
   evidence_url: https://www.bosch-home.ua/ru/mkt-product/WAN28260BY

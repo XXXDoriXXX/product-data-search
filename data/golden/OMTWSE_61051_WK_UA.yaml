@@ -4,11 +4,6 @@ needs_review: true
 manufacturer_url: https://www.indesit.ua/uk_UA/i/pral-na-mashina-indesit-z-frontal-nim-zavantazhennyam-solo-6-kg-omtwse-61051-wk-ua/f158824
 ean: 08050147588246
 specs:
-  energy_class:
-    label: Клас енергоефективності
-    value: A+++
-    value_num: null
-    unit: null
   spin_speed:
     label: Максимальна швидкість віджиму (об./хв.)
     value: '1000'
@@ -35,10 +30,10 @@ specs:
     value_num: 42.5
     unit: cm
   max_load:
-    label: Тип завантаження
-    value: Front loader
-    value_num: null
-    unit: null
+    label: Завантаження (кг)
+    value: '6'
+    value_num: 6.0
+    unit: kg
 hard_negatives: []
 labeled_pages:
 - url: https://www.indesit.ua/uk_UA/i/pral-na-mashina-indesit-z-frontal-nim-zavantazhennyam-solo-6-kg-omtwse-61051-wk-ua/f158824

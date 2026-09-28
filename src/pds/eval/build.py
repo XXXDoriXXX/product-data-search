@@ -6,7 +6,15 @@ from pathlib import Path
 
 from pds.config import get_settings
 from pds.domain import Intent, SearchHit, SourceType
-from pds.eval.golden import GoldenModel, GoldenSpec, HardNegative, LabeledPage, read_seed_models, save_golden
+from pds.eval.golden import (
+    GoldenModel,
+    GoldenSpec,
+    HardNegative,
+    LabeledPage,
+    load_golden,
+    read_seed_models,
+    save_golden,
+)
 from pds.extract.attributes import get_attribute_catalog
 from pds.identity.gtin import normalize_gtins
 from pds.identity.matcher import decide_identity
@@ -71,13 +79,52 @@ async def _safe_search(searx: SearxngProvider, query: str) -> list[SearchHit]:
         return []
 
 
+async def apply_reference(container: Container, model: ModelId, url: str, golden: GoldenModel) -> bool:
+    adapter = get_adapter_registry().for_url(url)
+    catalog = get_attribute_catalog()
+    page = await container.fetch.fetch(adapter.product_request(url))
+    if not page.ok:
+        golden.notes.append(f"manufacturer page {url} not fetched: {page.status or page.error}")
+        return False
+    record = await adapter.extract(url, page, container.fetch)
+    if record is None:
+        return False
+    decision = decide_identity(model, evidence_for(record, catalog))
+    if not decision.accepted:
+        golden.notes.append(f"{url}: identity {decision.verdict.value} ({decision.rule})")
+        return False
+    for spec in record.specs:
+        for value in catalog.normalize(spec.label, spec.value):
+            if value.key in catalog.critical_keys and value.key not in golden.specs:
+                golden.specs[value.key] = GoldenSpec(
+                    label=value.label, value=value.value_text, value_num=value.value_num, unit=value.unit
+                )
+    gtins = sorted(normalize_gtins(record.gtins))
+    golden.ean = golden.ean or (gtins[0] if gtins else None)
+    golden.manufacturer_url = golden.manufacturer_url or url
+    return bool(golden.specs)
+
+
+async def refresh_reference_specs(container: Container, out_dir: Path, models: list[str]) -> None:
+    for golden in load_golden(out_dir):
+        if (models and golden.model not in models) or not golden.manufacturer_url:
+            continue
+        model = normalize_model(golden.model, golden.brand)
+        golden.specs = {}
+        golden.ean = None
+        golden.notes = [n for n in golden.notes if "critical specs" not in n]
+        if not await apply_reference(container, model, golden.manufacturer_url, golden):
+            golden.notes.append("manufacturer page found but no critical specs extracted")
+        save_golden(out_dir, golden)
+        log.info("golden_specs_refreshed", model=golden.model, specs=len(golden.specs), ean=golden.ean)
+
+
 async def manufacturer_reference(
     container: Container, model: ModelId, searx: SearxngProvider, discovered: list[str]
 ) -> GoldenModel:
     golden = GoldenModel(brand=model.brand or "", model=model.raw)
     registry = get_domain_registry()
     adapters = get_adapter_registry()
-    catalog = get_attribute_catalog()
     candidates: list[str] = list(discovered)
     for config in registry.manufacturers_for(model.brand or ""):
         adapter = adapters.for_domain(config.domain)
@@ -92,28 +139,7 @@ async def manufacturer_reference(
     if not candidates:
         golden.notes.append("manufacturer page not found by discovery, site adapter or site search")
     for url in list(dict.fromkeys(candidates))[:6]:
-        adapter = adapters.for_url(url)
-        page = await container.fetch.fetch(adapter.product_request(url))
-        if not page.ok:
-            golden.notes.append(f"manufacturer page {url} not fetched: {page.status or page.error}")
-            continue
-        record = await adapter.extract(url, page, container.fetch)
-        if record is None:
-            continue
-        decision = decide_identity(model, evidence_for(record, catalog))
-        if not decision.accepted:
-            golden.notes.append(f"{url}: identity {decision.verdict.value} ({decision.rule})")
-            continue
-        for spec in record.specs:
-            for value in catalog.normalize(spec.label, spec.value):
-                if value.key in catalog.critical_keys and value.key not in golden.specs:
-                    golden.specs[value.key] = GoldenSpec(
-                        label=value.label, value=value.value_text, value_num=value.value_num, unit=value.unit
-                    )
-        gtins = sorted(normalize_gtins(record.gtins))
-        golden.ean = golden.ean or (gtins[0] if gtins else None)
-        golden.manufacturer_url = golden.manufacturer_url or url
-        if golden.specs:
+        if await apply_reference(container, model, url, golden):
             break
     if golden.manufacturer_url and not golden.specs:
         golden.notes.append("manufacturer page found but no critical specs extracted")
@@ -176,10 +202,16 @@ async def build_one(container: Container, searx: SearxngProvider, brand: str, ra
     return golden
 
 
-async def main(models: list[str], out_dir: Path) -> None:
+async def main(models: list[str], out_dir: Path, specs_only: bool) -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     container = build_container(settings)
+    if specs_only:
+        try:
+            await refresh_reference_specs(container, out_dir, models)
+        finally:
+            await container.close()
+        return
     searx = next(p for p in container.serp_providers if isinstance(p, SearxngProvider))
     seeds = read_seed_models(settings.data_dir / "seed_models.txt")
     try:
@@ -205,5 +237,8 @@ def run() -> None:
     )
     parser.add_argument("models", nargs="*")
     parser.add_argument("--out", type=Path, default=get_settings().data_dir / "golden")
+    parser.add_argument(
+        "--specs-only", action="store_true", help="Re-extract reference specs from the saved manufacturer_url"
+    )
     args = parser.parse_args()
-    asyncio.run(main(args.models, args.out))
+    asyncio.run(main(args.models, args.out, args.specs_only))

@@ -9,11 +9,6 @@ specs:
     value: E
     value_num: null
     unit: null
-  noise_level:
-    label: Рівень шуму
-    value: C
-    value_num: null
-    unit: null
   volume_total:
     label: Загальний об'єм
     value: '300'
@@ -24,6 +19,11 @@ specs:
     value: '204'
     value_num: 204.0
     unit: l
+  noise_level:
+    label: Рівень шуму
+    value: '38'
+    value_num: 38.0
+    unit: dB
   width:
     label: Ширина
     value: '60'

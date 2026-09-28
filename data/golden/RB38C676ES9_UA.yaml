@@ -14,21 +14,6 @@ specs:
     value: '276'
     value_num: 276.0
     unit: l
-  width:
-    label: Ширина без упаковки (мм)
-    value: '59.5'
-    value_num: 59.5
-    unit: cm
-  height:
-    label: Висота разом з петлями (мм)
-    value: '203'
-    value_num: 203.0
-    unit: cm
-  depth:
-    label: Глибина без урахування ручки (мм)
-    value: '65.8'
-    value_num: 65.8
-    unit: cm
   energy_class:
     label: Клас енергоефективності
     value: E

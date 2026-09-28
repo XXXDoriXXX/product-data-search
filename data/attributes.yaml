@@ -38,26 +38,27 @@ attributes:
   unit: cm
   critical: true
   patterns:
-  - ^висота
-  - ^высота
-  - ^height
-  - висота \(см\)
-  - висота,
+  - ^висота(\s*[,(].*)?$
+  - ^высота(\s*[,(].*)?$
+  - ^height(\s*[,(].*)?$
+  - ^висота (пристрою|приладу|корпусу)
 - key: width
   kind: number
   unit: cm
   critical: true
   patterns:
-  - ^ширина
-  - ^width
+  - ^ширина(\s*[,(].*)?$
+  - ^width(\s*[,(].*)?$
+  - ^ширина (пристрою|приладу|корпусу)
 - key: depth
   kind: number
   unit: cm
   critical: true
   patterns:
-  - ^глибина
-  - ^глубина
-  - ^depth
+  - ^глибина(\s*[,(].*)?$
+  - ^глубина(\s*[,(].*)?$
+  - ^depth(\s*[,(].*)?$
+  - ^глибина (пристрою|приладу|корпусу)
 - key: dimensions
   kind: dimensions
   unit: cm
@@ -88,6 +89,9 @@ attributes:
   - энергоэффективн
   - energy (efficiency )?class
   - клас енергоспоживання
+- key: energy_class_legacy
+  kind: enum
+  patterns: []
 - key: annual_energy
   kind: number
   unit: kWh
@@ -123,6 +127,12 @@ attributes:
   - завантаження (при |для )?суш
   - загрузк\w* (при )?сушк
   - drying load
+- key: loading_type
+  kind: enum
+  patterns:
+  - тип завантаження
+  - тип загрузки
+  - loading type
 - key: max_load
   kind: number
   unit: kg
@@ -244,12 +254,6 @@ attributes:
   - автономн
   - збереження холоду
   - сохранение холода
-- key: loading_type
-  kind: enum
-  patterns:
-  - тип завантаження
-  - тип загрузки
-  - loading type
 - key: drying
   kind: enum
   patterns:
@@ -452,6 +456,7 @@ tolerances:
 excluded_label_patterns:
 - (?<!без )упаков
 - в упаковці
+- пакуван
 - брутто
 - package
 - packaging

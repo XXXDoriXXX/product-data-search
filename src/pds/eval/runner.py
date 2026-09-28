@@ -16,7 +16,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from pds.config import ROOT_DIR, Settings, get_settings
-from pds.domain import Intent, SourceType, Verdict
+from pds.domain import ExtractedRecord, Intent, SourceType, Verdict
 from pds.eval.golden import GoldenModel, load_golden
 from pds.eval.recording import FetchStats, RecordingFetchClient, ReplayFetchClient
 from pds.extract.attributes import AttributeCatalog, get_attribute_catalog
@@ -65,6 +65,7 @@ class ModelResult:
     pairs: list[PairOutcome] = field(default_factory=list)
     unfetched_pairs: int = 0
     foreign_urls: list[str] = field(default_factory=list)
+    label_conflicts: list[str] = field(default_factory=list)
     compared: int = 0
     correct: int = 0
     mismatches: list[str] = field(default_factory=list)
@@ -126,22 +127,34 @@ def compare_specs(
     return compared, correct, mismatches
 
 
+async def page_view(container: Container, url: str) -> tuple[str, ExtractedRecord] | None:
+    adapter = get_adapter_registry().for_url(url)
+    fetched = await container.fetch.fetch(adapter.product_request(url))
+    if not fetched.ok:
+        return None
+    record = await adapter.extract(url, fetched, container.fetch)
+    if record is None:
+        return None
+    return " ".join([record.title or "", *record.breadcrumbs, *record.model_strings]), record
+
+
 async def evaluate_pairs(
     container: Container, golden: GoldenModel, model: ModelId, result: ModelResult
 ) -> None:
-    adapters = get_adapter_registry()
     catalog = get_attribute_catalog()
     gtins = {golden.ean} if golden.ean else set()
     for page in golden.labeled_pages:
         label = normalize_model(page.label_model, golden.brand)
-        adapter = adapters.for_url(page.url)
-        fetched = await container.fetch.fetch(adapter.product_request(page.url))
-        if not fetched.ok:
+        view = await page_view(container, page.url)
+        if view is None:
             result.unfetched_pairs += 1
             continue
-        record = await adapter.extract(page.url, fetched, container.fetch)
-        if record is None:
-            result.unfetched_pairs += 1
+        text, record = view
+        if not find_model_in_text(label, text):
+            shows = "запитану модель" if find_model_in_text(model, text) else "жодну з двох моделей"
+            result.label_conflicts.append(
+                f"{page.url}: мітка {page.label_model} за URL, а заголовок сторінки показує {shows}"
+            )
             continue
         decision = decide_identity(model, evidence_for(record, catalog), gtins)
         result.pairs.append(
@@ -154,6 +167,30 @@ async def evaluate_pairs(
                 rule=decision.rule,
             )
         )
+
+
+async def foreign_sources(
+    container: Container, golden: GoldenModel, model: ModelId, answer: ProductAnswer, result: ModelResult
+) -> None:
+    negatives = [normalize_model(n.model, golden.brand) for n in golden.hard_negatives]
+    negative_urls = {
+        p.url for p in golden.labeled_pages if normalize_model(p.label_model, golden.brand).core != model.core
+    }
+    for source in answer.sources:
+        url = source.url or ""
+        suspected = url in negative_urls or (
+            any(slug_names(n, url) for n in negatives) and not slug_names(model, url)
+        )
+        if not suspected:
+            continue
+        view = await page_view(container, url)
+        text = view[0] if view else ""
+        if find_model_in_text(model, text) and not any(find_model_in_text(n, text) for n in negatives):
+            result.label_conflicts.append(
+                f"{url}: URL вказує на сусідню модель, але сторінка показує {golden.model}"
+            )
+            continue
+        result.foreign_urls.append(url)
 
 
 async def evaluate_model(container: Container, golden: GoldenModel, registry: DomainRegistry) -> ModelResult:
@@ -169,16 +206,7 @@ async def evaluate_model(container: Container, golden: GoldenModel, registry: Do
             golden, None, time.monotonic() - started, 0.0, error=f"{type(exc).__name__}: {exc}"
         )
     result = ModelResult(golden, answer, time.monotonic() - started, answer.total_cost_usd)
-    negatives = [normalize_model(n.model, golden.brand) for n in golden.hard_negatives]
-    negative_urls = {
-        p.url for p in golden.labeled_pages if normalize_model(p.label_model, golden.brand).core != model.core
-    }
-    for source in answer.sources:
-        url = source.url or ""
-        if url in negative_urls or (
-            any(slug_names(n, url) for n in negatives) and not slug_names(model, url)
-        ):
-            result.foreign_urls.append(url)
+    await foreign_sources(container, golden, model, answer, result)
     result.compared, result.correct, result.mismatches = compare_specs(
         golden, answer, get_attribute_catalog()
     )
@@ -265,7 +293,8 @@ def render_report(
         f"| Середня вартість запиту | ${_fmt(mean_cost, False)} | ≤ $0.01 | "
         f"{_status(mean_cost, 0.01, higher_is_better=False)} |",
         "",
-        "Негативні пари не прийняті: " + str(tn) + ".",
+        f"Негативні пари не прийняті: {tn}. Конфліктів міток (виключено): "
+        f"{sum(len(r.label_conflicts) for r in results)}.",
         "",
         "## По моделях",
         "",
@@ -293,6 +322,14 @@ def render_report(
             lines.append(
                 f"- запит {p.query_model}, сторінка моделі {p.label_model}: {p.verdict} ({p.rule}) — {p.url}"
             )
+    lines += [
+        "",
+        "## Конфлікти міток еталону (виключено з метрик, потрібна перевірка людиною)",
+        "",
+    ]
+    for r in results:
+        for conflict in r.label_conflicts:
+            lines.append(f"- {r.golden.model}: {conflict}")
     lines += ["", "## Чужі джерела у відповідях", ""]
     for r in results:
         for url in r.foreign_urls:

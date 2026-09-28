@@ -129,7 +129,9 @@ class AttributeCatalog:
         if spec.kind == "number":
             number = parse_number(value)
             if number is None:
-                return [NormalizedValue(spec.key, clean_label, _text(value), None, None, raw_value)]
+                return [
+                    NormalizedValue(raw_key(clean_label), clean_label, _text(value), None, None, raw_value)
+                ]
             unit = self._unit_in(value, spec.unit) or self._unit_in(clean_label, spec.unit)
             converted, base_unit = self.to_base(number, unit, spec.unit)
             converted = round(converted, 3)
@@ -139,9 +141,9 @@ class AttributeCatalog:
                 )
             ]
         if spec.kind == "enum":
-            return [
-                NormalizedValue(spec.key, clean_label, normalize_enum(spec.key, value), None, None, raw_value)
-            ]
+            normalized = normalize_enum(spec.key, value)
+            key = "energy_class_legacy" if spec.key == "energy_class" and "+" in normalized else spec.key
+            return [NormalizedValue(key, clean_label, normalized, None, None, raw_value)]
         return [NormalizedValue(spec.key, clean_label, value, None, None, raw_value)]
 
     def _dimensions(self, label: str, value: str, raw_value: str) -> list[NormalizedValue]:

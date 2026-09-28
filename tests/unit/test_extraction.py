@@ -328,3 +328,25 @@ def test_dimensions_without_packaging_and_checkmarks() -> None:
     values = catalog.normalize("Розміри без упаковки (ШхВхГ), мм", "600x850x440")
     assert [(v.key, v.value_num) for v in values] == [("width", 60.0), ("height", 85.0), ("depth", 44.0)]
     assert catalog.normalize("Блокування від дітей", "●")[0].value_text == "yes"
+
+
+@pytest.mark.parametrize(
+    ("label", "value", "key"),
+    [
+        ("Розміри пакування (ШхВхГ), мм", "660 x 890 x 540", "raw:розміри_пакування_шхвхг_мм"),
+        (
+            "Глибина від задньої кришки до дверцят Г', мм",
+            "490",
+            "raw:глибина_від_задньої_кришки_до_дверцят_г_мм",
+        ),
+        ("Глибина, мм", "440", "depth"),
+        ("Висота (см)", "85", "height"),
+        ("Тип завантаження", "Фронтальне", "loading_type"),
+        ("Рівень шуму", "C", "raw:рівень_шуму"),
+        ("Рівень шуму", "38 дБ(А)", "noise_level"),
+        ("Клас енергоспоживання", "A++", "energy_class_legacy"),
+        ("Клас енергоспоживання", "E", "energy_class"),
+    ],
+)
+def test_attribute_keys_keep_product_dimensions_and_scales_apart(label: str, value: str, key: str) -> None:
+    assert get_attribute_catalog().normalize(label, value)[0].key == key

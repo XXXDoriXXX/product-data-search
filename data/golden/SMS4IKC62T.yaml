@@ -25,10 +25,10 @@ specs:
     value_num: null
     unit: null
   noise_level:
-    label: Рівень шуму (клас)
-    value: C
-    value_num: null
-    unit: null
+    label: Рівень шуму
+    value: '48'
+    value_num: 48.0
+    unit: dB
 hard_negatives: []
 labeled_pages:
 - url: https://www.bosch-home.ua/uk/mkt-product/posudomyini-mashyny/okremostoiachi-posudomyini-mashyny/posudomyini-mashyny-shyrynoiu-60sm/SMS4IKC62T

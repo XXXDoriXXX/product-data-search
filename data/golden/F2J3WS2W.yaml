@@ -10,25 +10,20 @@ specs:
     value_num: 6.5
     unit: kg
   width:
-    label: Розміри пакування (ШхВхГ), мм
-    value: '66'
-    value_num: 66.0
+    label: Розміри пристрою (ШхВхГ), мм
+    value: '60'
+    value_num: 60.0
     unit: cm
   height:
-    label: Розміри пакування (ШхВхГ), мм
-    value: '89'
-    value_num: 89.0
+    label: Розміри пристрою (ШхВхГ), мм
+    value: '85'
+    value_num: 85.0
     unit: cm
   depth:
-    label: Розміри пакування (ШхВхГ), мм
-    value: '54'
-    value_num: 54.0
+    label: Розміри пристрою (ШхВхГ), мм
+    value: '44'
+    value_num: 44.0
     unit: cm
-  energy_class:
-    label: Клас енергоефективності (Прання)
-    value: A+++
-    value_num: null
-    unit: null
 hard_negatives:
 - model: F2J3WS8W
   evidence_url: https://allo.ua/ua/stiralnye-mashiny/stiral-naja-mashina-uzkaja-lg-f2j3ws8w.html

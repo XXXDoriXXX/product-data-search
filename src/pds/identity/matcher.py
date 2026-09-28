@@ -176,6 +176,13 @@ def decide_identity(
         evidence.append(f"brand on page is {candidate_brand}, expected {query.brand}")
         return IdentityDecision(Verdict.NEEDS_JUDGMENT, "brand_conflict", evidence, query.core)
 
+    if all(o.field == "page_text" for o in observations):
+        evidence.append(
+            f"{query.core} appears only in the page body, not in the title, breadcrumbs or model fields; "
+            "the page may be a listing or a redirect"
+        )
+        return IdentityDecision(Verdict.NEEDS_JUDGMENT, "body_only_mention", evidence, query.core)
+
     if title_matched and not structured_matches:
         title_siblings = _other_models_in_title(query, candidate.title or "", rules, ignore_truncated=True)
         if title_siblings:
