@@ -10,10 +10,12 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     ReviewData,
     SearchHit,
 )
 from pds.extract.structured import parse_html
+from pds.extract.values import availability_from, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, css_specs, html_record, with_specs
@@ -24,6 +26,10 @@ SHOP = "MOYO"
 BARCODE_LABEL = "Штрихкод"
 PRODUCT_PATH_RE = re.compile(r"^/(?:ua/)?([a-z0-9_-]+)/(\d+)\.html$")
 MAX_SEARCH_HITS = 10
+MAX_DETAIL_SPECS = 3
+CARD_SELECTOR = "div.product-card[data-product_id]"
+MODEL_LABEL = "Модель"
+USED_RE = re.compile(r"вжив|б/у|уцін|уцен", re.I)
 MONTHS = {
     name: index
     for index, names in enumerate(
@@ -60,6 +66,10 @@ def canonical_url(url: str) -> str:
 
 def search_url(query: str) -> str:
     return f"{SEARCH_URL}?{urlencode({'q': query})}"
+
+
+def page_url(query: str, page: int) -> str:
+    return f"{search_url(query)}&page={page}"
 
 
 def _text(node: HtmlElement | None) -> str:
@@ -146,11 +156,46 @@ def parse_product(url: str, body: str) -> ExtractedRecord | None:
     return merged
 
 
+def card_details(card: HtmlElement) -> str:
+    facts: list[str] = []
+    for item in card.cssselect("ul.product-card_info_list li"):
+        label = _text(_first(item, ".key")).rstrip(":").strip()
+        value = _text(_first(item, ".value"))
+        if label and value and label != MODEL_LABEL and len(facts) < MAX_DETAIL_SPECS:
+            facts.append(f"{label}: {value}")
+    reviews = _text(_first(card, ".reviews-count"))
+    if reviews.isdigit() and int(reviews) > 0:
+        facts.append(f"{reviews} відгуків")
+    return "; ".join(facts)
+
+
+def card_listing(card: HtmlElement) -> Listing | None:
+    title = " ".join(str(card.get("data-name") or "").split())
+    links = [str(a.get("href")) for a in card.cssselect("a[href]") if product_path(str(a.get("href")))]
+    if not title or not links:
+        return None
+    return Listing(
+        title=title,
+        url=canonical_url(links[0]),
+        domain="moyo.ua",
+        shop=SHOP,
+        price=parse_price(card.get("data-price")),
+        availability=availability_from(card.get("data-status-product")),
+        condition="used" if USED_RE.search(title) else "new",
+        details=card_details(card),
+    )
+
+
+def has_page(tree: HtmlElement, page: int) -> bool:
+    return any(f"page={page}" in str(a.get("href")) for a in tree.cssselect("[class*=pagination] a[href]"))
+
+
 class MoyoAdapter(SiteAdapter):
     domain = "moyo.ua"
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return product_path(url) is not None
@@ -182,6 +227,21 @@ class MoyoAdapter(SiteAdapter):
             if len(hits) >= MAX_SEARCH_HITS:
                 break
         return hits
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        listings: dict[str, Listing] = {}
+        for url in (search_url(text), page_url(text, 2)):
+            page = await fetch.fetch(FetchRequest(url=url))
+            tree = parse_html(page.body) if page.ok else None
+            if tree is None:
+                break
+            for card in tree.cssselect(CARD_SELECTOR):
+                listing = card_listing(card)
+                if listing is not None:
+                    listings.setdefault(listing.url, listing)
+            if len(listings) >= limit or not has_page(tree, 2):
+                break
+        return list(listings.values())[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         record = parse_product(url, page.body) if page.ok else None

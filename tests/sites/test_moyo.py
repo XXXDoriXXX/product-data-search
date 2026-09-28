@@ -5,7 +5,7 @@ from pds.domain import Availability, FetchRequest, Intent
 from pds.identity.matcher import CandidateEvidence, decide_identity
 from pds.identity.normalizer import normalize_model
 from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.moyo import ADAPTER, parse_review_date, search_url
+from pds.sites.adapters.moyo import ADAPTER, page_url, parse_review_date, search_url
 from tests.sites.helpers import fixture_client
 
 DOMAIN = "moyo.ua"
@@ -101,3 +101,43 @@ async def test_search_drops_noise_results() -> None:
     other = normalize_model("RB38C676ES9", "Samsung")
     fetch = fixture_client(DOMAIN, {search_url("RB38C676ES9"): "search_rb38c676es9.html.gz"})
     assert await ADAPTER.search(other, Intent.SPECS, fetch) == []
+
+
+def keyword_client() -> FixtureFetchClient:
+    return fixture_client(
+        DOMAIN,
+        {
+            search_url("пральна машина"): "keyword_washing_machine.html.gz",
+            page_url("пральна машина", 2): "keyword_washing_machine_page2.html.gz",
+        },
+    )
+
+
+async def test_keyword_search_reads_cards_and_stops_at_limit() -> None:
+    fetch = keyword_client()
+    listings = await ADAPTER.keyword_search("пральна машина", fetch, 20)
+    assert [r.url for r in fetch.requests] == [search_url("пральна машина")]
+    assert len(listings) == 20
+    assert all(item.url.startswith("https://www.moyo.ua/ua/") and item.shop == "MOYO" for item in listings)
+    assert all(item.price is not None and item.domain == DOMAIN for item in listings)
+    first = listings[0]
+    assert first.title == "Прально-сушильна машина ARDESTO WDMW-106ISBD"
+    assert first.url == "https://www.moyo.ua/ua/stiralno-sushilnaya_mashina_ardesto_wdmw-106isbd/558255.html"
+    assert first.price == Decimal("18635")
+    assert first.availability == Availability.OUT_OF_STOCK
+    assert (
+        first.details
+        == "Вид: Прально-сушильна; Розмір: Повногабаритні 48-65 см; Тип двигуна: Інверторний; 12 відгуків"
+    )
+    assert listings[1].availability == Availability.IN_STOCK
+
+
+async def test_keyword_search_requests_second_page_when_short() -> None:
+    fetch = keyword_client()
+    listings = await ADAPTER.keyword_search("пральна машина", fetch, 60)
+    assert [r.url for r in fetch.requests] == [search_url("пральна машина"), page_url("пральна машина", 2)]
+    assert len(listings) == 48
+    assert len({item.url for item in listings}) == 48
+    washer = next(item for item in listings if item.title == "Вертикальна пральна машина Electrolux EW6T427U")
+    assert washer.url == WASHER_URL
+    assert washer.availability == Availability.OUT_OF_STOCK
