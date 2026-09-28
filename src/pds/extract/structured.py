@@ -376,6 +376,10 @@ def product_listings(tree: HtmlElement, url: str) -> list[tuple[str, str, OfferD
         name = _text_of(node.get("name"))
         if not name:
             continue
+        raw_offers = _dict(node.get("offers"))
+        if "aggregateoffer" in _types(raw_offers) and int(_float(raw_offers.get("offerCount")) or 0) > 1:
+            continue
+        name = html.unescape(name)
         offers = _offers_from(node.get("offers"), url)
         offer = offers[0] if offers else None
         link = _text_of(node.get("url")) or (offer.url if offer and offer.url else None) or url

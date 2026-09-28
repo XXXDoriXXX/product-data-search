@@ -15,6 +15,7 @@ from pds.domain import (
     SearchHit,
     SpecItem,
 )
+from pds.extract.structured import parse_html, product_listings
 from pds.extract.values import parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
@@ -180,12 +181,35 @@ class RozetkaAdapter(SiteAdapter):
             )
         return hits
 
+    async def _category_listings(self, url: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        page = await fetch.fetch(FetchRequest(url=url, max_level=1))
+        tree = parse_html(page.body) if page.ok else None
+        if tree is None:
+            return []
+        listings = []
+        for name, link, offer, details in product_listings(tree, url)[:limit]:
+            listings.append(
+                Listing(
+                    title=name,
+                    url=link,
+                    domain=self.domain,
+                    shop="Rozetka",
+                    price=offer.price if offer else None,
+                    availability=offer.availability if offer else Availability.UNKNOWN,
+                    details=details,
+                )
+            )
+        return listings
+
     async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
         found = _data(
             await fetch.fetch(
                 FetchRequest(url=api_url(SEARCH_API, text=text), headers=JSON_HEADERS, max_level=1)
             )
         )
+        navigate = ((found or {}).get("meta") or {}).get("navigateTo") or {}
+        if not (found or {}).get("goods") and navigate.get("path"):
+            return await self._category_listings(f"https://rozetka.com.ua{navigate['path']}", fetch, limit)
         ids = [g["id"] for g in (found or {}).get("goods") or [] if g.get("id")][
             : min(limit, MAX_SEARCH_DETAILS)
         ]

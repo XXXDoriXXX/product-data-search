@@ -133,3 +133,19 @@ async def test_web_listings_add_long_tail_shops_found_by_search() -> None:
         ("Крісло офісне Special4You Nero", "3450")
     ]
     assert searx.queries == [f"{QUERY} купити"]
+
+
+async def test_rozetka_follows_category_redirect_for_generic_queries() -> None:
+    fetch = FixtureFetchClient(
+        {
+            api_url(SEARCH_API, text=QUERY): fixture_text("rozetka.com.ua", "search_office_chair.json.gz"),
+            "https://rozetka.com.ua/ua/ofisnye-kresla-i-stulya/c154072/": fixture_text(
+                "rozetka.com.ua", "category_office_chairs.html.gz"
+            ),
+        }
+    )
+    listings = await ROZETKA.keyword_search(QUERY, fetch, 40)
+    assert len(listings) >= 20
+    assert all(item.shop == "Rozetka" and item.url.startswith("https://") for item in listings)
+    assert sum(1 for item in listings if item.price is not None) >= 10
+    assert all("&#39;" not in item.title for item in listings)

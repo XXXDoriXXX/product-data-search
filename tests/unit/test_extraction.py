@@ -379,3 +379,17 @@ def test_product_listings_reads_item_lists_and_single_products() -> None:
     assert items[0][2] is not None
     assert str(items[0][2].price) == "2999"
     assert items[1][3] == "рейтинг 4.7; відгуків 12"
+
+
+def test_product_listings_skip_category_summaries_and_unescape_names() -> None:
+    page = """<html><head><script type="application/ld+json">[
+      {"@type": "Product", "name": "Офісні крісла", "offers": {"@type": "AggregateOffer", "lowPrice": 999,
+       "offerCount": 120, "priceCurrency": "UAH"}},
+      {"@type": "Product", "name": "Крісло комп&#39;ютерне", "url": "/p/1",
+       "offers": {"@type": "Offer", "price": 1500, "priceCurrency": "UAH"}}
+    ]</script></head><body></body></html>"""
+    tree = parse_html(page)
+    assert tree is not None
+    assert [name for name, _, _, _ in product_listings(tree, "https://shop.ua/c/chairs")] == [
+        "Крісло комп'ютерне"
+    ]
