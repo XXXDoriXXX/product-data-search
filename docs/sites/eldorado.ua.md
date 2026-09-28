@@ -32,7 +32,7 @@
 - `product_request` — звичайна HTML-картка. `extract` розбирає Redux-стан; якщо `comments_number > 0`, додатково
   тягне 10 відгуків з API (інакше лишаються 3 зі стану). Екстрактор: `adapter:eldorado:json`.
   Без стану — `super().extract` (microdata).
-- Пропозиція: ціна `price_discount` або `price` (0 → `None`), наявність за `sell_status`, продавець «Eldorado».
+- Пропозиція: ціна `price` — поточна (0 → `None`); `price_discount` — стара перекреслена ціна, як ціна не використовується, наявність за `sell_status`, продавець «Eldorado».
 - Пошук за словами (`keyword_search`): той самий `new_search` з `limit=20` → `data.collection[]` (ціна `price`,
   `price_discount` — стара перекреслена ціна; `desc_small_ua` — короткі характеристики, `total_mark`/`comments_number`).
   Пропозиція без ціни зберігається, щоб передати статус «немає в наявності».

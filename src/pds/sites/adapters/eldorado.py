@@ -184,7 +184,7 @@ def parse_state(url: str, state: dict[str, Any], body: str) -> ExtractedRecord |
     ]
     specs = parse_attributes((state.get("productAttributes") or {}).get("data") or [])
     status = str(product.get("sell_status") or "")
-    price = parse_price(product.get("price_discount")) or parse_price(product.get("price"))
+    price = parse_price(product.get("price"))
     offers = []
     if price is not None or status in SELL_STATUS:
         offers.append(
@@ -247,7 +247,7 @@ class EldoradoAdapter(SiteAdapter):
                     url=product_url(str(item["name"]), str(item["offer_id"])),
                     title=title,
                     rank=rank,
-                    price=parse_price(item.get("price_discount")) or parse_price(item.get("price")),
+                    price=parse_price(item.get("price")),
                 )
             )
         return hits[:SEARCH_LIMIT]

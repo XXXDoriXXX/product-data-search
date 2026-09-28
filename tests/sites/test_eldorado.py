@@ -5,7 +5,7 @@ from pds.domain import Availability, Intent
 from pds.identity.matcher import CandidateEvidence, decide_identity
 from pds.identity.normalizer import normalize_model
 from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.eldorado import ADAPTER, comments_url, search_url
+from pds.sites.adapters.eldorado import ADAPTER, comments_url, parse_state, search_url
 from tests.sites.helpers import fixture_text
 
 DOMAIN = "eldorado.ua"
@@ -122,3 +122,19 @@ async def test_keyword_search_maps_collection_to_listings() -> None:
     whirlpool = next(item for item in listings if item.title == "Пральна машина WHIRLPOOL WRSB 7259 WB UA")
     assert "рейтинг 5 (8 відгуків)" in whirlpool.details
     assert len(await ADAPTER.keyword_search("пральна машина", fetch, 5)) == 5
+
+
+def test_discounted_product_uses_current_price_not_the_crossed_out_one() -> None:
+    state = {
+        "reduxAsyncConnect": {
+            "product": {
+                "title_ua": "Пральна машина Electrolux EWS6426WU",
+                "price": 16299,
+                "price_discount": 17299,
+                "sell_status": "available",
+            }
+        }
+    }
+    record = parse_state("https://eldorado.ua/uk/p/ews6426wu/", state, "<html></html>")
+    assert record is not None
+    assert record.offers[0].price == Decimal("16299")
