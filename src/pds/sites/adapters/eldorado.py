@@ -11,6 +11,7 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     OfferData,
     ReviewData,
     SearchHit,
@@ -25,7 +26,9 @@ from pds.sites.base import SiteAdapter, load_json
 BASE_URL = "https://eldorado.ua"
 API_BASE = "https://api.eldorado.ua/v1"
 SEARCH_LIMIT = 10
+KEYWORD_LIMIT = 20
 REVIEWS_LIMIT = 10
+USED_MARKERS = ("уцінка", "уценка", "мікропошкодж", "вживан", "б/в")
 STATE_MARKER = '<template id="reduxStore"><script>'
 PRODUCT_PATH_RE = re.compile(r"^/(?:uk/)?[a-z0-9_-]+/p\d+/?$")
 GTIN_RE = re.compile(r"^\d{8}$|^\d{12,14}$")
@@ -40,9 +43,9 @@ SELL_STATUS = {
 JSON_HEADERS = {"Accept": "application/json, text/plain, */*"}
 
 
-def search_url(query: str) -> str:
+def search_url(query: str, limit: int = SEARCH_LIMIT) -> str:
     return (
-        f"{API_BASE}/new_search?q={quote(query, safe='')}&limit={SEARCH_LIMIT}"
+        f"{API_BASE}/new_search?q={quote(query, safe='')}&limit={limit}"
         "&sort=relevance.asc&offset=0&showSimilarQueries"
     )
 
@@ -56,6 +59,30 @@ def comments_url(goods_id: str) -> str:
 
 def product_url(name: str, offer_id: str) -> str:
     return f"{BASE_URL}/uk/{name}/p{offer_id}/"
+
+
+def parse_listing(item: dict[str, Any]) -> Listing | None:
+    title = " ".join(str(item.get("title_ua") or item.get("title") or "").split())
+    if not title or not item.get("name") or not item.get("offer_id"):
+        return None
+    price = parse_price(item.get("price"))
+    old = parse_price(item.get("price_discount"))
+    facts = [" ".join(str(item.get("desc_small_ua") or item.get("desc_small") or "").split())]
+    if item.get("total_mark") and item.get("comments_number"):
+        facts.append(f"рейтинг {item['total_mark']} ({item['comments_number']} відгуків)")
+    if old and price and old > price:
+        facts.append(f"стара ціна {old:.0f} ₴")
+    lowered = title.lower()
+    return Listing(
+        title=title,
+        url=product_url(str(item["name"]), str(item["offer_id"])),
+        domain="eldorado.ua",
+        shop="Eldorado",
+        price=price,
+        availability=SELL_STATUS.get(str(item.get("sell_status") or ""), Availability.UNKNOWN),
+        condition="used" if any(marker in lowered for marker in USED_MARKERS) else "new",
+        details="; ".join(f for f in facts if f),
+    )
 
 
 def redux_state(body: str) -> dict[str, Any] | None:
@@ -198,6 +225,7 @@ class EldoradoAdapter(SiteAdapter):
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return PRODUCT_PATH_RE.match(urlsplit(url).path) is not None
@@ -223,6 +251,20 @@ class EldoradoAdapter(SiteAdapter):
                 )
             )
         return hits[:SEARCH_LIMIT]
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        result = await fetch.fetch(
+            FetchRequest(url=search_url(text, KEYWORD_LIMIT), headers=JSON_HEADERS, max_level=1)
+        )
+        payload = load_json(result.body) if result.ok else None
+        data = payload.get("data") if isinstance(payload, dict) else None
+        items = data.get("collection") if isinstance(data, dict) else None
+        listings = [
+            listing
+            for item in items or []
+            if isinstance(item, dict) and (listing := parse_listing(item)) is not None
+        ]
+        return listings[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         state = redux_state(page.body) if page.ok else None

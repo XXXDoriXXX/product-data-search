@@ -103,3 +103,22 @@ async def test_search_keeps_only_matching_titles() -> None:
     washers = await ADAPTER.search(WASHER, Intent.OFFERS, fetch)
     assert [h.url for h in washers] == [WASHER_URL]
     assert await ADAPTER.search(normalize_model("SMS4HVI33E", "Bosch"), Intent.OFFERS, fetch) == []
+
+
+async def test_keyword_search_maps_collection_to_listings() -> None:
+    fetch = FixtureFetchClient(
+        {search_url("пральна машина", 20): fixture_text(DOMAIN, "keyword_pralna_mashyna.json.gz")}
+    )
+    listings = await ADAPTER.keyword_search("пральна машина", fetch, 20)
+    assert len(listings) == 20
+    assert all(item.url.startswith("https://eldorado.ua/uk/") for item in listings)
+    assert all(item.domain == DOMAIN and item.shop == "Eldorado" and item.price for item in listings)
+    electrolux = next(item for item in listings if item.title == "Пральна машина ELECTROLUX EWS6426WU")
+    assert electrolux.url == "https://eldorado.ua/uk/stiralnaya-mashina-electrolux-ews6426wu/p71480313/"
+    assert electrolux.price == Decimal("16299")
+    assert electrolux.availability == Availability.IN_STOCK
+    assert electrolux.condition == "new"
+    assert electrolux.details == "6кг/1200об/хв/14/інверторний/378мм; стара ціна 17299 ₴"
+    whirlpool = next(item for item in listings if item.title == "Пральна машина WHIRLPOOL WRSB 7259 WB UA")
+    assert "рейтинг 5 (8 відгуків)" in whirlpool.details
+    assert len(await ADAPTER.keyword_search("пральна машина", fetch, 5)) == 5
