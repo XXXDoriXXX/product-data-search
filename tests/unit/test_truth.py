@@ -99,3 +99,15 @@ def test_trust_is_learned_from_agreement() -> None:
     _, trust = resolve_attributes(facts, priors, CATALOG, TruthParams())
     assert trust["shop-a.ua"] < PRIORS["shop-a.ua"]
     assert trust["rozetka.com.ua"] > PRIORS["rozetka.com.ua"]
+
+
+def test_manufacturer_outvoted_by_retailers_is_disputed() -> None:
+    value, _, status, reasons = resolve(
+        fact("samsung.com", 114),
+        fact("rozetka.com.ua", 112),
+        fact("comfy.ua", 112),
+        fact("foxtrot.com.ua", 112),
+    )
+    assert value == "112"
+    assert status == "disputed"
+    assert any("outvoted" in r for r in reasons)

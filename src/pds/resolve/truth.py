@@ -162,6 +162,11 @@ def resolve_attributes(
                     f"strong sources disagree: {sorted(winner_strong)} say {winner.value_text}, "
                     f"{sorted(rival_strong)} say {rival.value_text}"
                 )
+            elif rival_strong:
+                reasons.append(
+                    f"strong source {sorted(rival_strong)} says {rival.value_text}, "
+                    f"outvoted by weaker sources saying {winner.value_text}"
+                )
         resolutions.append(
             Resolution(
                 key=key,
