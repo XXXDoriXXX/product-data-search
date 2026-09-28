@@ -69,3 +69,13 @@ async def test_free_text_query_is_parsed(container: Container) -> None:
     async with client_for(container) as client:
         results = await client.get("/ui/search", params={"query": "характеристики Samsung RB38T600FSA/UA"})
     assert "samsung:RB38T600FSA" in results.text
+
+
+async def test_query_without_model_code_explains_scope_in_ukrainian(container: Container) -> None:
+    async with client_for(container) as client:
+        results = await client.get("/ui/search", params={"query": "Керамічна чашка ABC Володимир Зеленський"})
+    body = results.text
+    assert "Не вдалося розпізнати код моделі" in body
+    assert "пошук не виконувався" in body
+    assert "model code not recognized" not in body
+    assert "з бази" not in body

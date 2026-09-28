@@ -9,6 +9,16 @@
 
 {% if error %}
 <section class="card"><p class="error">{{ error }}</p></section>
+{% elif MODEL_NOT_RECOGNIZED in answer.warnings %}
+<section class="card">
+  <h2>Не вдалося розпізнати код моделі</h2>
+  <p>Сервіс шукає побутову техніку за кодом моделі — саме код дозволяє перевірити, що характеристики й ціни
+  належать саме цьому товару, а не схожому. У запиті «{{ answer.query.query or answer.query.model or "" }}» коду
+  моделі не знайдено, тому пошук не виконувався.</p>
+  <p class="meta">Приклади запитів: бренд <code>Samsung</code> і модель <code>RB38C676ES9/UA</code>;
+  <code>ціна Bosch WAN28263UA у Києві</code>; <code>відгуки LG F2J3WS2W</code>;
+  <code>Indesit OMTWSE 61051 WK UA</code>. Товари без коду моделі (посуд, сувеніри, одяг) сервіс не підтримує.</p>
+</section>
 {% else %}
 <section class="card">
   {% if answer.product %}
@@ -26,7 +36,7 @@
     <div><span class="meta">Відповідь</span><strong>{{ "з бази" if answer.freshness.served_from_cache else "з мережі" }}</strong></div>
     <div><span class="meta">Час / вартість</span><strong>{{ "%.1f"|format(elapsed) }} с · ${{ "%.4f"|format(answer.total_cost_usd) }}</strong></div>
   </div>
-  {% for warning in answer.warnings %}<p class="error">{{ warning }}</p>{% endfor %}
+  {% for warning in answer.warnings %}<p class="error">{{ warning_text(warning) }}</p>{% endfor %}
 </section>
 
 {% if answer.needs_judgment %}

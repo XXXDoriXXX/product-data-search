@@ -62,6 +62,14 @@ KEY_LABELS = {
     "power": "Потужність",
 }
 DISPLAY_VALUES = {"yes": "так", "no": "ні", "●": "так", "✓": "так", "✔": "так", "no_frost": "No Frost"}
+WARNING_LABELS = {
+    "model code not recognized; pass brand and model explicitly": "Не вдалося розпізнати код моделі.",
+    "refresh hit the request time limit; data may be incomplete": (
+        "Пошук у мережі не вклався в ліміт часу, дані можуть бути неповними. Спробуйте повторити запит."
+    ),
+    "no verified data found for this model": "Для цієї моделі не знайдено перевірених даних.",
+}
+MODEL_NOT_RECOGNIZED = "model code not recognized; pass brand and model explicitly"
 VERDICT_LABELS = {"same": "та сама модель", "different": "інша модель", "unsure": "не впевнений"}
 
 
@@ -76,7 +84,16 @@ def spec_value(value: str, unit: str | None, value_num: float | None) -> str:
     return shown
 
 
-TEMPLATES.env.globals.update(spec_label=spec_label, spec_value=spec_value)
+def warning_text(warning: str) -> str:
+    return WARNING_LABELS.get(warning, warning)
+
+
+TEMPLATES.env.globals.update(
+    spec_label=spec_label,
+    spec_value=spec_value,
+    warning_text=warning_text,
+    MODEL_NOT_RECOGNIZED=MODEL_NOT_RECOGNIZED,
+)
 
 
 def _blank(value: str | None) -> str | None:
