@@ -256,3 +256,33 @@ async def test_background_crawl_does_not_consume_the_interactive_rate_budget(
     interactive = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
     assert crawled.ok
     assert interactive.ok
+
+
+async def test_crawl_and_interactive_budgets_together_stay_within_the_domain_rate(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    domain_rps = 2.0
+    calls: list[tuple[str, float, int]] = []
+
+    class RecordingLimiter(RedisRateLimiter):
+        async def acquire(self, key: str, rate_per_s: float, burst: int, max_wait_s: float = 60) -> float:
+            calls.append((key, rate_per_s, burst))
+            return 0.0
+
+    registry = DomainRegistry(
+        [DomainConfig(domain="shop.ua", source_type="top_retailer", start_level=1, rps=domain_rps, burst=2)]
+    )
+    client = CascadeFetchClient(
+        settings=Settings(fetch_max_level=3),
+        registry=registry,
+        fetchers={1: ScriptedFetcher(1, [(200, GOOD_HTML)])},
+        proxy=DirectProxy(),
+        limiter=RecordingLimiter(redis),
+        cookies=CookieStore(redis),
+        metrics=FetchMetrics(redis),
+    )
+    await client.fetch(FetchRequest(url="https://shop.ua/sitemap.xml", crawl=True))
+    await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
+    rates = {key: rate for key, rate, _ in calls}
+    assert set(rates) == {"crawl:shop.ua", "shop.ua"}
+    assert sum(rates.values()) <= domain_rps + 1e-9

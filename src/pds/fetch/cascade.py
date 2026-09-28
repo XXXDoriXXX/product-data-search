@@ -21,7 +21,7 @@ DEFAULT_RPS = 0.5
 DEFAULT_BURST = 2
 BLOCKED_DOMAIN_COOLDOWN_S = 3600
 GUARDED_LEVEL = 1
-CRAWL_RATE_SHARE = 0.5
+CRAWL_RATE_SHARE = 0.3
 
 
 class CascadeFetchClient:
@@ -115,7 +115,7 @@ class CascadeFetchClient:
                 if request.crawl:
                     await self._limiter.acquire(f"crawl:{domain}", rps * CRAWL_RATE_SHARE, 1)
                 else:
-                    await self._limiter.acquire(domain, rps, burst)
+                    await self._limiter.acquire(domain, rps * (1 - CRAWL_RATE_SHARE), burst)
             except TimeoutError as exc:
                 attempts.append({"level": level, "outcome": "rate_limited", "error": str(exc)})
                 break
