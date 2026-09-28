@@ -45,6 +45,11 @@ curl -s -X POST localhost:8000/v1/get_specs -H 'content-type: application/json' 
 текстом, характеристики з джерелами й впевненістю, пропозиції, відгуки, кнопки рішення для неоднозначних
 сторінок. Черга перевірки для людини: <http://localhost:8000/review>.
 
+Окремий режим «будь-який товар за словами» (перемикач на сторінці, `GET /v1/search_listings?q=`, MCP-інструмент
+`search_listings`) шукає товари без коду моделі (меблі, посуд, б/у) на OLX, Rozetka й Allo. Результат — список
+оголошень з ціною, станом, містом і посиланням, позначений «без перевірки моделі»: він не проходить перевірку
+ідентичності й не зберігається в БЗ як факти.
+
 ### Розробка без Docker для коду
 
 ```bash
@@ -148,6 +153,7 @@ claude mcp add product-data-search -- uv run --directory /шлях/до/SEARCH p
 | `get_reviews` | текст, оцінка, дата, джерело (без імен авторів) |
 | `submit_judgment` | вердикт агента same / different / unsure для `needs_judgment` типу identity |
 | `submit_extraction` | поля, витягнуті агентом зі сторінки для `needs_judgment` типу extraction |
+| `search_listings` | пошук будь-якого товару за словами (OLX, Rozetka, Allo), без перевірки моделі |
 
 Перевірка без Claude: `uv run python scripts/mcp_smoke.py Samsung RB38T600FSA/UA` запускає
 `pds-mcp` через stdio так само, як це робить Claude Code, і викликає `search_product`.
