@@ -17,6 +17,7 @@ from pds.service.schemas import (
     ProductQuery,
     SubmissionResult,
 )
+from pds.ui.routes import build_ui_router
 
 
 def create_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:
@@ -27,6 +28,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         state["container"] = container or build_container(settings)
         app.include_router(build_review_router(state["container"].review))
+        app.include_router(build_ui_router(state["container"].products))
         yield
         if container is None:
             await state["container"].close()

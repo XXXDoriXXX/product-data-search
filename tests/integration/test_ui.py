@@ -1,0 +1,71 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import httpx
+import pytest
+from tests.integration.test_orchestrator import COMPARE, fetch_fixtures, make_container
+
+from pds.api.main import create_app
+from pds.db.session import Database
+from pds.service.container import Container
+
+pytestmark = pytest.mark.db
+
+
+@pytest.fixture
+async def container(db: Database) -> AsyncIterator[Container]:
+    built = make_container(fetch_fixtures())
+    yield built
+    await built.close()
+
+
+@asynccontextmanager
+async def client_for(container: Container) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app(container.settings, container)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=60
+        ) as client,
+    ):
+        yield client
+
+
+async def test_search_page_renders_form_with_csp(container: Container) -> None:
+    async with client_for(container) as client:
+        page = await client.get("/")
+    assert page.status_code == 200
+    assert 'hx-get="/ui/search"' in page.text
+    assert 'name="model"' in page.text
+    assert "script-src https://cdn.jsdelivr.net" in page.headers["content-security-policy"]
+
+
+async def test_search_results_show_specs_offers_reviews_and_judgments(container: Container) -> None:
+    async with client_for(container) as client:
+        results = await client.get("/ui/search", params={"brand": "Samsung", "model": "RB38T600FSA/UA"})
+        assert results.status_code == 200
+        body = results.text
+        assert "Samsung RB38T600FSA/UA" in body
+        assert "Характеристики" in body
+        assert "Пропозиції" in body
+        assert "Відгуки" in body
+        assert "hotline.ua" in body
+        assert "Потрібне рішення" in body
+        assert COMPARE in body
+        judgment_id = body.split('hx-post="/ui/judgment/', 1)[1].split('"', 1)[0]
+        decided = await client.post(f"/ui/judgment/{judgment_id}", data={"verdict": "different"})
+        assert "інша модель" in decided.text
+        again = await client.post(f"/ui/judgment/{judgment_id}", data={"verdict": "same"})
+        assert "вже ухвалено" in again.text
+
+
+async def test_search_without_model_or_query_explains_what_is_missing(container: Container) -> None:
+    async with client_for(container) as client:
+        results = await client.get("/ui/search", params={"brand": "Samsung", "model": " "})
+    assert "Вкажіть модель" in results.text
+
+
+async def test_free_text_query_is_parsed(container: Container) -> None:
+    async with client_for(container) as client:
+        results = await client.get("/ui/search", params={"query": "характеристики Samsung RB38T600FSA/UA"})
+    assert "samsung:RB38T600FSA" in results.text

@@ -1,0 +1,128 @@
+{% macro link(url, text) -%}
+{%- if url and (url.startswith("https://") or url.startswith("http://")) -%}
+<a href="{{ url }}" target="_blank" rel="noreferrer noopener">{{ text }}</a>
+{%- else -%}{{ text }}{%- endif -%}
+{%- endmacro %}
+{% macro confidence(value) -%}
+<span class="pill {{ 'ok' if value >= 0.8 else ('warn' if value >= 0.5 else 'bad') }}">{{ "%.0f"|format(value * 100) }}%</span>
+{%- endmacro %}
+
+{% if error %}
+<section class="card"><p class="error">{{ error }}</p></section>
+{% else %}
+<section class="card">
+  {% if answer.product %}
+  <h2>{{ answer.product.brand }} {{ answer.product.display_model }}</h2>
+  <div class="meta">{{ answer.product.title or "" }}{% if answer.product.gtins %} · EAN {{ answer.product.gtins | join(", ") }}{% endif %} · <code>{{ answer.product.canonical_id }}</code></div>
+  {% else %}
+  <h2>Модель не знайдено</h2>
+  {% endif %}
+  <div class="summary" style="margin-top:12px">
+    <div><span class="meta">Впевненість</span><strong>{{ "%.0f"|format(answer.confidence * 100) }}%</strong></div>
+    <div><span class="meta">Характеристик</span><strong>{{ answer.specs|length }} <span class="meta">+ {{ answer.disputed_specs|length }} неперевірених</span></strong></div>
+    <div><span class="meta">Пропозицій</span><strong>{{ answer.offers|length }}</strong></div>
+    <div><span class="meta">Відгуків</span><strong>{{ answer.reviews|length }}</strong></div>
+    <div><span class="meta">Джерел</span><strong>{{ answer.sources|length }}</strong></div>
+    <div><span class="meta">Відповідь</span><strong>{{ "з бази" if answer.freshness.served_from_cache else "з мережі" }}</strong></div>
+    <div><span class="meta">Час / вартість</span><strong>{{ "%.1f"|format(elapsed) }} с · ${{ "%.4f"|format(answer.total_cost_usd) }}</strong></div>
+  </div>
+  {% for warning in answer.warnings %}<p class="error">{{ warning }}</p>{% endfor %}
+</section>
+
+{% if answer.needs_judgment %}
+<section class="card">
+  <h2>Потрібне рішення ({{ answer.needs_judgment|length }})</h2>
+  <p class="meta">Сервіс не впевнений, що ці сторінки саме про цю модель. Рішення зберігається і використовується в наступних запитах.</p>
+  {% for item in answer.needs_judgment %}
+  <div id="judgment-{{ item.id }}" style="border-top:1px solid var(--line); padding:10px 0">
+    {% if item.kind == "identity" %}
+      <div><strong>{{ item.candidate.get("title") or "без заголовка" }}</strong></div>
+      <div class="meta">{{ link(item.candidate.get("url"), item.candidate.get("url")) }}</div>
+      <div class="meta">Докази: {{ item.evidence | join("; ") }}</div>
+      <div style="margin-top:6px">
+        <button class="ok" hx-post="/ui/judgment/{{ item.id }}" hx-vals='{"verdict": "same"}' hx-target="#judgment-{{ item.id }}">Та сама модель</button>
+        <button class="bad" hx-post="/ui/judgment/{{ item.id }}" hx-vals='{"verdict": "different"}' hx-target="#judgment-{{ item.id }}">Інша модель</button>
+        <button hx-post="/ui/judgment/{{ item.id }}" hx-vals='{"verdict": "unsure"}' hx-target="#judgment-{{ item.id }}">Не впевнений</button>
+      </div>
+    {% else %}
+      <div><strong>Сторінка без структурованих даних</strong> — {{ link(item.candidate.get("url"), item.candidate.get("url")) }}</div>
+      <div class="meta">Витяг полів робить агент через MCP (<code>submit_extraction</code>).</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if answer.specs %}
+<section class="card scroll">
+  <h2>Характеристики</h2>
+  <table>
+    <tr><th>Атрибут</th><th>Значення</th><th class="num">Впевненість</th><th>Джерела</th></tr>
+    {% for spec in answer.specs %}
+    <tr>
+      <td>{{ spec.label }}</td>
+      <td>{{ spec.value }}{% if spec.unit and spec.value_num is not none %} {{ spec.unit }}{% endif %}</td>
+      <td class="num">{{ confidence(spec.confidence) }}</td>
+      <td class="sources">{% for source in spec.sources %}{{ link(source.url, source.domain) }}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+{% if answer.disputed_specs %}
+<section class="card scroll">
+  <details>
+    <summary><h2 style="display:inline">Неперевірені значення ({{ answer.disputed_specs|length }})</h2></summary>
+    <p class="meta">Одне джерело або джерела розходяться. Тут вони лише для огляду; спірні значення можна вирішити в черзі перевірки.</p>
+    <table>
+      <tr><th>Атрибут</th><th>Значення</th><th class="num">Впевненість</th><th>Джерела</th><th>Інші варіанти</th></tr>
+      {% for spec in answer.disputed_specs %}
+      <tr>
+        <td>{{ spec.label }}</td>
+        <td>{{ spec.value }}{% if spec.unit and spec.value_num is not none %} {{ spec.unit }}{% endif %}</td>
+        <td class="num">{{ confidence(spec.confidence) }}</td>
+        <td class="sources">{% for source in spec.sources %}{{ link(source.url, source.domain) }}{% endfor %}</td>
+        <td>{% for alt in spec.alternatives %}<div>{{ alt.value_text }} <span class="meta">({% for s in alt.sources %}{{ s.domain }}{% if not loop.last %}, {% endif %}{% endfor %})</span></div>{% endfor %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </details>
+</section>
+{% endif %}
+
+{% if answer.offers %}
+<section class="card scroll">
+  <h2>Пропозиції</h2>
+  <table>
+    <tr><th>Магазин</th><th class="num">Ціна</th><th>Наявність</th><th>Стан</th><th>Місто</th><th>Перевірено</th><th>Відповідність</th></tr>
+    {% for offer in answer.offers %}
+    <tr>
+      <td>{{ link(offer.url, offer.shop) }} <span class="meta">{{ offer.domain }}</span></td>
+      <td class="num">{% if offer.price is not none %}{{ "{:,.0f}".format(offer.price).replace(",", " ") }} {{ "грн" if offer.currency == "UAH" else offer.currency }}{% else %}—{% endif %}</td>
+      <td>{{ availability.get(offer.availability, offer.availability) }}</td>
+      <td>{{ "б/у" if offer.condition == "used" else "нове" }}</td>
+      <td>{{ offer.city or "" }}</td>
+      <td class="meta">{{ offer.checked_at.strftime("%d.%m %H:%M") }}</td>
+      <td>{{ "точна модель" if offer.identity == "same" else "варіант моделі" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+{% if answer.reviews %}
+<section class="card">
+  <h2>Відгуки</h2>
+  {% for review in answer.reviews %}
+  <div class="review">
+    <div class="meta">
+      {% if review.rating is not none %}{{ "%.1f"|format(review.rating) }}/{{ "%.0f"|format(review.best_rating or 5) }} · {% endif %}
+      {% if review.date %}{{ review.date.strftime("%d.%m.%Y") }} · {% endif %}{{ link(review.source_url, review.domain) }}
+    </div>
+    {{ review.text }}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endif %}
