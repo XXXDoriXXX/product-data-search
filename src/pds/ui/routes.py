@@ -24,7 +24,59 @@ AVAILABILITY_LABELS = {
     "on_order": "під замовлення",
     "unknown": "невідомо",
 }
+UNIT_LABELS = {
+    "l": "л",
+    "kg": "кг",
+    "cm": "см",
+    "dB": "дБ",
+    "W": "Вт",
+    "kWh": "кВт·год",
+    "rpm": "об/хв",
+    "pcs": "шт",
+    "h": "год",
+    "month": "міс",
+    "year": "р.",
+}
+KEY_LABELS = {
+    "volume_total": "Загальний об'єм",
+    "volume_net": "Корисний об'єм",
+    "fridge_volume": "Об'єм холодильної камери",
+    "freezer_volume": "Об'єм морозильної камери",
+    "height": "Висота",
+    "width": "Ширина",
+    "depth": "Глибина",
+    "weight": "Вага",
+    "energy_class": "Клас енергоспоживання",
+    "energy_class_legacy": "Клас енергоспоживання (стара шкала)",
+    "annual_energy": "Річне споживання енергії",
+    "noise_level": "Рівень шуму",
+    "spin_noise_level": "Рівень шуму при віджимі",
+    "max_load": "Максимальне завантаження",
+    "dryer_load": "Завантаження для сушіння",
+    "spin_speed": "Швидкість віджиму",
+    "place_settings": "Комплектів посуду",
+    "programs_count": "Кількість програм",
+    "water_consumption": "Витрата води",
+    "no_frost": "Система No Frost",
+    "freezing_capacity": "Потужність заморожування",
+    "power": "Потужність",
+}
+DISPLAY_VALUES = {"yes": "так", "no": "ні", "●": "так", "✓": "так", "✔": "так", "no_frost": "No Frost"}
 VERDICT_LABELS = {"same": "та сама модель", "different": "інша модель", "unsure": "не впевнений"}
+
+
+def spec_label(key: str, label: str) -> str:
+    return KEY_LABELS.get(key, label)
+
+
+def spec_value(value: str, unit: str | None, value_num: float | None) -> str:
+    shown = DISPLAY_VALUES.get(value.strip(), value)
+    if unit and value_num is not None:
+        return f"{shown} {UNIT_LABELS.get(unit, unit)}"
+    return shown
+
+
+TEMPLATES.env.globals.update(spec_label=spec_label, spec_value=spec_value)
 
 
 def _blank(value: str | None) -> str | None:

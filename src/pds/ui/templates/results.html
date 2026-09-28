@@ -60,8 +60,8 @@
     <tr><th>Атрибут</th><th>Значення</th><th class="num">Впевненість</th><th>Джерела</th></tr>
     {% for spec in answer.specs %}
     <tr>
-      <td>{{ spec.label }}</td>
-      <td>{{ spec.value }}{% if spec.unit and spec.value_num is not none %} {{ spec.unit }}{% endif %}</td>
+      <td>{{ spec_label(spec.key, spec.label) }}</td>
+      <td>{{ spec_value(spec.value, spec.unit, spec.value_num) }}</td>
       <td class="num">{{ confidence(spec.confidence) }}</td>
       <td class="sources">{% for source in spec.sources %}{{ link(source.url, source.domain) }}{% endfor %}</td>
     </tr>
@@ -79,11 +79,11 @@
       <tr><th>Атрибут</th><th>Значення</th><th class="num">Впевненість</th><th>Джерела</th><th>Інші варіанти</th></tr>
       {% for spec in answer.disputed_specs %}
       <tr>
-        <td>{{ spec.label }}</td>
-        <td>{{ spec.value }}{% if spec.unit and spec.value_num is not none %} {{ spec.unit }}{% endif %}</td>
+        <td>{{ spec_label(spec.key, spec.label) }}</td>
+        <td>{{ spec_value(spec.value, spec.unit, spec.value_num) }}</td>
         <td class="num">{{ confidence(spec.confidence) }}</td>
         <td class="sources">{% for source in spec.sources %}{{ link(source.url, source.domain) }}{% endfor %}</td>
-        <td>{% for alt in spec.alternatives %}<div>{{ alt.value_text }} <span class="meta">({% for s in alt.sources %}{{ s.domain }}{% if not loop.last %}, {% endif %}{% endfor %})</span></div>{% endfor %}</td>
+        <td>{% for alt in spec.alternatives %}<div>{{ spec_value(alt.value_text, alt.unit, alt.value_num) }} <span class="meta">({% for s in alt.sources %}{{ s.domain }}{% if not loop.last %}, {% endif %}{% endfor %})</span></div>{% endfor %}</td>
       </tr>
       {% endfor %}
     </table>
