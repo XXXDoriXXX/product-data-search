@@ -350,3 +350,12 @@ def test_dimensions_without_packaging_and_checkmarks() -> None:
 )
 def test_attribute_keys_keep_product_dimensions_and_scales_apart(label: str, value: str, key: str) -> None:
     assert get_attribute_catalog().normalize(label, value)[0].key == key
+
+
+def test_ranges_use_upper_bound_only_for_maximum_attributes() -> None:
+    catalog = get_attribute_catalog()
+    spin = catalog.normalize("Швидкість віджиму", "0 - 1400 U/min")[0]
+    assert (spin.key, spin.value_num, spin.unit) == ("spin_speed", 1400.0, "rpm")
+    noise = catalog.normalize("Рівень шуму", "39–41 дБ")[0]
+    assert noise.key == "raw:рівень_шуму"
+    assert noise.value_num is None

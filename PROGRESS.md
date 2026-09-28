@@ -31,7 +31,7 @@
 - [x] Генерація multi-query (точний токен моделі + intent-слова)
 - [x] Провайдери: URL-індекс (sitemap + YML-фіди, щотижневий `pds-sitemaps`), SearXNG (через FetchClient, вимкнення двигунів із CAPTCHA на годину), Brave (без кешу), Serper (gl=ua, hl=uk)
 - [x] Місячні бюджети провайдерів у `provider_usage`, SERP-кеш 7 днів (крім Brave), каскад discovery зі зупинкою на «≥3 валідних і є виробник/топ-ритейлер»
-- [ ] Site-search адаптери підключаються в етапі 6
+- [x] Site-search адаптери підключено (етап 6), з урахуванням robots.txt
 
 ## Етап 5 — Extraction
 - [x] JSON-LD і microdata (Product, Offer, AggregateOffer, AggregateRating, Review, BreadcrumbList), перевірено на реальних сторінках hotline і brain
@@ -72,10 +72,15 @@
 - [x] Тести: MCP-клієнт in-process → MCP-сервер → HTTP API → оркестратор на фікстурах
 
 ## Етап 10 — Eval
-- [ ] seed_models, golden set (needs_review: true), hard negatives, `make eval`, звіт
+- [x] `data/seed_models.txt`: 11 моделей із прикладів + 4 живі моделі з сайтів виробників
+- [x] `make golden`: еталон з офіційного сайту (характеристики, EAN), 1–3 hard negatives із пошуку, URL-індексу й slug-ів, мітки сторінок; усі файли `needs_review: true`
+- [x] `make eval-live --budget-usd`: прогін із записом касети фетчів і знімком URL-індексу; `make eval`: відтворення без мережі
+- [x] Звіт `reports/eval-<дата>.md`: precision/recall, частка кроку 5, чужі дані, точність атрибутів, покриття, фетч по доменах, latency p50/p95, вартість; конфлікти міток — окремо
 
 ## Етап 11 — Фіналізація
-- [ ] README, docs/architecture.md (Mermaid), reports/final.md
+- [x] README (запуск за 5 хвилин, API, налаштування, MCP для Claude Code і Claude Desktop)
+- [x] docs/architecture.md з діаграмами Mermaid, ADR 0001–0006
+- [x] reports/final.md
 
 ## Журнал рішень
 - Якщо джерело з довірою ≥ 0.85 (виробник) програє більшості слабших джерел, значення позначається disputed (консервативніше за мінімальне правило специфікації).

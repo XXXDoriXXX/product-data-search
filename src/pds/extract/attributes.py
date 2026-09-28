@@ -11,6 +11,10 @@ from pds.config import get_settings
 from pds.identity.normalizer import fold
 
 _NUMBER_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,](\d+))?")
+_RANGE_RE = re.compile(r"(\d[\d.,]*)\s*[-–—]\s*(\d[\d\s.,]*)")
+UPPER_BOUND_KEYS = frozenset(
+    {"spin_speed", "max_load", "dryer_load", "place_settings", "power", "programs_count"}
+)
 _DIMENSION_SPLIT_RE = re.compile(r"\s*[xх×*]\s*", re.I)
 _QUOTE_RE = re.compile(r"[’'`ʼ‘]")
 _BREAK_RE = re.compile(r"<br\s*/?>", re.I)
@@ -128,6 +132,15 @@ class AttributeCatalog:
             return self._dimensions(clean_label, value, raw_value)
         if spec.kind == "number":
             number = parse_number(value)
+            bounds = _RANGE_RE.search(value)
+            if bounds:
+                if spec.key not in UPPER_BOUND_KEYS:
+                    return [
+                        NormalizedValue(
+                            raw_key(clean_label), clean_label, _text(value), None, None, raw_value
+                        )
+                    ]
+                number = parse_number(bounds.group(2))
             if number is None:
                 return [
                     NormalizedValue(raw_key(clean_label), clean_label, _text(value), None, None, raw_value)

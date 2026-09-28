@@ -11,8 +11,8 @@ specs:
     unit: kg
   spin_speed:
     label: Швидкість віджиму
-    value: '0'
-    value_num: 0.0
+    value: '1400'
+    value_num: 1400.0
     unit: rpm
 hard_negatives:
 - model: WAN28260BY
