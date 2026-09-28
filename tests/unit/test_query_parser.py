@@ -13,6 +13,8 @@ from pds.query.parser import parse_query
         ("скільки коштує б/у LG F2J3WS2W на OLX", "LG", "F2J3WS2W", None, Intent.USED),
         ("пральна машина Whirlpool FFB 7038 BV UA", "Whirlpool", "FFB7038BV", "UA", Intent.ALL),
         ("Indesit IWSC 6105 (CIS) ціна Київ", "Indesit", "IWSC6105", "CIS", Intent.OFFERS),
+        ("Indesit OMTWSE 61051 WK UA", "Indesit", "OMTWSE61051WK", "UA", Intent.ALL),
+        ("ціна Whirlpool FFB 8248 BV UA", "Whirlpool", "FFB8248BV", "UA", Intent.OFFERS),
         ("холодильник самсунг RB38T600FSA", "Samsung", "RB38T600FSA", None, Intent.ALL),
         ("LG GA-B509SQKL характеристики", "LG", "GAB509SQKL", None, Intent.SPECS),
     ],

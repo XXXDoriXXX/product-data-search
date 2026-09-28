@@ -140,14 +140,16 @@ def extract_model_string(text: str) -> str | None:
     tokens = [m.group(0) for m in _TOKEN_RE.finditer(text)]
     runs: list[list[str]] = []
     current: list[str] = []
-    for token in tokens:
+    for index, token in enumerate(tokens):
         lowered = token.lower().strip(".,")
         if lowered in _STOPWORDS or detect_city(lowered):
             if current:
                 runs.append(current)
             current = []
             continue
-        if _is_model_token(token) or (current and re.fullmatch(r"[A-Z]{1,4}", token)):
+        next_token = tokens[index + 1] if index + 1 < len(tokens) else ""
+        letter_prefix = bool(re.fullmatch(r"[A-Z]{2,8}", token)) and bool(re.search(r"\d", next_token))
+        if _is_model_token(token) or letter_prefix or (current and re.fullmatch(r"[A-Z]{1,4}", token)):
             current.append(token)
         elif current:
             runs.append(current)
