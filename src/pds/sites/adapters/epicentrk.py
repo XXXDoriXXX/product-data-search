@@ -9,6 +9,7 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     OfferData,
     ReviewData,
     SearchHit,
@@ -24,6 +25,10 @@ SEARCH_URL = "https://epicentrk.ua/ua/search/"
 SEARCH_LIMIT = 10
 MAX_UNIT_LENGTH = 12
 SHOP_NAME = "Епіцентр К"
+MARKETPLACE_SHOP = "Маркетплейс Епіцентр К"
+MARKETPLACE_SELLER = "mplc"
+MAX_DETAILS = 4
+USED_RE = re.compile(r"вжив|б/у|уцін|уцен", re.I)
 PLACEHOLDER_MARK = "{lang}"
 NUXT_MARKER = "window.__NUXT__="
 PRODUCT_PATH_RE = re.compile(r"^/(?:ua/)?shop/[a-z0-9_-]+\.html$")
@@ -326,6 +331,52 @@ def product_offer(url: str, params: dict[str, Any], title: str) -> OfferData:
     )
 
 
+def listing_condition(title: str) -> str:
+    return "used" if is_not_new(title) or USED_RE.search(title) else "new"
+
+
+def listing_details(item: dict[str, Any]) -> str:
+    facts: list[str] = []
+    rating, count = item.get("rating"), item.get("commentsCount")
+    if rating and count:
+        facts.append(f"рейтинг {rating} ({count} відгуків)")
+    for prop in item.get("properties") or []:
+        if isinstance(prop, dict) and prop.get("name") and prop.get("values"):
+            facts.append(f"{_clean(prop['name'])}: {_clean(prop['values'])}")
+    return "; ".join(facts[:MAX_DETAILS])
+
+
+def search_listing(item: dict[str, Any]) -> Listing | None:
+    title = _clean(item.get("nameUa") or item.get("name"))
+    if not item.get("url") or not title:
+        return None
+    return Listing(
+        title=title,
+        url=ua_url(str(item["url"])),
+        domain="epicentrk.ua",
+        shop=MARKETPLACE_SHOP if item.get("seller") == MARKETPLACE_SELLER else SHOP_NAME,
+        price=parse_price(item.get("price")),
+        availability=availability(item.get("availabilityStatus")),
+        condition=listing_condition(title),
+        details=listing_details(item),
+    )
+
+
+def product_listing(url: str, params: dict[str, Any]) -> Listing:
+    title = _clean(params.get("nameUa") or params.get("name"))
+    offer = product_offer(url, params, title)
+    return Listing(
+        title=title,
+        url=url,
+        domain="epicentrk.ua",
+        shop=offer.shop or SHOP_NAME,
+        price=offer.price,
+        availability=offer.availability,
+        condition=listing_condition(title),
+        details=listing_details(params),
+    )
+
+
 def brand_name(params: dict[str, Any]) -> str | None:
     name = _clean(_dig(params, "brand", "name"))
     return name if name and PLACEHOLDER_MARK not in name else None
@@ -365,6 +416,7 @@ class EpicentrkAdapter(SiteAdapter):
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return PRODUCT_PATH_RE.match(urlsplit(url).path) is not None
@@ -396,6 +448,22 @@ class EpicentrkAdapter(SiteAdapter):
                 self.hit(url=ua_url(str(item["url"])), title=title, rank=rank, price=item.get("price"))
             )
         return hits[:SEARCH_LIMIT]
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        result = await fetch.fetch(FetchRequest(url=search_url(text), max_level=1))
+        state = nuxt_state(result.body) if result.ok else None
+        if state is None:
+            return []
+        params = product_params(state)
+        if params is not None:
+            url = result.final_url if self.is_product_url(result.final_url) else ua_url(str(params["url"]))
+            return [product_listing(url, params)]
+        listings: list[Listing] = []
+        for item in _dig(state, "state", "products", "products") or []:
+            listing = search_listing(item) if isinstance(item, dict) else None
+            if listing is not None:
+                listings.append(listing)
+        return listings[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         state = nuxt_state(page.body) if page.ok else None

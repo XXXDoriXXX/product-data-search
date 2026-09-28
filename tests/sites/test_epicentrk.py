@@ -160,3 +160,39 @@ async def test_search_listing_keeps_only_matching_titles() -> None:
     assert not is_not_new(hits[1].title)
     assert await ADAPTER.search(normalize_model("SMS4HVI33E", "Bosch"), Intent.OFFERS, fetch) == []
     assert await ADAPTER.search(normalize_model("EW6SN406WI", "Electrolux"), Intent.OFFERS, fetch) == []
+
+
+async def test_keyword_search_returns_all_category_listings() -> None:
+    fetch = FixtureFetchClient(
+        {search_url("крісло офісне"): fixture_text(DOMAIN, "keyword_office_chair.html.gz")}
+    )
+    listings = await ADAPTER.keyword_search("крісло офісне", fetch, 100)
+    assert fetch.requests[0].max_level == 1
+    assert len(listings) == 60
+    assert all(
+        item.url.startswith("https://epicentrk.ua/ua/shop/") and item.domain == DOMAIN for item in listings
+    )
+    assert all(item.price is not None for item in listings)
+    first = listings[0]
+    assert first.title == "Крісло офісне Центр Меблів Дороті сірий"
+    assert first.url == "https://epicentrk.ua/ua/shop/krislo-ofisne-tsentr-mebliv-doroti-siryi.html"
+    assert first.shop == "Епіцентр К"
+    assert first.price == Decimal("2130")
+    assert first.availability == Availability.IN_STOCK
+    assert first.details.startswith("Бренд: Центр Меблів; Вид: операторське крісло")
+    marketplace = next(item for item in listings if "Bonro B810" in item.title)
+    assert marketplace.shop == "Маркетплейс Епіцентр К"
+    assert marketplace.details.startswith("рейтинг 3.8 (4 відгуків); Бренд: Bonro")
+    assert len(await ADAPTER.keyword_search("крісло офісне", fetch, 20)) == 20
+
+
+async def test_keyword_search_marks_showcase_items_and_follows_product_redirect() -> None:
+    fetch = client()
+    listings = await ADAPTER.keyword_search("RB38T676FB1", fetch, 20)
+    showcase = next(
+        item for item in listings if item.url.endswith("vitryna-kholodylnyk-samsung-rb38t676fb1-ua.html")
+    )
+    assert showcase.condition == "used"
+    single = await ADAPTER.keyword_search("F2J3WS2W", fetch, 20)
+    assert [(item.url, item.title) for item in single] == [(WASHER_URL, "Пральна машина LG F2J3WS2W")]
+    assert single[0].availability == Availability.OUT_OF_STOCK
