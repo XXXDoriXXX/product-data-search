@@ -4,7 +4,7 @@ from typing import Any, ClassVar
 
 from lxml.html import HtmlElement
 
-from pds.domain import ExtractedRecord, FetchRequest, FetchResult, Intent, SearchHit, SpecItem
+from pds.domain import ExtractedRecord, FetchRequest, FetchResult, Intent, Listing, SearchHit, SpecItem
 from pds.extract.generic import extract_structured
 from pds.extract.structured import merge_records, parse_html
 from pds.extract.values import parse_price
@@ -16,6 +16,7 @@ from pds.registry import domain_of
 class SiteAdapter:
     domain: ClassVar[str] = ""
     searchable_for: ClassVar[frozenset[Intent]] = frozenset()
+    supports_keywords: ClassVar[bool] = False
 
     def matches(self, url: str) -> bool:
         host = domain_of(url)
@@ -29,6 +30,9 @@ class SiteAdapter:
 
     def product_request(self, url: str) -> FetchRequest:
         return FetchRequest(url=url)
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        return []
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         return extract_structured(url, page.body)

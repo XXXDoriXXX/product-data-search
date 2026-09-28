@@ -8,6 +8,7 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     OfferData,
     ReviewData,
     SearchHit,
@@ -165,6 +166,7 @@ class AlloAdapter(SiteAdapter):
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return product_path(url) is not None
@@ -199,6 +201,32 @@ class AlloAdapter(SiteAdapter):
             if len(hits) >= MAX_SEARCH_HITS:
                 break
         return hits
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        page = await fetch.fetch(FetchRequest(url=search_url(text)))
+        listing = _dict(_state(page.body).get("catalog/category/product-list")) if page.ok else {}
+        listings: list[Listing] = []
+        for item in listing.get("products") or []:
+            if not isinstance(item, dict) or not item.get("url") or not item.get("name"):
+                continue
+            attributes = [
+                f"{_text(a.get('label'))}: {_text(a.get('value'))}"
+                for a in item.get("description_attributes") or []
+                if isinstance(a, dict)
+            ]
+            listings.append(
+                Listing(
+                    title=_text(item.get("name")),
+                    url=canonical_url(str(item["url"])),
+                    domain=self.domain,
+                    shop=ALLO_SHOP,
+                    price=parse_price(_dict(item.get("price")).get("price")),
+                    details="; ".join(attributes[:4]),
+                )
+            )
+            if len(listings) >= limit:
+                break
+        return listings
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         record = parse_product(url, _state(page.body)) if page.ok else None

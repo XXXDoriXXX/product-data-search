@@ -10,6 +10,7 @@ from pds.domain import Intent
 from pds.observability import configure_logging
 from pds.review.routes import build_review_router
 from pds.service.container import Container, build_container
+from pds.service.listings import ListingsAnswer, ListingsQuery
 from pds.service.schemas import (
     ExtractionSubmission,
     JudgmentSubmission,
@@ -28,7 +29,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         state["container"] = container or build_container(settings)
         app.include_router(build_review_router(state["container"].review))
-        app.include_router(build_ui_router(state["container"].products))
+        app.include_router(build_ui_router(state["container"].products, state["container"].listings))
         yield
         if container is None:
             await state["container"].close()
@@ -72,6 +73,12 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @app.get("/v1/search", response_model=ProductAnswer)
     async def search_text(q: str, refresh: bool = False) -> ProductAnswer:
         return await run(ProductQuery(query=q, refresh=refresh), None, "search_text")
+
+    @app.get("/v1/search_listings", response_model=ListingsAnswer)
+    async def search_listings(
+        q: str, used: bool = False, city: str | None = None, limit: int = 40
+    ) -> ListingsAnswer:
+        return await services().listings.search(ListingsQuery(query=q, used=used, city=city, limit=limit))
 
     @app.post("/v1/submit_judgment", response_model=SubmissionResult)
     async def submit_judgment(body: JudgmentSubmission) -> SubmissionResult:

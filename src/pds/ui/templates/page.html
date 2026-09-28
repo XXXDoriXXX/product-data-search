@@ -52,6 +52,10 @@
   <nav><a href="/">Пошук</a><a href="/review">Черга перевірки</a><a href="/docs">API</a></nav>
   <section class="card">
     <form class="search" hx-get="/ui/search" hx-target="#results" hx-indicator="#spinner">
+      <fieldset style="grid-column: 1 / -1; border: 0; padding: 0; margin: 0; display: flex; gap: 18px; flex-wrap: wrap">
+        <label class="inline"><input type="radio" name="mode" value="model" checked> Техніка за кодом моделі (перевірені дані)</label>
+        <label class="inline"><input type="radio" name="mode" value="any"> Будь-який товар за словами (без перевірки моделі)</label>
+      </fieldset>
       <label>Бренд<input type="text" name="brand" placeholder="Samsung"></label>
       <label>Модель<input type="text" name="model" placeholder="RB38C676ES9/UA"></label>
       <label style="grid-column: span 2">або вільний запит<input type="text" name="query" placeholder="ціна Bosch WAN28263UA у Києві"></label>

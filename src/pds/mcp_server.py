@@ -6,6 +6,7 @@ from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
 from pds.config import get_settings
+from pds.service.listings import ListingsAnswer
 from pds.service.schemas import ProductAnswer, SubmissionResult
 
 SERVER_INSTRUCTIONS = """\
@@ -41,6 +42,14 @@ class ApiBackend:
         self, base_url: str, client: httpx.AsyncClient | None = None, timeout_s: float = 240
     ) -> None:
         self._client = client or httpx.AsyncClient(base_url=base_url, timeout=timeout_s)
+
+    async def get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        response = await self._client.get(path, params={k: v for k, v in params.items() if v is not None})
+        if response.status_code == 422:
+            raise ValueError(f"invalid request: {response.json().get('detail')}")
+        response.raise_for_status()
+        data: dict[str, Any] = response.json()
+        return data
 
     async def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         response = await self._client.post(path, json={k: v for k, v in body.items() if v is not None})
@@ -147,6 +156,26 @@ def build_server(backend: ApiBackend) -> MCPServer:
         model: ModelArg, brand: BrandArg = None, refresh: RefreshArg = False
     ) -> ProductAnswer:
         return await product("/v1/get_reviews", {"brand": brand, "model": model, "refresh": refresh})
+
+    @server.tool(
+        description=(
+            "Keyword search for any product WITHOUT a model code (furniture, dishes, clothes, used goods) on "
+            "OLX, Rozetka and Allo. Returns listings (title, price, condition, city, url) matched only by "
+            "words in the title: the service does NOT verify they are the same product, so present them as "
+            "search results, never as verified facts. For appliances with a model code use search_product "
+            "instead."
+        )
+    )
+    async def search_listings(
+        query: Annotated[str, Field(description="What to look for, e.g. 'крісло офісне'")],
+        used: Annotated[bool, Field(description="Only second-hand listings")] = False,
+        city: Annotated[str | None, Field(description="City, e.g. 'Київ'")] = None,
+        limit: Annotated[int, Field(description="Maximum listings", ge=1, le=100)] = 40,
+    ) -> ListingsAnswer:
+        data = await backend.get(
+            "/v1/search_listings", {"q": query, "used": used, "city": city, "limit": limit}
+        )
+        return ListingsAnswer.model_validate(data)
 
     @server.tool(
         description=(

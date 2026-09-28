@@ -21,6 +21,7 @@ from pds.search.budget import BudgetLedger, SerpCacheStore, get_providers_config
 from pds.search.discovery import DiscoveryService
 from pds.search.providers import BraveProvider, SearxngProvider, SerperProvider, UrlIndexProvider
 from pds.service.judgments import JudgmentStore
+from pds.service.listings import ListingSearchService
 from pds.service.orchestrator import ProductService
 from pds.sites.registry import get_adapter_registry
 from pds.sites.site_search import SiteSearchService
@@ -37,6 +38,7 @@ class Container:
     metrics: FetchMetrics
     discovery: DiscoveryService
     serp_providers: list[SearchProvider]
+    listings: ListingSearchService
 
     async def close(self) -> None:
         await self.fetch.close()
@@ -112,4 +114,5 @@ def build_container(
         metrics=FetchMetrics(redis),
         discovery=discovery,
         serp_providers=serp,
+        listings=ListingSearchService(adapters, registry, fetch, redis),
     )

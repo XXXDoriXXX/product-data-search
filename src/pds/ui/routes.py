@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from pds.domain import Intent
+from pds.service.listings import ListingSearchService, ListingsQuery
 from pds.service.orchestrator import ProductService
 from pds.service.schemas import ProductQuery
 
@@ -100,7 +101,7 @@ def _blank(value: str | None) -> str | None:
     return value.strip() if value and value.strip() else None
 
 
-def build_ui_router(products: ProductService) -> APIRouter:
+def build_ui_router(products: ProductService, listings: ListingSearchService) -> APIRouter:
     router = APIRouter(tags=["ui"])
 
     @router.get("/", response_class=HTMLResponse)
@@ -119,8 +120,20 @@ def build_ui_router(products: ProductService) -> APIRouter:
         city: Annotated[str | None, Query()] = None,
         in_stock: Annotated[bool, Query()] = False,
         refresh: Annotated[bool, Query()] = False,
+        mode: Annotated[str, Query()] = "model",
     ) -> HTMLResponse:
         context: dict[str, object] = {"availability": AVAILABILITY_LABELS}
+        if mode == "any":
+            text = _blank(query) or " ".join(filter(None, [_blank(brand), _blank(model)]))
+            if len(text) < 2:
+                context["error"] = "Опишіть товар словами, наприклад «крісло офісне»."
+                return TEMPLATES.TemplateResponse(request, "results.html", context)
+            started = time.monotonic()
+            context["listings"] = await listings.search(
+                ListingsQuery(query=text, used=intent == Intent.USED, city=_blank(city))
+            )
+            context["elapsed"] = time.monotonic() - started
+            return TEMPLATES.TemplateResponse(request, "listings.html", context)
         try:
             product_query = ProductQuery(
                 brand=_blank(brand),

@@ -1,0 +1,36 @@
+{% set answer = listings %}
+<section class="card">
+  <h2>Товари за запитом «{{ answer.query.query }}»</h2>
+  <p class="meta"><span class="pill warn">без перевірки моделі</span>
+  Пошук за словами в назві на OLX, Rozetka і Allo. Сервіс не перевіряє, що це той самий товар, і не зберігає ці
+  дані як перевірені факти.</p>
+  <div class="summary" style="margin-top:12px">
+    <div><span class="meta">Знайдено</span><strong>{{ answer.listings|length }}</strong></div>
+    {% for domain, count in answer.sites.items() %}
+    <div><span class="meta">{{ domain }}</span><strong>{{ count }}</strong></div>
+    {% endfor %}
+    <div><span class="meta">Відповідь</span><strong>{{ "з кешу" if answer.served_from_cache else "з мережі" }}</strong></div>
+    <div><span class="meta">Час / вартість</span><strong>{{ "%.1f"|format(elapsed) }} с · ${{ "%.4f"|format(answer.total_cost_usd) }}</strong></div>
+  </div>
+  {% for domain, error in answer.errors.items() %}<p class="error">{{ domain }}: не вдалося отримати результати ({{ error }})</p>{% endfor %}
+</section>
+{% if answer.listings %}
+<section class="card scroll">
+  <table>
+    <tr><th>Назва</th><th class="num">Ціна</th><th>Стан</th><th>Наявність</th><th>Місто</th><th>Продавець</th></tr>
+    {% for item in answer.listings %}
+    <tr>
+      <td>{% if item.url.startswith("https://") or item.url.startswith("http://") %}<a href="{{ item.url }}" target="_blank" rel="noreferrer noopener">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}
+        {% if item.details %}<div class="meta">{{ item.details }}</div>{% endif %}</td>
+      <td class="num">{% if item.price is not none %}{{ "{:,.0f}".format(item.price).replace(",", " ") }} {{ "грн" if item.currency == "UAH" else item.currency }}{% else %}—{% endif %}</td>
+      <td>{{ "б/у" if item.condition == "used" else "нове" }}</td>
+      <td>{{ availability.get(item.availability, item.availability) }}</td>
+      <td>{{ item.city or "" }}</td>
+      <td>{{ item.shop }} <span class="meta">{{ item.domain }}</span></td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% else %}
+<section class="card"><p>Нічого не знайдено. Спробуйте інші слова або приберіть фільтр міста чи «б/у».</p></section>
+{% endif %}

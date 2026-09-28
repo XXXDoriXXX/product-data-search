@@ -1,0 +1,165 @@
+import asyncio
+import hashlib
+import math
+import re
+import time
+from decimal import Decimal
+
+from pydantic import BaseModel, Field
+from redis.asyncio import Redis
+
+from pds.domain import Availability, FetchRequest, FetchResult, Listing
+from pds.fetch.base import FetchClient
+from pds.observability import get_logger, record_cost, request_scope
+from pds.registry import DomainRegistry, domain_of
+from pds.sites.registry import AdapterRegistry
+
+log = get_logger(__name__)
+
+CACHE_TTL_S = 1800
+PER_SITE_TIMEOUT_S = 45
+PER_SITE_LIMIT = 20
+MIN_WORD_LENGTH = 3
+MIN_STEM_LENGTH = 4
+MATCH_SHARE = 0.6
+_WORD_RE = re.compile(r"[0-9a-zа-яіїєґ]+", re.I)
+UNVERIFIED_NOTE = (
+    "Keyword search without a model code: listings are matched by words in the title only, the service does "
+    "not verify that they are the same product and does not store them as facts."
+)
+
+
+class ListingsQuery(BaseModel):
+    query: str = Field(min_length=2, description="Free-text product description, e.g. 'крісло офісне'")
+    used: bool = Field(default=False, description="Only second-hand listings")
+    city: str | None = Field(default=None, description="City to prefer, e.g. 'Київ'")
+    limit: int = Field(default=40, ge=1, le=100)
+
+
+class ListingsAnswer(BaseModel):
+    query: ListingsQuery
+    verified: bool = False
+    note: str = UNVERIFIED_NOTE
+    listings: list[Listing]
+    sites: dict[str, int]
+    errors: dict[str, str] = Field(default_factory=dict)
+    served_from_cache: bool
+    total_cost_usd: float
+    trace_id: str
+
+
+def stem(word: str) -> str:
+    word = word.lower()
+    return word if len(word) <= MIN_STEM_LENGTH else word[: max(MIN_STEM_LENGTH, len(word) - 2)]
+
+
+def query_stems(text: str) -> list[str]:
+    return [stem(w) for w in _WORD_RE.findall(text) if len(w) >= MIN_WORD_LENGTH]
+
+
+def is_relevant(stems: list[str], title: str) -> bool:
+    if not stems:
+        return False
+    lowered = title.lower()
+    matched = sum(1 for stem in stems if stem in lowered)
+    return matched >= math.ceil(len(stems) * MATCH_SHARE)
+
+
+def _sort_key(listing: Listing) -> tuple[bool, Decimal]:
+    return (
+        listing.availability == Availability.OUT_OF_STOCK,
+        listing.price if listing.price is not None else Decimal("Infinity"),
+    )
+
+
+class CostRecordingFetch:
+    def __init__(self, inner: FetchClient) -> None:
+        self._inner = inner
+
+    async def fetch(self, request: FetchRequest) -> FetchResult:
+        result = await self._inner.fetch(request)
+        record_cost(f"fetch:{domain_of(request.url)}", result.cost_usd)
+        return result
+
+    async def close(self) -> None:
+        return None
+
+
+class ListingSearchService:
+    def __init__(
+        self, adapters: AdapterRegistry, domains: DomainRegistry, fetch: FetchClient, redis: Redis
+    ) -> None:
+        self._adapters = adapters
+        self._domains = domains
+        self._fetch = CostRecordingFetch(fetch)
+        self._redis = redis
+
+    def _sites(self) -> list[str]:
+        sites = []
+        for adapter in self._adapters.all():
+            config = self._domains.get(adapter.domain)
+            if adapter.supports_keywords and config is not None and config.site_search:
+                sites.append(adapter.domain)
+        return sites
+
+    async def _one(self, domain: str, text: str) -> tuple[str, list[Listing], str | None]:
+        adapter = self._adapters.for_domain(domain)
+        if adapter is None:
+            return domain, [], "no adapter"
+        try:
+            found = await asyncio.wait_for(
+                adapter.keyword_search(text, self._fetch, PER_SITE_LIMIT), PER_SITE_TIMEOUT_S
+            )
+        except TimeoutError:
+            return domain, [], "timeout"
+        except Exception as exc:
+            log.warning("keyword_search_failed", domain=domain, error=f"{type(exc).__name__}: {exc}")
+            return domain, [], type(exc).__name__
+        return domain, found, None
+
+    async def search(self, query: ListingsQuery) -> ListingsAnswer:
+        with request_scope() as (trace_id, ledger):
+            key = "listings:" + hashlib.sha256(query.model_dump_json().encode("utf-8")).hexdigest()
+            cached = await self._redis.get(key)
+            if cached is not None:
+                answer = ListingsAnswer.model_validate_json(cached)
+                return answer.model_copy(
+                    update={"served_from_cache": True, "total_cost_usd": 0.0, "trace_id": trace_id}
+                )
+            started = time.monotonic()
+            stems = query_stems(query.query)
+            results = await asyncio.gather(*(self._one(domain, query.query) for domain in self._sites()))
+            listings: list[Listing] = []
+            sites: dict[str, int] = {}
+            errors: dict[str, str] = {}
+            for domain, found, error in results:
+                if error:
+                    errors[domain] = error
+                kept = [
+                    item
+                    for item in found
+                    if is_relevant(stems, item.title)
+                    and (not query.used or item.condition == "used")
+                    and (not query.city or not item.city or query.city.lower() in item.city.lower())
+                ]
+                sites[domain] = len(kept)
+                listings.extend(kept)
+            listings.sort(key=_sort_key)
+            answer = ListingsAnswer(
+                query=query,
+                listings=listings[: query.limit],
+                sites=sites,
+                errors=errors,
+                served_from_cache=False,
+                total_cost_usd=float(ledger.total),
+                trace_id=trace_id,
+            )
+            await self._redis.set(key, answer.model_dump_json(), ex=CACHE_TTL_S)
+            log.info(
+                "listings_search_done",
+                query=query.query,
+                listings=len(answer.listings),
+                sites=sites,
+                latency_ms=int((time.monotonic() - started) * 1000),
+            )
+            return answer

@@ -17,7 +17,10 @@
   моделі не знайдено, тому пошук не виконувався.</p>
   <p class="meta">Приклади запитів: бренд <code>Samsung</code> і модель <code>RB38C676ES9/UA</code>;
   <code>ціна Bosch WAN28263UA у Києві</code>; <code>відгуки LG F2J3WS2W</code>;
-  <code>Indesit OMTWSE 61051 WK UA</code>. Товари без коду моделі (посуд, сувеніри, одяг) сервіс не підтримує.</p>
+  <code>Indesit OMTWSE 61051 WK UA</code>.</p>
+  <p>Якщо це товар без коду моделі (меблі, посуд, одяг), можна шукати його за словами, без перевірки моделі:
+  <button class="primary" hx-get="/ui/search" hx-target="#results" hx-indicator="#spinner"
+    hx-vals='{{ {"mode": "any", "query": answer.query.query or answer.query.model or "", "intent": answer.query.intent.value}|tojson }}'>Шукати як звичайний товар</button></p>
 </section>
 {% else %}
 <section class="card">

@@ -10,6 +10,7 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     OfferData,
     SearchHit,
     SpecItem,
@@ -161,6 +162,7 @@ def is_accessory(model: ModelId, text: str) -> bool:
 class OlxAdapter(SiteAdapter):
     domain = "olx.ua"
     searchable_for: ClassVar[frozenset[Intent]] = frozenset({Intent.USED, Intent.OFFERS})
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return offer_id(url) is not None
@@ -205,6 +207,33 @@ class OlxAdapter(SiteAdapter):
                 )
             )
         return hits[:MAX_HITS]
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        result = await fetch.fetch(FetchRequest(url=search_url(text), headers=JSON_HEADERS, max_level=1))
+        payload = load_json(result.body) if result.ok else None
+        items = payload.get("data") if isinstance(payload, dict) else None
+        listings: list[Listing] = []
+        seen: set[object] = set()
+        for item in items or []:
+            if not isinstance(item, dict) or not item.get("url") or item.get("id") in seen:
+                continue
+            seen.add(item.get("id"))
+            data = offer(item)
+            listings.append(
+                Listing(
+                    title=_clean(item.get("title")),
+                    url=str(item["url"]),
+                    domain=self.domain,
+                    shop=SHOP_NAME,
+                    price=data.price,
+                    currency=data.currency,
+                    availability=data.availability,
+                    condition=data.condition,
+                    city=data.city,
+                    details="; ".join(f"{s.label}: {s.value}" for s in parse_params(item)[:4]),
+                )
+            )
+        return listings[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         payload = load_json(page.body) if page.ok else None

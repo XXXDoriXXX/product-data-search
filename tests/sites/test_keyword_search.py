@@ -1,0 +1,85 @@
+import json
+from decimal import Decimal
+
+import fakeredis
+
+from pds.domain import Availability
+from pds.mocks import FixtureFetchClient
+from pds.registry import get_domain_registry
+from pds.service.listings import ListingSearchService, ListingsQuery, is_relevant, query_stems
+from pds.sites.adapters.allo import ADAPTER as ALLO
+from pds.sites.adapters.allo import search_url as allo_search_url
+from pds.sites.adapters.olx import ADAPTER as OLX
+from pds.sites.adapters.olx import search_url as olx_search_url
+from pds.sites.adapters.rozetka import ADAPTER as ROZETKA
+from pds.sites.adapters.rozetka import MAIN_API, SEARCH_API, api_url
+from pds.sites.registry import get_adapter_registry
+from tests.sites.helpers import fixture_text
+
+QUERY = "крісло офісне"
+
+
+def fixtures() -> FixtureFetchClient:
+    return FixtureFetchClient(
+        {
+            olx_search_url(QUERY): fixture_text("olx.ua", "search_office_chair.json.gz"),
+            allo_search_url(QUERY): fixture_text("allo.ua", "search_office_chair.html.gz"),
+            api_url(SEARCH_API, text=QUERY): json.dumps({"data": {"goods": [{"id": 330272713}]}}),
+            api_url(MAIN_API, goodsId="330272713"): fixture_text("rozetka.com.ua", "main_330272713.json.gz"),
+        }
+    )
+
+
+def test_stems_survive_ukrainian_inflection() -> None:
+    stems = query_stems(QUERY)
+    assert stems == ["кріс", "офіс"]
+    assert is_relevant(stems, "РОЗПРОДАЖ офісних крісел")
+    assert not is_relevant(stems, "Офісний стілець")
+    assert not is_relevant(stems, "Крісло геймерське Cougar Armor")
+
+
+async def test_olx_keyword_search_returns_priced_listings_without_personal_data() -> None:
+    listings = await OLX.keyword_search(QUERY, fixtures(), 20)
+    assert len(listings) == 20
+    assert all(item.domain == "olx.ua" and item.shop == "OLX" for item in listings)
+    assert any(item.condition == "used" for item in listings)
+    assert any(item.price is not None and item.city for item in listings)
+    assert all("user" not in item.details.lower() for item in listings)
+
+
+async def test_allo_keyword_search_reads_listing_state() -> None:
+    listings = await ALLO.keyword_search(QUERY, fixtures(), 20)
+    titles = [item.title for item in listings]
+    assert "Крісло офісне GT Racer B-519 Gray" in titles
+    assert all(item.url.startswith("https://allo.ua/") for item in listings)
+
+
+async def test_rozetka_keyword_search_resolves_ids_to_titles_and_prices() -> None:
+    listings = await ROZETKA.keyword_search(QUERY, fixtures(), 20)
+    assert [item.title for item in listings] == ["Двокамерний холодильник Samsung RB38T600FSA/UA"]
+    assert listings[0].price is not None
+    assert listings[0].availability == Availability.OUT_OF_STOCK
+
+
+async def test_listing_service_filters_by_words_condition_and_caches() -> None:
+    fetch = fixtures()
+    service = ListingSearchService(
+        get_adapter_registry(), get_domain_registry(), fetch, fakeredis.FakeAsyncRedis()
+    )
+    answer = await service.search(ListingsQuery(query=QUERY))
+    assert not answer.verified
+    assert set(answer.sites) == {"olx.ua", "allo.ua", "rozetka.com.ua"}
+    assert answer.sites["rozetka.com.ua"] == 0
+    assert answer.sites["olx.ua"] == 18
+    assert all(is_relevant(query_stems(QUERY), item.title) for item in answer.listings)
+    prices = [item.price for item in answer.listings if item.price is not None]
+    assert prices == sorted(prices)
+    requests_before = len(fetch.requests)
+    again = await service.search(ListingsQuery(query=QUERY))
+    assert again.served_from_cache
+    assert len(fetch.requests) == requests_before
+    used = await service.search(ListingsQuery(query=QUERY, used=True, city="Київ"))
+    assert used.listings
+    assert all(item.condition == "used" for item in used.listings)
+    assert all(item.city is None or "Київ" in item.city for item in used.listings)
+    assert all(isinstance(item.price, Decimal | None) for item in used.listings)

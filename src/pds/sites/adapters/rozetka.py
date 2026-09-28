@@ -9,6 +9,7 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     OfferData,
     ReviewData,
     SearchHit,
@@ -142,6 +143,7 @@ class RozetkaAdapter(SiteAdapter):
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return goods_id(url) is not None
@@ -177,6 +179,40 @@ class RozetkaAdapter(SiteAdapter):
                 )
             )
         return hits
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        found = _data(
+            await fetch.fetch(
+                FetchRequest(url=api_url(SEARCH_API, text=text), headers=JSON_HEADERS, max_level=1)
+            )
+        )
+        ids = [g["id"] for g in (found or {}).get("goods") or [] if g.get("id")][
+            : min(limit, MAX_SEARCH_DETAILS)
+        ]
+        listings: list[Listing] = []
+        for gid in ids:
+            main = _data(
+                await fetch.fetch(
+                    FetchRequest(url=api_url(MAIN_API, goodsId=gid), headers=JSON_HEADERS, max_level=1)
+                )
+            )
+            if not isinstance(main, dict) or not main.get("title"):
+                continue
+            record = parse_main(str(main.get("href") or ""), main)
+            data = record.offers[0] if record.offers else None
+            listings.append(
+                Listing(
+                    title=str(main["title"]),
+                    url=str(main.get("href") or f"https://rozetka.com.ua/ua/p{gid}/"),
+                    domain=self.domain,
+                    shop=data.shop if data and data.shop else "Rozetka",
+                    price=data.price if data else None,
+                    availability=data.availability if data else Availability.UNKNOWN,
+                    condition=data.condition if data else "new",
+                    details=" / ".join(record.breadcrumbs[-2:]),
+                )
+            )
+        return listings
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         gid = goods_id(url)

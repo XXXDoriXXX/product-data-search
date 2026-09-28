@@ -126,3 +126,16 @@ class ExtractedRecord(BaseModel):
     rating_count: int | None = None
     description: str | None = None
     page_text: str = ""
+
+
+class Listing(BaseModel):
+    title: str
+    url: str
+    domain: str
+    shop: str
+    price: Decimal | None = None
+    currency: str = "UAH"
+    availability: Availability = Availability.UNKNOWN
+    condition: str = "new"
+    city: str | None = None
+    details: str = ""

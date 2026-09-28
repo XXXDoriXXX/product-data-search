@@ -79,3 +79,16 @@ async def test_query_without_model_code_explains_scope_in_ukrainian(container: C
     assert "пошук не виконувався" in body
     assert "model code not recognized" not in body
     assert "з бази" not in body
+
+
+async def test_any_product_mode_and_switch_button(container: Container) -> None:
+    async with client_for(container) as client:
+        page = await client.get("/")
+        assert 'value="any"' in page.text
+        unrecognized = await client.get("/ui/search", params={"query": "Крісло офісне", "intent": "used"})
+        assert "Шукати як звичайний товар" in unrecognized.text
+        assert """hx-vals='{"intent": "used", "mode": "any", "query": """ in unrecognized.text
+        listings = await client.get("/ui/search", params={"mode": "any", "query": "Крісло офісне"})
+        assert "без перевірки моделі" in listings.text
+        empty = await client.get("/ui/search", params={"mode": "any", "query": " "})
+        assert "Опишіть товар словами" in empty.text
