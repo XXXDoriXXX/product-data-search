@@ -5,7 +5,7 @@ from pds.domain import Availability, Intent
 from pds.identity.matcher import CandidateEvidence, decide_identity
 from pds.identity.normalizer import normalize_model
 from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.foxtrot import ADAPTER, search_url
+from pds.sites.adapters.foxtrot import ADAPTER, keyword_url, search_url
 from tests.sites.helpers import fixture_client
 
 DOMAIN = "foxtrot.com.ua"
@@ -103,3 +103,32 @@ async def test_search_keeps_only_matching_titles() -> None:
     assert [h.url for h in hits] == [PRODUCT_URL]
     assert hits[0].price == Decimal("32299")
     assert await ADAPTER.search(normalize_model("F2J3WS2W", "LG"), Intent.OFFERS, fetch) == []
+
+
+async def test_keyword_search_reads_listing_cards() -> None:
+    fetch = fixture_client(DOMAIN, {keyword_url("пральна машина"): "keyword_pralna_mashyna.html.gz"})
+    listings = await ADAPTER.keyword_search("пральна машина", fetch, 20)
+    assert len(fetch.requests) == 1
+    assert len(listings) == 20
+    assert all(item.url.startswith("https://www.foxtrot.com.ua/uk/shop/") for item in listings)
+    assert all(item.domain == DOMAIN and item.shop == "Foxtrot" and item.price for item in listings)
+    hisense = next(
+        item for item in listings if item.title == "Пральна машина HISENSE WF3S7021BW/UA (WF3S7021BW)"
+    )
+    assert hisense.url == "https://www.foxtrot.com.ua/uk/shop/stiralniye-mashiniy-hisense-wf3s7021bwua.html"
+    assert hisense.price == Decimal("16999")
+    assert hisense.availability == Availability.IN_STOCK
+    assert hisense.condition == "new"
+    assert hisense.details == "рейтинг 4.9 (38 відгуків); стара ціна 18799 ₴; безкоштовна доставка"
+
+
+async def test_keyword_search_falls_back_to_autocomplete() -> None:
+    fetch = client()
+    listings = await ADAPTER.keyword_search("RB38C676ES9", fetch, 20)
+    assert [r.url for r in fetch.requests] == [keyword_url("RB38C676ES9"), search_url("RB38C676ES9")]
+    assert len(listings) > 3
+    assert listings[0].url == PRODUCT_URL
+    assert listings[0].title == "Холодильник SAMSUNG RB38C676ES9/UA"
+    assert listings[0].price == Decimal("32299")
+    assert listings[0].availability == Availability.IN_STOCK
+    assert listings[0].details == "стара ціна 34899 ₴"

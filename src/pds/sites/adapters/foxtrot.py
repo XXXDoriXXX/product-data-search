@@ -1,7 +1,7 @@
 import html
 import re
-from typing import ClassVar
-from urllib.parse import quote, urlsplit
+from typing import Any, ClassVar
+from urllib.parse import quote, urljoin, urlsplit
 
 from lxml.html import HtmlElement
 
@@ -10,14 +10,20 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     ReviewData,
     SearchHit,
 )
-from pds.extract.values import parse_date
+from pds.extract.structured import parse_html
+from pds.extract.values import availability_from, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, css_specs, html_record, load_json, with_specs
 
+BASE_URL = "https://www.foxtrot.com.ua"
+KEYWORD_PAGE = f"{BASE_URL}/uk/search"
+SHOP = "Foxtrot"
+USED_MARKERS = ("уцінка", "уценка", "мікропошкодж", "вживан", "б/в")
 SEARCH_API = "https://foxtrot-api.evinent.site/api/search/autocomplete"
 CITY_ID = 11
 LANG_ID = 1
@@ -39,6 +45,61 @@ def _text(node: HtmlElement | None) -> str:
 def _first(node: HtmlElement, selector: str) -> HtmlElement | None:
     found = node.cssselect(selector)
     return found[0] if found else None
+
+
+def keyword_url(query: str) -> str:
+    return f"{KEYWORD_PAGE}?query={quote(query, safe='')}"
+
+
+def _condition(title: str) -> str:
+    lowered = title.lower()
+    return "used" if any(marker in lowered for marker in USED_MARKERS) else "new"
+
+
+def _old_price(value: object) -> list[str]:
+    old = parse_price(value)
+    return [f"стара ціна {old} ₴"] if old else []
+
+
+def parse_card(card: HtmlElement) -> Listing | None:
+    link = _first(card, "a[data-ecom]")
+    title = " ".join((card.get("data-title") or "").split()) or _text(_first(card, ".product-card__title"))
+    if link is None or not link.get("href") or not title:
+        return None
+    facts: list[str] = []
+    rating = _text(_first(card, ".product-rate span"))
+    if rating:
+        reviews = _text(_first(card, ".product-reviews-text"))
+        facts.append(f"рейтинг {rating} ({reviews})" if reviews else f"рейтинг {rating}")
+    facts += _old_price(_text(_first(card, ".price--old")))
+    if card.cssselect(".free-delivery"):
+        facts.append("безкоштовна доставка")
+    return Listing(
+        title=title,
+        url=urljoin(BASE_URL, str(link.get("href"))),
+        domain="foxtrot.com.ua",
+        shop=SHOP,
+        price=parse_price(card.get("data-price")) or parse_price(_text(_first(card, ".price--current"))),
+        availability=availability_from(card.get("data-variant")),
+        condition=_condition(title),
+        details="; ".join(facts),
+    )
+
+
+def parse_suggestion(item: dict[str, Any]) -> Listing | None:
+    title = " ".join(str(item.get("title") or "").split())
+    if not title or not item.get("url"):
+        return None
+    return Listing(
+        title=title,
+        url=urljoin(BASE_URL, str(item["url"])),
+        domain="foxtrot.com.ua",
+        shop=SHOP,
+        price=parse_price(item.get("price")),
+        availability=availability_from(item.get("isAvailable")),
+        condition=_condition(title),
+        details="; ".join(_old_price(item.get("priceOld"))),
+    )
 
 
 def _normalized(text: str) -> str:
@@ -81,6 +142,7 @@ class FoxtrotAdapter(SiteAdapter):
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return PRODUCT_PATH_RE.match(urlsplit(url).path) is not None
@@ -99,6 +161,22 @@ class FoxtrotAdapter(SiteAdapter):
                 continue
             hits.append(self.hit(url=str(url), title=title, rank=rank, price=item.get("price")))
         return hits[:MAX_HITS]
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        page = await fetch.fetch(FetchRequest(url=keyword_url(text), max_level=1))
+        tree = parse_html(page.body) if page.ok else None
+        cards = tree.cssselect(".product-grid div.product-card") if tree is not None else []
+        listings = [listing for card in cards if (listing := parse_card(card)) is not None]
+        if not listings:
+            result = await fetch.fetch(FetchRequest(url=search_url(text), headers=JSON_HEADERS, max_level=1))
+            payload = load_json(result.body) if result.ok else None
+            products = payload.get("products") if isinstance(payload, dict) else None
+            listings = [
+                listing
+                for item in products or []
+                if isinstance(item, dict) and (listing := parse_suggestion(item)) is not None
+            ]
+        return listings[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         record, tree = html_record(url, page.body) if page.ok else (None, None)
