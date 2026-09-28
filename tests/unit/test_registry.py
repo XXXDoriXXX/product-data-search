@@ -27,7 +27,10 @@ def test_site_search_can_be_disabled_per_domain() -> None:
     registry = DomainRegistry.load(get_settings().domains_dir)
     comfy = registry.get("comfy.ua")
     assert comfy is not None
-    assert comfy.site_search is False
+    assert comfy.site_search is True
+    electrolux = registry.get("electrolux.ua")
+    assert electrolux is not None
+    assert electrolux.site_search is False
 
 
 def test_domain_aliases_resolve_to_the_real_site() -> None:

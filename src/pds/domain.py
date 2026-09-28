@@ -61,6 +61,7 @@ class FetchRequest(BaseModel):
     render_wait_selector: str | None = None
     capture_json: bool = False
     binary: bool = False
+    crawl: bool = False
 
 
 class FetchResult(BaseModel):

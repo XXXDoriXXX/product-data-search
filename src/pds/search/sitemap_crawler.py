@@ -148,7 +148,7 @@ class SitemapCrawler:
         self._registry = registry
 
     async def _get(self, url: str) -> bytes | None:
-        result = await self._fetch.fetch(FetchRequest(url=url, binary=True, max_level=1))
+        result = await self._fetch.fetch(FetchRequest(url=url, binary=True, max_level=1, crawl=True))
         if not result.ok:
             log.warning("sitemap_fetch_failed", url=url, status=result.status, error=result.error)
             return None

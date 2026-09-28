@@ -200,11 +200,13 @@ async def test_cascade_refuses_urls_disallowed_by_robots(redis: fakeredis.FakeAs
     l1 = ScriptedFetcher(1, [(200, GOOD_HTML)])
     client = make_client(redis, {1: l1})
     client._robots = RobotsPolicy(redis, RobotsFetcher(200, "User-agent: *\nDisallow: /api/\n"))
-    blocked = await client.fetch(FetchRequest(url="https://shop.ua/api/search?q=x"))
-    allowed = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
+    blocked = await client.fetch(FetchRequest(url="https://shop.ua/api/search?q=x", crawl=True))
+    allowed = await client.fetch(FetchRequest(url="https://shop.ua/p/1", crawl=True))
+    on_demand = await client.fetch(FetchRequest(url="https://shop.ua/api/search?q=x"))
     assert blocked.error == "robots_disallowed"
     assert allowed.ok
-    assert len(l1.calls) == 1
+    assert on_demand.ok
+    assert len(l1.calls) == 2
 
 
 def test_detect_block_flags_prom_ssr_skipped_shell() -> None:

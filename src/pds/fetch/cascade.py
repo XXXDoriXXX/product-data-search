@@ -62,7 +62,7 @@ class CascadeFetchClient:
         return levels
 
     async def fetch(self, request: FetchRequest) -> FetchResult:
-        if self._robots is not None and not await self._robots.allowed(request.url):
+        if request.crawl and self._robots is not None and not await self._robots.allowed(request.url):
             log.info("fetch_robots_disallowed", url=request.url)
             return FetchResult(
                 url=request.url,

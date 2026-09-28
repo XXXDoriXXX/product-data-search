@@ -8,4 +8,4 @@ burst: 2
 product_url_patterns:
   - ^https://www\.moyo\.ua/ua/[a-z0-9_-]+/\d+\.html$
 adapter: moyo
-site_search: false
+site_search: true

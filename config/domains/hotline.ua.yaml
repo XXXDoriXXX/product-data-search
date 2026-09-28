@@ -11,4 +11,4 @@ product_url_patterns:
   - ^https://hotline\.ua/ua/bt-[a-z0-9_-]+/[a-z0-9][a-z0-9_-]*/$
 sitemap_max_urls: 60000
 adapter: hotline
-site_search: false
+site_search: true

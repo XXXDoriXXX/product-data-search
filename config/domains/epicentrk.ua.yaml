@@ -11,4 +11,4 @@ product_url_patterns:
   - '^https://epicentrk\.ua/ua/shop/(?:vitryna-)?(?:vbudovuvan[a-z]*-)?(?:pralna-mashyna|stiraln[a-z]*-mashina|kholod[a-z]*|morozyl[a-z]*-kamera|morozil[a-z]*-kamera|posudomyin[a-z]*-mashyna|posudomoechn[a-z]*-mashina|dukhova-shafa|dukhovoy-shkaf|varylna-poverkhnia|varochnaya-poverkhnost|sushyln[a-z]*-mashyna|sushiln[a-z]*-mashina|plyta-(?:hazova|elektrychna|kombinovana)|plita-(?:gazovaya|elektricheskaya|kombinirovannaya)|vytiazhka|vytyazhka)-[a-z0-9-]+\.html$'
 sitemap_max_urls: 20000
 adapter: epicentrk
-site_search: false
+site_search: true

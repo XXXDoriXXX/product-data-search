@@ -10,5 +10,5 @@ sitemaps:
 product_url_patterns:
   - '^https://comfy\.ua/ua/(holodil|morozil|stiral|posudomoech|sushil|duhov|dukhov|varochn|vytjazhk|mikrovolnov|kondicioner|bojler|vodonagrevatel)[a-z0-9-]*\d[a-z0-9-]*\.html$'
 sitemap_max_urls: 60000
-site_search: false
+site_search: true
 adapter: comfy

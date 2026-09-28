@@ -11,4 +11,4 @@ product_url_patterns:
   - '^https://prom\.ua/(?:ua/)?p\d+-(?:(?:dvuhkamern|dvokamern|odnokamern|vbudovan|vstraivaem|vuzk|uzk)[a-z]*-)?(?:stiraln[a-z]*-mashin[a-z]*|praln[a-z]*-mashin[a-z]*|holodiln[a-z]*|holodyln[a-z]*|morozil[a-z]*-kamer[a-z]*|posudomo[a-z]*-mashin[a-z]*|posudomij[a-z]*-mashin[a-z]*|duhov[a-z]*-shkaf[a-z]*|duhov[a-z]*-shaf[a-z]*|varochn[a-z]*-poverhnost[a-z]*|variln[a-z]*-poverhn[a-z]*|sushiln[a-z]*-mashin[a-z]*)(?:-[a-z0-9-]*)?\.html$'
 sitemap_max_urls: 20000
 adapter: prom
-site_search: false
+site_search: true
