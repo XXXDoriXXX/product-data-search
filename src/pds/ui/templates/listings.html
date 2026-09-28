@@ -8,7 +8,7 @@
   <div class="summary" style="margin-top:12px">
     <div><span class="meta">Знайдено</span><strong>{{ answer.listings|length }}</strong></div>
     {% for domain, count in answer.sites.items() %}
-    <div><span class="meta">{{ domain }}</span><strong>{{ count }}</strong></div>
+    <div><span class="meta">{{ "інші магазини (веб)" if domain == "web" else domain }}</span><strong>{{ count }}</strong></div>
     {% endfor %}
     <div><span class="meta">Відповідь</span><strong>{{ "з кешу" if answer.served_from_cache else "з мережі" }}</strong></div>
     <div><span class="meta">Час / вартість</span><strong>{{ "%.1f"|format(elapsed) }} с · ${{ "%.4f"|format(answer.total_cost_usd) }}</strong></div>

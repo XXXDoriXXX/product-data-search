@@ -31,6 +31,12 @@ How to use:
    cached, so the same page never needs a second judgment.
 4. `total_cost_usd` is what the request cost the service (search API and proxy traffic);
    cached answers cost about zero.
+5. For any other product (no model code: furniture, dishes, clothes, used goods) call `search_listings`:
+   it searches OLX, Rozetka, Prom, Epicentr, Allo, Comfy, Foxtrot, Eldorado, Moyo, Hotline and shops found
+   by web search, and returns many raw listings (title, price, condition, city, url). Pick promising ones and
+   open them with `fetch_page` to read specs, seller details and reviews, then compare and choose yourself.
+   `fetch_page` opens any public URL from a Ukrainian IP past bot protection; use it for any page you cannot
+   open directly.
 """
 
 BrandArg = Annotated[str | None, Field(description="Brand, e.g. 'Samsung', 'Bosch', 'LG'")]
