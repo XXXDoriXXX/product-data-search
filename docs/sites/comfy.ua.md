@@ -40,6 +40,9 @@
   оцінка = `productRating / 20`.
 - Пошук: autosuggest → лишаються товари, у назві яких є модель (сусідні моделі на кшталт F2J3WS8W відкидаються,
   уцінені копії тієї ж моделі лишаються).
+- Пошук за словами (`keyword_search`): HTML-сторінка `https://comfy.ua/ua/search/?q=<запит>` (L1, ~2 МБ) — у
+  `__INITIAL_STATE__` до 50 товарів у `catalogsearch.list.items` (або `categoryProducts.list.items`, якщо запит
+  редіректить у категорію) з `topAttributes` і `reviews.rating/count`; якщо стану немає — autosuggest (до 10 товарів).
 - `is_product_url`: шлях `/(ua/)?<слаг>.html`, де в слагу є цифра (відсікає інформаційні сторінки).
 
 ## Фетчер

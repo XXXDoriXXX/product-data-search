@@ -68,7 +68,7 @@ async def test_listing_service_filters_by_words_condition_and_caches() -> None:
     )
     answer = await service.search(ListingsQuery(query=QUERY))
     assert not answer.verified
-    assert set(answer.sites) == {"olx.ua", "allo.ua", "rozetka.com.ua"}
+    assert {"olx.ua", "allo.ua", "rozetka.com.ua"} <= set(answer.sites)
     assert answer.sites["rozetka.com.ua"] == 0
     assert answer.sites["olx.ua"] == 18
     assert all(is_relevant(query_stems(QUERY), item.title) for item in answer.listings)
