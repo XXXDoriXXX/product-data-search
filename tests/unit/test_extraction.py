@@ -11,6 +11,7 @@ from pds.domain import Availability, Verdict
 from pds.extract.attributes import get_attribute_catalog, parse_number
 from pds.extract.generic import EXTRACTION_SCHEMA, extract_structured, is_sufficient, record_from_payload
 from pds.extract.markdown import relevant_markdown
+from pds.extract.structured import parse_html, product_listings
 from pds.extract.values import availability_from, parse_price
 from pds.llm.base import IdentityQuestion
 from pds.llm.providers import (
@@ -359,3 +360,22 @@ def test_ranges_use_upper_bound_only_for_maximum_attributes() -> None:
     noise = catalog.normalize("Рівень шуму", "39–41 дБ")[0]
     assert noise.key == "raw:рівень_шуму"
     assert noise.value_num is None
+
+
+def test_product_listings_reads_item_lists_and_single_products() -> None:
+    category = """<html><head><script type="application/ld+json">{"@type": "ItemList", "itemListElement": [
+      {"@type": "ListItem", "position": 1, "item": {"@type": "Product", "name": "Крісло офісне A",
+       "url": "/p/a", "offers": {"@type": "Offer", "price": "2999", "priceCurrency": "UAH"}}},
+      {"@type": "ListItem", "position": 2, "item": {"@type": "Product", "name": "Крісло офісне B",
+       "url": "https://shop.ua/p/b", "aggregateRating": {"ratingValue": 4.7, "reviewCount": 12}}}
+    ]}</script></head><body></body></html>"""
+    tree = parse_html(category)
+    assert tree is not None
+    items = product_listings(tree, "https://shop.ua/catalog/chairs")
+    assert [(name, url) for name, url, _, _ in items] == [
+        ("Крісло офісне A", "https://shop.ua/p/a"),
+        ("Крісло офісне B", "https://shop.ua/p/b"),
+    ]
+    assert items[0][2] is not None
+    assert str(items[0][2].price) == "2999"
+    assert items[1][3] == "рейтинг 4.7; відгуків 12"

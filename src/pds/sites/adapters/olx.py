@@ -22,6 +22,8 @@ from pds.sites.base import SiteAdapter, load_json
 
 API_BASE = "https://www.olx.ua/api/v1/offers"
 SEARCH_LIMIT = 20
+KEYWORD_PAGE_SIZE = 50
+KEYWORD_MAX_ITEMS = 100
 MAX_HITS = 20
 SHOP_NAME = "OLX"
 BASE62 = string.digits + string.ascii_lowercase + string.ascii_uppercase
@@ -39,6 +41,10 @@ JSON_HEADERS = {"Accept": "application/json"}
 
 def search_url(query: str) -> str:
     return f"{API_BASE}/?offset=0&limit={SEARCH_LIMIT}&query={quote(query, safe='')}"
+
+
+def keyword_url(query: str, offset: int, limit: int) -> str:
+    return f"{API_BASE}/?offset={offset}&limit={limit}&query={quote(query, safe='')}"
 
 
 def offer_api_url(offer_id: int) -> str:
@@ -209,12 +215,23 @@ class OlxAdapter(SiteAdapter):
         return hits[:MAX_HITS]
 
     async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
-        result = await fetch.fetch(FetchRequest(url=search_url(text), headers=JSON_HEADERS, max_level=1))
-        payload = load_json(result.body) if result.ok else None
-        items = payload.get("data") if isinstance(payload, dict) else None
+        items: list[Any] = []
+        for offset in range(0, min(limit, KEYWORD_MAX_ITEMS), KEYWORD_PAGE_SIZE):
+            result = await fetch.fetch(
+                FetchRequest(
+                    url=keyword_url(text, offset, KEYWORD_PAGE_SIZE), headers=JSON_HEADERS, max_level=1
+                )
+            )
+            payload = load_json(result.body) if result.ok else None
+            page = payload.get("data") if isinstance(payload, dict) else None
+            if not page:
+                break
+            items.extend(page)
+            if len(page) < KEYWORD_PAGE_SIZE:
+                break
         listings: list[Listing] = []
         seen: set[object] = set()
-        for item in items or []:
+        for item in items:
             if not isinstance(item, dict) or not item.get("url") or item.get("id") in seen:
                 continue
             seen.add(item.get("id"))

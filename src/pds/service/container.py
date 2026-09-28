@@ -12,7 +12,7 @@ from pds.fetch.state import FetchMetrics
 from pds.kb.embedding import HashingEmbedder
 from pds.kb.repository import KnowledgeBase
 from pds.llm.providers import build_llm_provider
-from pds.registry import get_domain_registry
+from pds.registry import DomainRegistry, get_domain_registry
 from pds.resolve.service import ResolutionService
 from pds.resolve.trust import get_trust_priors
 from pds.review.service import ReviewService
@@ -21,9 +21,10 @@ from pds.search.budget import BudgetLedger, SerpCacheStore, get_providers_config
 from pds.search.discovery import DiscoveryService
 from pds.search.providers import BraveProvider, SearxngProvider, SerperProvider, UrlIndexProvider
 from pds.service.judgments import JudgmentStore
-from pds.service.listings import ListingSearchService
+from pds.service.listings import CostRecordingFetch, ListingSearchService, WebListings
 from pds.service.orchestrator import ProductService
-from pds.sites.registry import get_adapter_registry
+from pds.service.pages import PageService
+from pds.sites.registry import AdapterRegistry, get_adapter_registry
 from pds.sites.site_search import SiteSearchService
 
 
@@ -39,6 +40,7 @@ class Container:
     discovery: DiscoveryService
     serp_providers: list[SearchProvider]
     listings: ListingSearchService
+    pages: PageService
 
     async def close(self) -> None:
         await self.fetch.close()
@@ -61,6 +63,19 @@ def build_serp_providers(settings: Settings, fetch: FetchClient, redis: Redis) -
         BraveProvider(settings.brave_api_key, config.limits("brave").cost_per_query_usd),
         SerperProvider(settings.serper_api_key, config.limits("serper").cost_per_query_usd),
     ]
+
+
+def build_listings(
+    adapters: AdapterRegistry,
+    registry: DomainRegistry,
+    fetch: FetchClient,
+    redis: Redis,
+    serp: list[SearchProvider],
+    budget: BudgetLedger,
+) -> ListingSearchService:
+    keyword_domains = ListingSearchService(adapters, registry, fetch, redis).keyword_domains()
+    web = WebListings(serp, budget, CostRecordingFetch(fetch), keyword_domains)
+    return ListingSearchService(adapters, registry, fetch, redis, web=web)
 
 
 def build_container(
@@ -114,5 +129,6 @@ def build_container(
         metrics=FetchMetrics(redis),
         discovery=discovery,
         serp_providers=serp,
-        listings=ListingSearchService(adapters, registry, fetch, redis),
+        pages=PageService(adapters, fetch, redis),
+        listings=build_listings(adapters, registry, fetch, redis, serp, BudgetLedger(db, providers_config)),
     )

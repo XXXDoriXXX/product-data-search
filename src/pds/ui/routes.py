@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from pds.domain import Intent
 from pds.service.listings import ListingSearchService, ListingsQuery
 from pds.service.orchestrator import ProductService
+from pds.service.pages import PageRequest, PageService, UnsafeUrl
 from pds.service.schemas import ProductQuery
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -101,7 +102,9 @@ def _blank(value: str | None) -> str | None:
     return value.strip() if value and value.strip() else None
 
 
-def build_ui_router(products: ProductService, listings: ListingSearchService) -> APIRouter:
+def build_ui_router(
+    products: ProductService, listings: ListingSearchService, pages: PageService
+) -> APIRouter:
     router = APIRouter(tags=["ui"])
 
     @router.get("/", response_class=HTMLResponse)
@@ -151,6 +154,19 @@ def build_ui_router(products: ProductService, listings: ListingSearchService) ->
         context["answer"] = await products.answer(product_query, "ui_search")
         context["elapsed"] = time.monotonic() - started
         return TEMPLATES.TemplateResponse(request, "results.html", context)
+
+    @router.get("/ui/page", response_class=HTMLResponse)
+    async def page_view(request: Request, url: Annotated[str, Query()]) -> HTMLResponse:
+        started = time.monotonic()
+        context: dict[str, object] = {"availability": AVAILABILITY_LABELS}
+        try:
+            context["page"] = await pages.open(PageRequest(url=url, max_chars=20000))
+        except UnsafeUrl as exc:
+            context["error"] = f"Цю адресу відкрити не можна: {exc}"
+        context["elapsed"] = time.monotonic() - started
+        response = TEMPLATES.TemplateResponse(request, "page_view.html", context)
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        return response
 
     @router.post("/ui/judgment/{judgment_id}", response_class=HTMLResponse)
     async def judgment(judgment_id: str, verdict: Annotated[str, Form()]) -> HTMLResponse:

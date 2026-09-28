@@ -3,6 +3,7 @@ import json
 import re
 from collections.abc import Iterator
 from typing import Any
+from urllib.parse import urljoin
 
 from lxml import html as lxml_html
 from lxml.html import HtmlElement
@@ -362,3 +363,38 @@ def merge_records(primary: ExtractedRecord, *others: ExtractedRecord | None) -> 
         merged.description = merged.description or other.description
         merged.page_text = merged.page_text or other.page_text
     return merged
+
+
+def product_listings(tree: HtmlElement, url: str) -> list[tuple[str, str, OfferData | None, str]]:
+    found: list[tuple[str, str, OfferData | None, str]] = []
+    seen: set[str] = set()
+    nodes = json_ld_nodes(tree)
+    nodes += [n["item"] for n in nodes if isinstance(n.get("item"), dict)]
+    for node in nodes:
+        if not _types(node) & PRODUCT_TYPES:
+            continue
+        name = _text_of(node.get("name"))
+        if not name:
+            continue
+        offers = _offers_from(node.get("offers"), url)
+        offer = offers[0] if offers else None
+        link = _text_of(node.get("url")) or (offer.url if offer and offer.url else None) or url
+        link = urljoin(url, link)
+        if link in seen and link != url:
+            continue
+        seen.add(link)
+        rating = _dict(node.get("aggregateRating"))
+        details = []
+        if rating.get("ratingValue"):
+            details.append(f"рейтинг {rating.get('ratingValue')}")
+        if rating.get("reviewCount") or rating.get("ratingCount"):
+            details.append(f"відгуків {rating.get('reviewCount') or rating.get('ratingCount')}")
+        brand = _text_of(node.get("brand"))
+        if brand:
+            details.append(brand)
+        found.append((name, link, offer, "; ".join(details)))
+    if not found:
+        microdata = record_from_microdata(tree, url)
+        if microdata is not None and microdata.title:
+            found.append((microdata.title, url, microdata.offers[0] if microdata.offers else None, ""))
+    return found

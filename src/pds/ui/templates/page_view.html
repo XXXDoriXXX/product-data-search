@@ -1,0 +1,69 @@
+{% extends "layout.html" %}
+{% block title %}Сторінка через сервіс{% endblock %}
+{% block content %}
+<h1>Сторінка очима сервісу</h1>
+<nav><a href="/">Пошук</a><a href="/review">Черга перевірки</a><a href="/docs">API</a></nav>
+{% if error %}
+<section class="card"><p class="error">{{ error }}</p></section>
+{% else %}
+<section class="card">
+  <h2>{{ page.title or page.final_url }}</h2>
+  <div class="meta">
+    {% if page.final_url.startswith("https://") or page.final_url.startswith("http://") %}<a href="{{ page.final_url }}" target="_blank" rel="noreferrer noopener">{{ page.final_url }}</a>{% endif %}
+  </div>
+  <div class="summary" style="margin-top:12px">
+    <div><span class="meta">Статус</span><strong>{{ "отримано" if page.ok else "не вдалося" }} ({{ page.status }})</strong></div>
+    <div><span class="meta">Рівень доступу</span><strong>{{ ["httpx", "curl_cffi", "браузер", "Camoufox", "unblocker"][page.fetch_level] if 0 <= page.fetch_level <= 4 else "—" }}</strong></div>
+    <div><span class="meta">Екстрактор</span><strong>{{ page.extractor or "—" }}</strong></div>
+    <div><span class="meta">Час / вартість</span><strong>{{ "%.1f"|format(elapsed) }} с · ${{ "%.4f"|format(page.total_cost_usd) }}</strong></div>
+  </div>
+  {% if page.error %}<p class="error">{{ page.error }}</p>{% endif %}
+  <div class="meta" style="margin-top:8px">
+    {% if page.brand %}Бренд: {{ page.brand }} · {% endif %}
+    {% if page.model_codes %}Модель: {{ page.model_codes | join(", ") }} · {% endif %}
+    {% if page.gtins %}EAN: {{ page.gtins | join(", ") }} · {% endif %}
+    {% if page.rating_value %}Рейтинг {{ page.rating_value }}{% if page.rating_count %} ({{ page.rating_count }}){% endif %}{% endif %}
+  </div>
+  {% if page.breadcrumbs %}<div class="meta">{{ page.breadcrumbs | join(" › ") }}</div>{% endif %}
+</section>
+{% if page.offers %}
+<section class="card scroll">
+  <h2>Ціна й наявність</h2>
+  <table>
+    <tr><th>Продавець</th><th class="num">Ціна</th><th>Наявність</th><th>Стан</th><th>Місто</th></tr>
+    {% for offer in page.offers %}
+    <tr>
+      <td>{{ offer.shop or page.domain }}</td>
+      <td class="num">{% if offer.price is not none %}{{ "{:,.0f}".format(offer.price).replace(",", " ") }} {{ "грн" if offer.currency == "UAH" else offer.currency }}{% else %}—{% endif %}</td>
+      <td>{{ availability.get(offer.availability, offer.availability) }}</td>
+      <td>{{ "б/у" if offer.condition == "used" else "нове" }}</td>
+      <td>{{ offer.city or "" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+{% if page.specs %}
+<section class="card scroll">
+  <h2>Характеристики ({{ page.specs|length }})</h2>
+  <table>
+    {% for spec in page.specs %}<tr><td>{{ spec.label }}</td><td>{{ spec.value }}</td></tr>{% endfor %}
+  </table>
+</section>
+{% endif %}
+{% if page.reviews %}
+<section class="card">
+  <h2>Відгуки ({{ page.reviews|length }})</h2>
+  {% for review in page.reviews %}
+  <div class="review"><div class="meta">{% if review.rating is not none %}{{ review.rating }}/{{ review.best_rating or 5 }}{% endif %}{% if review.published_at %} · {{ review.published_at.strftime("%d.%m.%Y") }}{% endif %}</div>{{ review.text }}</div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if page.content %}
+<section class="card">
+  <details><summary><h2 style="display:inline">Текст сторінки (як його бачить агент)</h2></summary>
+  <pre style="white-space: pre-wrap; font-size: 13px">{{ page.content }}</pre></details>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -92,3 +92,16 @@ async def test_any_product_mode_and_switch_button(container: Container) -> None:
         assert "без перевірки моделі" in listings.text
         empty = await client.get("/ui/search", params={"mode": "any", "query": " "})
         assert "Опишіть товар словами" in empty.text
+
+
+async def test_page_view_rejects_private_addresses(container: Container) -> None:
+    async with client_for(container) as client:
+        page = await client.get("/ui/page", params={"url": "http://localhost:5432/"})
+    assert page.status_code == 200
+    assert "Цю адресу відкрити не можна" in page.text
+
+
+async def test_api_fetch_page_rejects_private_addresses(container: Container) -> None:
+    async with client_for(container) as client:
+        response = await client.post("/v1/fetch_page", json={"url": "http://127.0.0.1:6379/"})
+    assert response.status_code == 422

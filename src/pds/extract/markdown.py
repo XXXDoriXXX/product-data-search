@@ -99,3 +99,14 @@ def relevant_markdown(html: str, limit: int = DEFAULT_LIMIT) -> str:
         body = cleaned.find(".//body")
         text = to_markdown(body if body is not None else cleaned)
     return text[:limit]
+
+
+def page_markdown(html: str, limit: int = DEFAULT_LIMIT) -> str:
+    tree = parse_html(html)
+    if tree is None:
+        return ""
+    cleaned = clean_tree(tree)
+    title = " ".join((cleaned.findtext(".//title") or "").split())
+    body = cleaned.find(".//body")
+    text = to_markdown(body if body is not None else cleaned)
+    return (f"# {title}\n\n{text}" if title else text)[:limit]

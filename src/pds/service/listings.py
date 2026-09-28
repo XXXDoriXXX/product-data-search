@@ -3,22 +3,30 @@ import hashlib
 import math
 import re
 import time
+from collections.abc import Sequence
 from decimal import Decimal
 
+import httpx
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
-from pds.domain import Availability, FetchRequest, FetchResult, Listing
+from pds.domain import Availability, FetchRequest, FetchResult, Listing, SearchHit
+from pds.extract.structured import parse_html, product_listings
 from pds.fetch.base import FetchClient
 from pds.observability import get_logger, record_cost, request_scope
 from pds.registry import DomainRegistry, domain_of
+from pds.search.base import ProviderUnavailable, SearchProvider
+from pds.search.budget import BudgetLedger
+from pds.search.discovery import SKIPPED_EXTENSIONS, SKIPPED_HOSTS
+from pds.search.urls import canonical_url
 from pds.sites.registry import AdapterRegistry
 
 log = get_logger(__name__)
 
 CACHE_TTL_S = 1800
 PER_SITE_TIMEOUT_S = 45
-PER_SITE_LIMIT = 20
+PER_SITE_LIMIT = 40
+WEB_MAX_PAGES = 10
 MIN_WORD_LENGTH = 3
 MIN_STEM_LENGTH = 4
 MATCH_SHARE = 0.6
@@ -33,7 +41,7 @@ class ListingsQuery(BaseModel):
     query: str = Field(min_length=2, description="Free-text product description, e.g. 'крісло офісне'")
     used: bool = Field(default=False, description="Only second-hand listings")
     city: str | None = Field(default=None, description="City to prefer, e.g. 'Київ'")
-    limit: int = Field(default=40, ge=1, le=100)
+    limit: int = Field(default=80, ge=1, le=200)
 
 
 class ListingsAnswer(BaseModel):
@@ -43,6 +51,7 @@ class ListingsAnswer(BaseModel):
     listings: list[Listing]
     sites: dict[str, int]
     errors: dict[str, str] = Field(default_factory=dict)
+    web_pages_checked: int = 0
     served_from_cache: bool
     total_cost_usd: float
     trace_id: str
@@ -65,6 +74,10 @@ def is_relevant(stems: list[str], title: str) -> bool:
     return matched >= math.ceil(len(stems) * MATCH_SHARE)
 
 
+async def _no_web() -> tuple[list[Listing], int]:
+    return [], 0
+
+
 def _sort_key(listing: Listing) -> tuple[bool, Decimal]:
     return (
         listing.availability == Availability.OUT_OF_STOCK,
@@ -85,14 +98,103 @@ class CostRecordingFetch:
         return None
 
 
+class WebListings:
+    def __init__(
+        self,
+        providers: Sequence[SearchProvider],
+        budget: BudgetLedger,
+        fetch: FetchClient,
+        skip_domains: set[str],
+        max_pages: int = WEB_MAX_PAGES,
+    ) -> None:
+        self._providers = list(providers)
+        self._budget = budget
+        self._fetch = fetch
+        self._skip = skip_domains
+        self._max_pages = max_pages
+
+    async def _hits(self, text: str) -> list[SearchHit]:
+        for provider in self._providers:
+            if not getattr(provider, "available", True):
+                continue
+            if not await self._budget.allows(provider.name, provider.cost_per_query_usd):
+                continue
+            try:
+                hits = await provider.search(f"{text} купити", limit=30)
+            except (ProviderUnavailable, httpx.HTTPError, ValueError) as exc:
+                log.info("web_listings_provider_failed", provider=provider.name, error=str(exc))
+                continue
+            await self._budget.record(provider.name, provider.cost_per_query_usd)
+            record_cost(f"search:{provider.name}", provider.cost_per_query_usd)
+            if hits:
+                return hits
+        return []
+
+    def _pages(self, hits: list[SearchHit]) -> list[str]:
+        urls: list[str] = []
+        seen: set[str] = set()
+        for hit in hits:
+            url = canonical_url(hit.url)
+            domain = domain_of(url)
+            if not domain or SKIPPED_HOSTS.search(domain) or SKIPPED_EXTENSIONS.search(url):
+                continue
+            if any(domain == d or domain.endswith("." + d) for d in self._skip):
+                continue
+            if url in seen:
+                continue
+            seen.add(url)
+            urls.append(url)
+        return urls[: self._max_pages]
+
+    async def _page(self, url: str) -> list[Listing]:
+        page = await self._fetch.fetch(FetchRequest(url=url, max_level=2))
+        tree = parse_html(page.body) if page.ok else None
+        if tree is None:
+            return []
+        domain = domain_of(page.final_url or url)
+        listings = []
+        for name, link, offer, details in product_listings(tree, page.final_url or url):
+            listings.append(
+                Listing(
+                    title=name,
+                    url=link,
+                    domain=domain,
+                    shop=(offer.shop if offer and offer.shop else domain),
+                    price=offer.price if offer else None,
+                    currency=offer.currency if offer else "UAH",
+                    availability=offer.availability if offer else Availability.UNKNOWN,
+                    condition=offer.condition if offer else "new",
+                    details=details,
+                )
+            )
+        return listings
+
+    async def search(self, text: str) -> tuple[list[Listing], int]:
+        urls = self._pages(await self._hits(text))
+        results = await asyncio.gather(
+            *(asyncio.wait_for(self._page(url), PER_SITE_TIMEOUT_S) for url in urls), return_exceptions=True
+        )
+        listings = [item for result in results if isinstance(result, list) for item in result]
+        return listings, len(urls)
+
+
 class ListingSearchService:
     def __init__(
-        self, adapters: AdapterRegistry, domains: DomainRegistry, fetch: FetchClient, redis: Redis
+        self,
+        adapters: AdapterRegistry,
+        domains: DomainRegistry,
+        fetch: FetchClient,
+        redis: Redis,
+        web: WebListings | None = None,
     ) -> None:
         self._adapters = adapters
         self._domains = domains
         self._fetch = CostRecordingFetch(fetch)
         self._redis = redis
+        self._web = web
+
+    def keyword_domains(self) -> set[str]:
+        return set(self._sites())
 
     def _sites(self) -> list[str]:
         sites = []
@@ -128,7 +230,10 @@ class ListingSearchService:
                 )
             started = time.monotonic()
             stems = query_stems(query.query)
-            results = await asyncio.gather(*(self._one(domain, query.query) for domain in self._sites()))
+            site_task = asyncio.gather(*(self._one(domain, query.query) for domain in self._sites()))
+            web_task = self._web.search(query.query) if self._web is not None else _no_web()
+            results, (web_found, web_pages) = await asyncio.gather(site_task, web_task)
+            results = [*results, ("web", web_found, None)] if self._web is not None else list(results)
             listings: list[Listing] = []
             sites: dict[str, int] = {}
             errors: dict[str, str] = {}
@@ -148,6 +253,7 @@ class ListingSearchService:
             answer = ListingsAnswer(
                 query=query,
                 listings=listings[: query.limit],
+                web_pages_checked=web_pages,
                 sites=sites,
                 errors=errors,
                 served_from_cache=False,

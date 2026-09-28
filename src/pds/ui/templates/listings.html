@@ -2,8 +2,9 @@
 <section class="card">
   <h2>Товари за запитом «{{ answer.query.query }}»</h2>
   <p class="meta"><span class="pill warn">без перевірки моделі</span>
-  Пошук за словами в назві на OLX, Rozetka і Allo. Сервіс не перевіряє, що це той самий товар, і не зберігає ці
-  дані як перевірені факти.</p>
+  Пошук за словами в назві на сайтах з адаптерами і в інших магазинах, знайдених вебпошуком
+  (перевірено сторінок: {{ answer.web_pages_checked }}). Сервіс не перевіряє, що це той самий товар, і не зберігає
+  ці дані як перевірені факти. «Відкрити через сервіс» показує сторінку так, як її отримує агент.</p>
   <div class="summary" style="margin-top:12px">
     <div><span class="meta">Знайдено</span><strong>{{ answer.listings|length }}</strong></div>
     {% for domain, count in answer.sites.items() %}
@@ -21,7 +22,8 @@
     {% for item in answer.listings %}
     <tr>
       <td>{% if item.url.startswith("https://") or item.url.startswith("http://") %}<a href="{{ item.url }}" target="_blank" rel="noreferrer noopener">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}
-        {% if item.details %}<div class="meta">{{ item.details }}</div>{% endif %}</td>
+        {% if item.details %}<div class="meta">{{ item.details }}</div>{% endif %}
+        <div class="meta"><a href="/ui/page?url={{ item.url | urlencode }}" target="_blank">відкрити через сервіс</a></div></td>
       <td class="num">{% if item.price is not none %}{{ "{:,.0f}".format(item.price).replace(",", " ") }} {{ "грн" if item.currency == "UAH" else item.currency }}{% else %}—{% endif %}</td>
       <td>{{ "б/у" if item.condition == "used" else "нове" }}</td>
       <td>{{ availability.get(item.availability, item.availability) }}</td>

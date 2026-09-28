@@ -3,14 +3,14 @@ from decimal import Decimal
 
 import fakeredis
 
-from pds.domain import Availability
-from pds.mocks import FixtureFetchClient
+from pds.domain import Availability, SearchHit
+from pds.mocks import FixtureFetchClient, StaticSearchProvider
 from pds.registry import get_domain_registry
-from pds.service.listings import ListingSearchService, ListingsQuery, is_relevant, query_stems
+from pds.service.listings import ListingSearchService, ListingsQuery, WebListings, is_relevant, query_stems
 from pds.sites.adapters.allo import ADAPTER as ALLO
 from pds.sites.adapters.allo import search_url as allo_search_url
 from pds.sites.adapters.olx import ADAPTER as OLX
-from pds.sites.adapters.olx import search_url as olx_search_url
+from pds.sites.adapters.olx import KEYWORD_PAGE_SIZE, keyword_url
 from pds.sites.adapters.rozetka import ADAPTER as ROZETKA
 from pds.sites.adapters.rozetka import MAIN_API, SEARCH_API, api_url
 from pds.sites.registry import get_adapter_registry
@@ -22,7 +22,7 @@ QUERY = "крісло офісне"
 def fixtures() -> FixtureFetchClient:
     return FixtureFetchClient(
         {
-            olx_search_url(QUERY): fixture_text("olx.ua", "search_office_chair.json.gz"),
+            keyword_url(QUERY, 0, KEYWORD_PAGE_SIZE): fixture_text("olx.ua", "search_office_chair.json.gz"),
             allo_search_url(QUERY): fixture_text("allo.ua", "search_office_chair.html.gz"),
             api_url(SEARCH_API, text=QUERY): json.dumps({"data": {"goods": [{"id": 330272713}]}}),
             api_url(MAIN_API, goodsId="330272713"): fixture_text("rozetka.com.ua", "main_330272713.json.gz"),
@@ -68,9 +68,9 @@ async def test_listing_service_filters_by_words_condition_and_caches() -> None:
     )
     answer = await service.search(ListingsQuery(query=QUERY))
     assert not answer.verified
-    assert set(answer.sites) == {"olx.ua", "allo.ua", "rozetka.com.ua"}
+    assert {"olx.ua", "allo.ua", "rozetka.com.ua"} <= set(answer.sites)
     assert answer.sites["rozetka.com.ua"] == 0
-    assert answer.sites["olx.ua"] == 18
+    assert answer.sites["olx.ua"] == 24
     assert all(is_relevant(query_stems(QUERY), item.title) for item in answer.listings)
     prices = [item.price for item in answer.listings if item.price is not None]
     assert prices == sorted(prices)
@@ -83,3 +83,53 @@ async def test_listing_service_filters_by_words_condition_and_caches() -> None:
     assert all(item.condition == "used" for item in used.listings)
     assert all(item.city is None or "Київ" in item.city for item in used.listings)
     assert all(isinstance(item.price, Decimal | None) for item in used.listings)
+
+
+CATEGORY_PAGE = (
+    """<!doctype html><html><head><title>Офісні крісла</title>
+<script type="application/ld+json">{"@type": "ItemList", "itemListElement": [
+ {"@type": "ListItem", "item": {"@type": "Product", "name": "Крісло офісне Special4You Nero",
+  "url": "https://mebli-shop.com.ua/p/nero",
+  "offers": {"@type": "Offer", "price": "3450", "priceCurrency": "UAH",
+  "availability": "https://schema.org/InStock"}}},
+ {"@type": "ListItem", "item": {"@type": "Product", "name": "Стіл письмовий", "url": "https://mebli-shop.com.ua/p/desk"}}
+]}</script></head><body>"""
+    + "x" * 2000
+    + "</body></html>"
+)
+
+
+async def test_web_listings_add_long_tail_shops_found_by_search() -> None:
+    class FreeBudget:
+        async def allows(self, provider: str, cost: float) -> bool:
+            return True
+
+        async def record(self, provider: str, cost: float) -> None:
+            return None
+
+    fetch = fixtures()
+    fetch.add("https://mebli-shop.com.ua/catalog/office-chairs", CATEGORY_PAGE)
+    searx = StaticSearchProvider(
+        "searxng",
+        lambda q: [
+            SearchHit(
+                url="https://mebli-shop.com.ua/catalog/office-chairs",
+                title="Офісні крісла",
+                provider="searxng",
+            ),
+            SearchHit(url="https://www.olx.ua/uk/list/q-krislo/", title="OLX", provider="searxng"),
+            SearchHit(url="https://www.youtube.com/watch?v=1", title="video", provider="searxng"),
+        ],
+    )
+    web = WebListings([searx], FreeBudget(), fetch, {"olx.ua", "rozetka.com.ua", "allo.ua"})
+    service = ListingSearchService(
+        get_adapter_registry(), get_domain_registry(), fetch, fakeredis.FakeAsyncRedis(), web=web
+    )
+    answer = await service.search(ListingsQuery(query=QUERY))
+    assert answer.web_pages_checked == 1
+    assert answer.sites["web"] == 1
+    web_items = [item for item in answer.listings if item.domain == "mebli-shop.com.ua"]
+    assert [(item.title, str(item.price)) for item in web_items] == [
+        ("Крісло офісне Special4You Nero", "3450")
+    ]
+    assert searx.queries == [f"{QUERY} купити"]
