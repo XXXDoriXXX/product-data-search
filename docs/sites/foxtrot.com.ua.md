@@ -34,6 +34,9 @@
 - `model_strings` порожній (на сторінці немає поля моделі, а `mpn` — це EAN); EAN переноситься в `gtins`.
 - Без блоку характеристик — `super().extract` (generic).
 - Пошук: autocomplete → лишаються товари, у назві яких є модель (RB38C676EB1/EEL, RB38C603ES9 відкидаються).
+- Пошук за словами (`keyword_search`): HTML `https://www.foxtrot.com.ua/uk/search?query=<запит>` (може редиректити
+  в категорію) — картки `.product-grid div.product-card` (`data-title`, `data-price`, `data-variant`, рейтинг, стара
+  ціна; ~26–42 товари); якщо карток немає (редирект на картку товару, порожня видача) — autocomplete (до ~12).
 - `is_product_url`: `/(uk|ru)/shop/<слаг>.html`, де в слагу є цифра (категорії й фільтри на кшталт
   `holodilniki_no-frost.html` відсікаються).
 

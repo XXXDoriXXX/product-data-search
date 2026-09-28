@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -5,8 +6,8 @@ from pds.domain import Availability, Intent
 from pds.identity.matcher import CandidateEvidence, decide_identity
 from pds.identity.normalizer import normalize_model
 from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.comfy import ADAPTER, search_url
-from tests.sites.helpers import fixture_client
+from pds.sites.adapters.comfy import ADAPTER, keyword_url, search_url
+from tests.sites.helpers import fixture_client, fixture_text
 
 DOMAIN = "comfy.ua"
 PRODUCT_URL = "https://comfy.ua/ua/holodil-nik-samsung-rb38t600fsa-ua.html"
@@ -103,3 +104,41 @@ async def test_search_keeps_only_matching_titles() -> None:
     assert "Пральна машина LG F2J3WS2W" in titles
     assert all("F2J3WS8W" not in t for t in titles)
     assert len(washers) <= 10
+
+
+async def test_keyword_search_reads_search_page_state() -> None:
+    fetch = fixture_client(DOMAIN, {keyword_url("пральна машина"): "keyword_pralna_mashyna.html.gz"})
+    listings = await ADAPTER.keyword_search("пральна машина", fetch, 20)
+    assert len(fetch.requests) == 1
+    assert len(listings) == 20
+    assert all(
+        item.url.startswith("https://comfy.ua/ua/") and item.url.endswith(".html") for item in listings
+    )
+    assert all(item.domain == DOMAIN and item.shop == "Comfy" and item.price for item in listings)
+    first = next(item for item in listings if item.title == "Пральна машина Samsung WW60A3120BE/LE")
+    assert first.url == "https://comfy.ua/ua/pral-na-mashina-samsung-ww60a3120be-le.html"
+    assert first.price == Decimal("16999")
+    assert first.availability == Availability.IN_STOCK
+    assert first.condition == "new"
+    assert "Максимальне завантаження: 6 кг" in first.details
+    assert "рейтинг 4.4 (67 відгуків)" in first.details
+
+
+async def test_keyword_search_reads_catalogsearch_list() -> None:
+    state = {"catalogsearch": {"list": {"items": [{"name": "Пилосос X1", "urlPath": "pilosos-x1.html"}]}}}
+    body = f"<script>window.__INITIAL_STATE__={json.dumps(state)}</script>"
+    listings = await ADAPTER.keyword_search("пилосос", FixtureFetchClient({keyword_url("пилосос"): body}), 20)
+    assert [(item.title, item.url, item.price) for item in listings] == [
+        ("Пилосос X1", "https://comfy.ua/ua/pilosos-x1.html", None)
+    ]
+
+
+async def test_keyword_search_falls_back_to_autosuggest() -> None:
+    fetch = FixtureFetchClient({search_url("LG F2J3WS2W"): fixture_text(DOMAIN, "search_f2j3ws2w.json.gz")})
+    listings = await ADAPTER.keyword_search("LG F2J3WS2W", fetch, 20)
+    assert [r.url for r in fetch.requests] == [keyword_url("LG F2J3WS2W"), search_url("LG F2J3WS2W")]
+    assert len(listings) == 6
+    assert listings[0].title == "Пральна машина LG F2J3WS2W"
+    assert listings[0].price == Decimal("15499")
+    assert listings[0].availability == Availability.OUT_OF_STOCK
+    assert {item.condition for item in listings[1:4]} == {"used"}

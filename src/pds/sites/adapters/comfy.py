@@ -1,7 +1,7 @@
 import json
 import re
 from typing import Any, ClassVar
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from pds.domain import (
     Availability,
@@ -9,6 +9,7 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     OfferData,
     ReviewData,
     SearchHit,
@@ -24,6 +25,8 @@ SEARCH_API = "https://comfy.ua/api/searcher/v2/autosuggest"
 STORE_ID = 5
 CITY_ID = 506
 SEARCH_LIMIT = 10
+KEYWORD_PAGE = "https://comfy.ua/ua/search/"
+KEYWORD_ATTRIBUTES = 3
 STATE_MARKER = "window.__INITIAL_STATE__="
 PRODUCT_PATH_RE = re.compile(r"^/(?:ua/)?[a-z0-9-]*\d[a-z0-9-]*\.html$")
 NOT_NEW_PREFIXES = ("уцінка", "мікропошкодження", "уценка", "микроповреждение")
@@ -45,6 +48,10 @@ def search_url(query: str) -> str:
         "types": "product,tap,category",
     }
     return f"{SEARCH_API}?{urlencode(params)}"
+
+
+def keyword_url(query: str) -> str:
+    return f"{KEYWORD_PAGE}?q={quote(query, safe='')}"
 
 
 def product_url(path: str) -> str:
@@ -143,6 +150,46 @@ def shop_name(state: dict[str, Any], product: dict[str, Any]) -> str:
     return "Comfy" if public_id in (None, "comfy") else f"Продавець на Comfy ({public_id})"
 
 
+def listing_items(state: dict[str, Any]) -> list[dict[str, Any]]:
+    for key in ("catalogsearch", "categoryProducts"):
+        items = ((state.get(key) or {}).get("list") or {}).get("items")
+        if isinstance(items, list) and items:
+            return [i for i in items if isinstance(i, dict)]
+    return []
+
+
+def listing_details(item: dict[str, Any]) -> str:
+    facts = [
+        f"{a['label']}: {a['value']}"
+        for a in item.get("topAttributes") or []
+        if a.get("label") and a.get("value")
+    ][:KEYWORD_ATTRIBUTES]
+    reviews = item.get("reviews") or {}
+    if reviews.get("rating") and reviews.get("count"):
+        facts.append(f"рейтинг {reviews['rating']} ({reviews['count']} відгуків)")
+    return "; ".join(facts)
+
+
+def parse_listing(item: dict[str, Any]) -> Listing | None:
+    name = " ".join(str(item.get("name") or "").split())
+    path = item.get("urlPath") or item.get("url")
+    if not name or not path:
+        return None
+    url = product_url(str(path))
+    shop = shop_name({}, item)
+    offer = buybox_offer(url, item, shop)
+    return Listing(
+        title=name,
+        url=url,
+        domain="comfy.ua",
+        shop=shop,
+        price=offer.price if offer else None,
+        availability=offer.availability if offer else Availability.UNKNOWN,
+        condition="used" if is_not_new(name) else "new",
+        details=listing_details(item),
+    )
+
+
 def parse_state(url: str, state: dict[str, Any]) -> ExtractedRecord | None:
     product = (state.get("product") or {}).get("product")
     if not isinstance(product, dict) or not product.get("name"):
@@ -179,6 +226,7 @@ class ComfyAdapter(SiteAdapter):
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return PRODUCT_PATH_RE.match(urlsplit(url).path) is not None
@@ -208,6 +256,18 @@ class ComfyAdapter(SiteAdapter):
                 )
             )
         return hits[:SEARCH_LIMIT]
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        page = await fetch.fetch(FetchRequest(url=keyword_url(text), max_level=1))
+        state = initial_state(page.body) if page.ok else None
+        items = listing_items(state) if state else []
+        if not items:
+            result = await fetch.fetch(FetchRequest(url=search_url(text), headers=JSON_HEADERS, max_level=1))
+            payload = load_json(result.body) if result.ok else None
+            products = payload.get("products") if isinstance(payload, dict) else None
+            items = [i for i in products or [] if isinstance(i, dict)]
+        listings = [listing for item in items if (listing := parse_listing(item)) is not None]
+        return listings[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         state = initial_state(page.body) if page.ok else None
