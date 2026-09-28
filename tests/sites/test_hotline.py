@@ -119,3 +119,24 @@ async def test_search_keeps_only_titles_with_the_model() -> None:
     fetch = fixture_client(DOMAIN, {search_url("RB38T600FSA"): "search_rb38t6.html.gz"})
     hits = await ADAPTER.search(MODEL, Intent.SPECS, fetch)
     assert [h.title for h in hits] == ["Samsung RB38T600FSA"]
+
+
+async def test_keyword_search_returns_all_products_with_offer_summary() -> None:
+    fetch = fixture_client(DOMAIN, {search_url("пральна машина"): "keyword_washing_machine.html.gz"})
+    listings = await ADAPTER.keyword_search("пральна машина", fetch, 100)
+    assert len(listings) == 48
+    assert all(
+        item.url.startswith("https://hotline.ua/ua/bt-") and item.shop == "Hotline" for item in listings
+    )
+    assert all(item.price is not None and item.domain == DOMAIN for item in listings)
+    first = listings[0]
+    assert first.title == "Пральна машина автоматична LG F2Y2NS3WE"
+    assert first.url == "https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/lg-f2y2ns3we/"
+    assert first.price == Decimal("15644")
+    assert first.availability == Availability.IN_STOCK
+    assert first.details.startswith(
+        "53 пропозицій від 15644 до 18725 грн; завантаження білизни під час прання: 6 кг"
+    )
+    titles = [item.title for item in listings]
+    assert "Прально-сушильна машина автоматична LG F2R9FC2E" in titles
+    assert len(await ADAPTER.keyword_search("пральна машина", fetch, 20)) == 20
