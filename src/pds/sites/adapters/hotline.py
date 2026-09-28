@@ -8,6 +8,7 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     OfferData,
     ReviewData,
     SearchHit,
@@ -25,6 +26,9 @@ SEARCH_URL = "https://hotline.ua/ua/sr/"
 PRODUCT_PATH_RE = re.compile(r"^/(?:ua/)?([a-z0-9_]+-[a-z0-9_-]+)/([a-z0-9][a-z0-9_-]*)/?$")
 MAX_SEARCH_HITS = 10
 SKIPPED_VALUE_TYPES = frozenset({"vendor", "siteVendor"})
+SHOP = "Hotline"
+MAX_DETAIL_SPECS = 3
+USED_RE = re.compile(r"вжив|б/у|уцін|уцен", re.I)
 
 
 def product_path(url: str) -> tuple[str, str] | None:
@@ -157,11 +161,45 @@ def parse_product(url: str, state: dict[str, Any]) -> ExtractedRecord | None:
     )
 
 
+def listing_details(item: dict[str, Any]) -> str:
+    facts: list[str] = []
+    low, high = parse_price(item.get("minPrice")), parse_price(item.get("maxPrice"))
+    if item.get("offerCount") and low is not None:
+        spread = f"від {low} до {high} грн" if high is not None and high > low else f"{low} грн"
+        facts.append(f"{item['offerCount']} пропозицій {spread}")
+    for spec in item.get("techShortSpecificationsList") or []:
+        if isinstance(spec, dict) and spec.get("key") and spec.get("value"):
+            facts.append(f"{_text(spec['key'])}: {_text(spec['value'])}")
+        if len(facts) > MAX_DETAIL_SPECS:
+            break
+    return "; ".join(facts)
+
+
+def search_listing(item: dict[str, Any]) -> Listing | None:
+    brand = _text(_dict(item.get("vendor")).get("title"))
+    name = " ".join(p for p in (brand, _text(item.get("title"))) if p)
+    kind = _text(item.get("type"))
+    if not item.get("url") or not name:
+        return None
+    title = name if not kind or kind.lower() in name.lower() else f"{kind} {name}"
+    return Listing(
+        title=title,
+        url=canonical_url(f"{HOST}{item['url']}"),
+        domain="hotline.ua",
+        shop=SHOP,
+        price=parse_price(item.get("minPrice")),
+        availability=Availability.IN_STOCK if item.get("offerCount") else Availability.UNKNOWN,
+        condition="used" if USED_RE.search(title) else "new",
+        details=listing_details(item),
+    )
+
+
 class HotlineAdapter(SiteAdapter):
     domain = "hotline.ua"
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return product_path(url) is not None
@@ -194,6 +232,17 @@ class HotlineAdapter(SiteAdapter):
             if len(hits) >= MAX_SEARCH_HITS:
                 break
         return hits
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        page = await fetch.fetch(FetchRequest(url=search_url(text)))
+        state = nuxt_state(page.body) if page.ok else None
+        found = _dict(_dict((state or {}).get("state")).get("sr")).get("productsSearch") or []
+        listings: list[Listing] = []
+        for item in found:
+            listing = search_listing(item) if isinstance(item, dict) else None
+            if listing is not None:
+                listings.append(listing)
+        return listings[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         state = nuxt_state(page.body) if page.ok else None
