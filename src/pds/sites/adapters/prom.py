@@ -9,6 +9,7 @@ from pds.domain import (
     FetchRequest,
     FetchResult,
     Intent,
+    Listing,
     OfferData,
     ReviewData,
     SearchHit,
@@ -192,6 +193,31 @@ def condition(title: str, specs: list[SpecItem]) -> str:
     return "used" if USED_RE.search(stated) or USED_RE.search(title) else "new"
 
 
+def _number(value: object) -> str:
+    return _clean(value).removesuffix(".0")
+
+
+def listing_details(product: dict[str, Any]) -> str:
+    facts: list[str] = []
+    counters = product.get("productOpinionCounters") or {}
+    if not counters.get("count"):
+        counters = (product.get("model") or {}).get("counters") or {}
+    if counters.get("rating") and counters.get("count"):
+        facts.append(f"рейтинг {_number(counters['rating'])} ({counters['count']} відгуків)")
+    price, discounted = real_price(product.get("price")), real_price(product.get("discountedPrice"))
+    if price is not None and discounted is not None and discounted < price:
+        facts.append(f"стара ціна {_number(price)} грн")
+    stats = (product.get("company") or {}).get("opinionStats") or {}
+    if stats.get("opinionTotal") and stats.get("opinionPositivePercent") is not None:
+        facts.append(
+            f"продавець: {stats.get('opinionPositivePercent')}% позитивних з {stats['opinionTotal']} відгуків"
+        )
+    presence = _clean((product.get("catalogPresence") or {}).get("title"))
+    if presence:
+        facts.append(presence)
+    return "; ".join(facts[:4])
+
+
 def parse_card(url: str, product: dict[str, Any], opinions: list[dict[str, Any]]) -> ExtractedRecord:
     title = _clean(product.get("nameForCatalog") or product.get("name"))
     breadcrumbs = [
@@ -242,6 +268,7 @@ class PromAdapter(SiteAdapter):
     searchable_for: ClassVar[frozenset[Intent]] = frozenset(
         {Intent.SPECS, Intent.OFFERS, Intent.REVIEWS, Intent.ALL}
     )
+    supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
         return PRODUCT_PATH_RE.match(urlsplit(url).path) is not None
@@ -270,6 +297,31 @@ class PromAdapter(SiteAdapter):
                 )
             )
         return hits[:SEARCH_LIMIT]
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        result = await self._rendered(await fetch.fetch(FetchRequest(url=search_url(text))), fetch)
+        cache = apollo_cache(result.body) if result.ok else None
+        listings: list[Listing] = []
+        for product in listing_products(cache or {}):
+            title = _clean(product.get("name"))
+            if not product.get("id") or not title:
+                continue
+            company = product.get("company") or {}
+            listings.append(
+                Listing(
+                    title=title,
+                    url=product_url(product["id"], product.get("urlText") or ""),
+                    domain=self.domain,
+                    shop=_clean(company.get("name")) or self.domain,
+                    price=real_price(product.get("discountedPrice") or product.get("price")),
+                    currency=str(product.get("priceCurrency") or "UAH"),
+                    availability=availability(product),
+                    condition=condition(title, []),
+                    city=_clean(company.get("regionName")) or None,
+                    details=listing_details(product),
+                )
+            )
+        return listings[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         page = await self._rendered(page, fetch)

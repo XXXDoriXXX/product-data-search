@@ -151,3 +151,24 @@ def test_is_accessory_checks_text_before_model() -> None:
     assert is_accessory(LG, "Манжета люка для пральної машини LG F2J3WS2W F2J3HS2W")
     assert not is_accessory(LG, "Пральна машина вузька LG F2J3WS2W")
     assert not is_accessory(LG, "Пральна машина LG F2J3WS2W для дому")
+
+
+async def test_keyword_search_returns_all_listings_with_seller_and_city() -> None:
+    fetch = FixtureFetchClient(
+        {search_url("крісло офісне"): fixture_text(DOMAIN, "keyword_office_chair.html.gz")}
+    )
+    listings = await ADAPTER.keyword_search("крісло офісне", fetch, 40)
+    assert len(listings) == 29
+    assert all(item.url.startswith("https://prom.ua/ua/p") and item.domain == DOMAIN for item in listings)
+    assert all(item.price is not None for item in listings)
+    homart = next(item for item in listings if item.title == "Крісло офісне Homart Senso чорний (9622)")
+    assert homart.url == "https://prom.ua/ua/p1755500188-kreslo-ofisnoe-homart.html"
+    assert homart.shop == "Інтернет магазин tsarsky-shop.com.ua"
+    assert homart.price == Decimal("1150")
+    assert homart.availability == Availability.IN_STOCK
+    assert homart.city == "Львівська область"
+    assert "продавець: 99% позитивних з 1899 відгуків" in homart.details
+    assert listings[0].price == Decimal("1990")
+    assert "стара ціна 3980 грн" in listings[0].details
+    assert any(item.availability == Availability.ON_ORDER for item in listings)
+    assert len(await ADAPTER.keyword_search("крісло офісне", fetch, 5)) == 5
