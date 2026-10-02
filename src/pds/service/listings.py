@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import itertools
 import math
 import re
 import time
@@ -35,6 +36,7 @@ MIN_STEM_LENGTH = 4
 MATCH_SHARE = 0.5
 SPARSE_SITE_RESULTS = 10
 MAX_REQUIRED_TERMS = 2
+NEGATIONS = frozenset({"без", "крім", "окрім"})
 SIDE_ITEM_WEIGHT = 0.3
 ACCESSORY_PREPOSITIONS = frozenset({"для", "до", "на", "під"})
 NOT_THE_PRODUCT_RE = re.compile(
@@ -141,20 +143,41 @@ def is_side_item(primary: Term, title: str, words: list[str]) -> bool:
 def relevance(terms: list[Term], title: str, details: str = "") -> float | None:
     if not terms:
         return None
-    title_words = [w.lower() for w in _WORD_RE.findall(title)]
+    all_title_words = [w.lower() for w in _WORD_RE.findall(title)]
+    negated = [
+        w for prev, w in zip(["", *all_title_words], all_title_words, strict=False) if prev in NEGATIONS
+    ]
+    title_words = [
+        w for prev, w in zip(["", *all_title_words], all_title_words, strict=False) if prev not in NEGATIONS
+    ]
     detail_words = [w.lower() for w in _WORD_RE.findall(details)]
     primary = next((t for t in terms if t.noun), terms[0])
     if not _matches(primary, title_words):
         return None
+    excluded = [t for t in terms if _matches(t, negated) and not _matches(t, title_words)]
     in_title = [t for t in terms if _matches(t, title_words)]
-    in_details = [t for t in terms if t not in in_title and _matches(t, detail_words)]
+    in_details = [t for t in terms if t not in in_title and t not in excluded and _matches(t, detail_words)]
     required = min(math.ceil(len(terms) * MATCH_SHARE), MAX_REQUIRED_TERMS)
     if len(in_title) + len(in_details) < required:
         return None
-    score = (len(in_title) + DETAIL_WEIGHT * len(in_details)) / len(terms)
+    score = max(0.0, (len(in_title) + DETAIL_WEIGHT * len(in_details) - len(excluded)) / len(terms))
     if is_side_item(primary, title, title_words):
         score *= SIDE_ITEM_WEIGHT
     return round(score, 3)
+
+
+def diversify(listings: list[Listing]) -> list[Listing]:
+    ordered: list[Listing] = []
+    for _, tier in itertools.groupby(sorted(listings, key=_sort_key), key=lambda item: item.relevance):
+        queues: dict[str, list[Listing]] = {}
+        for item in tier:
+            queues.setdefault(item.domain, []).append(item)
+        while queues:
+            for domain in list(queues):
+                ordered.append(queues[domain].pop(0))
+                if not queues[domain]:
+                    del queues[domain]
+    return ordered
 
 
 def broader_query(text: str) -> str | None:
@@ -365,12 +388,12 @@ class ListingSearchService:
                     kept.append(item.model_copy(update={"relevance": score}))
                 sites[domain] = len(kept)
                 listings.extend(kept)
-            listings.sort(key=_sort_key)
+            listings = diversify(listings)
             products, rest = group_listings(listings[: query.limit])
             answer = ListingsAnswer(
                 query=query,
                 products=products,
-                listings=sorted(rest, key=_sort_key),
+                listings=diversify(rest),
                 web_pages_checked=web_pages,
                 sites=sites,
                 errors=errors,

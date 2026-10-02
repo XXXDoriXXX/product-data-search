@@ -11,6 +11,7 @@ from pds.service.listings import (
     ListingSearchService,
     ListingsQuery,
     WebListings,
+    diversify,
     price_matches,
     query_terms,
     relevance,
@@ -72,6 +73,32 @@ def test_accessories_and_broken_items_rank_below_the_product_itself() -> None:
     assert broken is not None
     assert parts is not None
     assert max(accessory, broken, parts) < 0.5
+
+
+def test_words_after_without_count_against_the_listing() -> None:
+    terms = query_terms("крісло офісне сітка підголовник")
+    with_headrest = relevance(terms, "Офісне крісло з підголовником, сидіння сітка")
+    without = relevance(terms, "Офісне крісло без підголовника, сидіння сітка")
+    assert with_headrest == 1.0
+    assert without is not None
+    assert without < 0.75
+
+
+def test_equal_scores_alternate_between_shops() -> None:
+    def item(shop: str, price: int) -> Listing:
+        return Listing(
+            title="t",
+            url=f"https://{shop}/{price}",
+            domain=shop,
+            shop=shop,
+            price=Decimal(price),
+            relevance=1.0,
+        )
+
+    ordered = diversify(
+        [item("olx.ua", 100), item("olx.ua", 200), item("olx.ua", 300), item("comfy.ua", 900)]
+    )
+    assert [i.domain for i in ordered] == ["olx.ua", "comfy.ua", "olx.ua", "olx.ua"]
 
 
 def test_long_descriptions_need_the_product_and_one_more_word() -> None:
@@ -137,8 +164,8 @@ async def test_listing_service_filters_by_words_condition_and_caches() -> None:
     assert answer.sites["rozetka.com.ua"] == 0
     assert answer.sites["olx.ua"] == 24
     assert all(item.relevance is not None and item.relevance > 0 for item in answer.listings)
-    order = [(-(item.relevance or 0), item.price) for item in answer.listings if item.price is not None]
-    assert order == sorted(order)
+    scores = [item.relevance or 0 for item in answer.listings]
+    assert scores == sorted(scores, reverse=True)
     requests_before = len(fetch.requests)
     again = await service.search(ListingsQuery(query=QUERY))
     assert again.served_from_cache
