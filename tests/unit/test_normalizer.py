@@ -123,3 +123,10 @@ def test_is_valid_gtin_supports_all_lengths() -> None:
     assert is_valid_gtin("036000291452")
     assert is_valid_gtin("10036000291459")
     assert not is_valid_gtin("96385075")
+
+
+def test_short_codes_match_only_when_the_brand_is_known() -> None:
+    branded = normalize_model("B-30", "GT Racer")
+    assert find_model_in_text(branded, "Крісло офісне GT Racer B-30 темно-сірий")
+    assert not find_model_in_text(branded, "Крісло офісне GT Racer B-300")
+    assert not find_model_in_text(normalize_model("B-30"), "Крісло B-30")

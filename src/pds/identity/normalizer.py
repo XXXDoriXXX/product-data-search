@@ -24,6 +24,7 @@ _NON_MODEL_CHARS_RE = re.compile(r"[^0-9A-ZА-ЯІЇЄҐ]")
 _PAREN_SUFFIX_RE = re.compile(r"\(([^()]{1,12})\)\s*$")
 _WORD_CHARS = "0-9A-Za-zА-Яа-яІіЇїЄєҐґ"
 MIN_CORE_LENGTH = 4
+MIN_BRANDED_CORE_LENGTH = 3
 
 
 def fold(text: str) -> str:
@@ -120,7 +121,8 @@ def _core_pattern(core: str, tails: tuple[str, ...]) -> re.Pattern[str]:
 
 
 def find_model_in_text(model: ModelId, text: str, rules: BrandRules | None = None) -> list[TextMatch]:
-    if not text or len(model.core) < MIN_CORE_LENGTH:
+    min_length = MIN_BRANDED_CORE_LENGTH if model.brand else MIN_CORE_LENGTH
+    if not text or len(model.core) < min_length:
         return []
     rules = rules or get_brand_catalog().rules_for(model.brand)
     pattern = _core_pattern(model.core, rules.glued_tails)
