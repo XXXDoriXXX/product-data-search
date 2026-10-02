@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 
 from pds.domain import Availability, Intent
@@ -121,3 +122,49 @@ async def test_extract_falls_back_without_json() -> None:
 def test_mask_phones() -> None:
     assert mask_phones("Дзвоніть +38 (067) 123-45-67 після 18") == "Дзвоніть [телефон приховано] після 18"
     assert mask_phones("OMTWSE 61051 WK UA, 1000 об/хв") == "OMTWSE 61051 WK UA, 1000 об/хв"
+
+
+CHAIR_URL = "https://www.olx.ua/d/uk/obyavlenie/krslo-kulik-system-ID11nqw6.html"
+
+
+async def test_offer_id_from_the_url_is_checked_against_the_ad_it_returns() -> None:
+    wrong = {
+        "data": {
+            "id": 936492646,
+            "title": "Продається нежитлове приміщення — кафе «Дружба»",
+            "url": "https://www.olx.ua/d/uk/obyavlenie/kafe-druzhba-ID11nqxk.html",
+            "params": [],
+        }
+    }
+    right = {
+        "data": {
+            "id": 936492584,
+            "title": "Крісло Kulik System",
+            "url": CHAIR_URL,
+            "params": [
+                {
+                    "key": "price",
+                    "name": "Ціна",
+                    "value": {"value": 3500, "currency": "UAH", "label": "3 500 грн."},
+                }
+            ],
+        }
+    }
+    html = (
+        "<!doctype html><html><head><title>Крісло Kulik System: 3 500 грн</title>"
+        '<script type="application/ld+json">'
+        '{"@type": "Product", "name": "Крісло Kulik System", "sku": "936492584"}'
+        "</script></head><body>" + "x" * 1000 + "</body></html>"
+    )
+    fetch = FixtureFetchClient(
+        {
+            offer_api_url(offer_id(CHAIR_URL) or 0): json.dumps(wrong),
+            CHAIR_URL: html,
+            offer_api_url(936492584): json.dumps(right),
+        }
+    )
+    page = await fetch.fetch(ADAPTER.product_request(CHAIR_URL))
+    record = await ADAPTER.extract(CHAIR_URL, page, fetch)
+    assert record is not None
+    assert record.title == "Крісло Kulik System"
+    assert record.offers[0].price == Decimal("3500")

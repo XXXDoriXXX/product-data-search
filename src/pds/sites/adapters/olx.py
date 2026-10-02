@@ -27,6 +27,7 @@ KEYWORD_MAX_ITEMS = 100
 MAX_HITS = 20
 SHOP_NAME = "OLX"
 BASE62 = string.digits + string.ascii_lowercase + string.ascii_uppercase
+SKU_RE = re.compile(r'"sku"\s*:\s*"(\d{6,})"')
 OFFER_PATH_RE = re.compile(r"^/d/(?:uk/)?obyavlenie/[^/]*-ID([0-9A-Za-z]+)\.html$")
 TAG_RE = re.compile(r"<[^>]+>")
 PHONE_RE = re.compile(r"\+?\(?\d[\d\s\-()]{7,}\d")
@@ -49,6 +50,16 @@ def keyword_url(query: str, offset: int, limit: int) -> str:
 
 def offer_api_url(offer_id: int) -> str:
     return f"{API_BASE}/{offer_id}/"
+
+
+def ad_code(url: str) -> str | None:
+    match = OFFER_PATH_RE.match(urlsplit(url).path)
+    return match.group(1) if match else None
+
+
+def same_ad(requested: str, returned: str) -> bool:
+    code = ad_code(requested)
+    return code is not None and code == ad_code(returned)
 
 
 def offer_id(url: str) -> int | None:
@@ -257,12 +268,24 @@ class OlxAdapter(SiteAdapter):
             )
         return listings[:limit]
 
+    async def _offer(self, offer: int, fetch: FetchClient) -> dict[str, Any] | None:
+        result = await fetch.fetch(FetchRequest(url=offer_api_url(offer), headers=JSON_HEADERS, max_level=1))
+        payload = load_json(result.body) if result.ok else None
+        item = payload.get("data") if isinstance(payload, dict) else None
+        return item if isinstance(item, dict) and item.get("title") else None
+
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
         payload = load_json(page.body) if page.ok else None
         item = payload.get("data") if isinstance(payload, dict) else None
-        if not isinstance(item, dict) or not item.get("title"):
-            return await super().extract(url, page, fetch)
-        return parse_offer(url, item)
+        if isinstance(item, dict) and item.get("title") and same_ad(url, str(item.get("url") or "")):
+            return parse_offer(url, item)
+        html = await fetch.fetch(FetchRequest(url=url))
+        sku = SKU_RE.search(html.body) if html.ok else None
+        if sku is not None:
+            item = await self._offer(int(sku.group(1)), fetch)
+            if item is not None and same_ad(url, str(item.get("url") or "")):
+                return parse_offer(url, item)
+        return await super().extract(url, html, fetch) if html.ok else None
 
 
 ADAPTER = OlxAdapter()
