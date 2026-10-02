@@ -53,6 +53,7 @@ async def test_mcp_lists_all_tools_with_guidance(container: Container) -> None:
         "submit_extraction",
         "search_listings",
         "fetch_page",
+        "inspect_products",
     }
     assert "needs_judgment" in (tools["search_product"].description or "")
     assert "unsure" in (tools["submit_judgment"].description or "")
