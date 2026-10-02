@@ -113,7 +113,7 @@ def group_listings(listings: list[Listing]) -> tuple[list[ProductCard], list[Lis
             continue
         brand, model, key = identity
         groups.setdefault(key, []).append(item)
-        if key not in names or names[key][0].islower() and not brand.islower():
+        if key not in names or (names[key][0].islower() and not brand.islower()):
             names[key] = (brand, model)
     cards: list[ProductCard] = []
     for key, offers in groups.items():
