@@ -60,6 +60,19 @@ async def test_mcp_lists_all_tools_with_guidance(container: Container) -> None:
     assert "unsure" in (tools["submit_judgment"].description or "")
 
 
+async def test_mcp_offers_a_product_research_prompt(container: Container) -> None:
+    async with connect(container) as mcp_client:
+        prompts = {p.name for p in (await mcp_client.list_prompts()).prompts}
+        assert "best_product_research" in prompts
+        prompt = await mcp_client.get_prompt(
+            "best_product_research", {"request": "крісло в сітку з підголовником до 4000 грн"}
+        )
+    text = prompt.messages[0].content.text
+    assert "крісло в сітку з підголовником до 4000 грн" in text
+    for step in ("research_guides", "search_listings", "inspect_products", "find_offers", "get_reviews"):
+        assert step in text
+
+
 async def test_mcp_search_product_and_judgment_round_trip(container: Container) -> None:
     async with connect(container) as mcp_client:
         await round_trip(mcp_client)
