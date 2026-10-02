@@ -6,6 +6,7 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from pds.api.auth import ApiKeyMiddleware, parse_keys
 from pds.config import Settings, get_settings
 from pds.domain import Intent
 from pds.observability import configure_logging
@@ -46,6 +47,9 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         description="Specs, offers and reviews for home appliances on the Ukrainian web, with provenance.",
         lifespan=lifespan,
     )
+    keys = parse_keys(settings.api_keys)
+    if keys:
+        app.add_middleware(ApiKeyMiddleware, keys=keys)
 
     def services() -> Container:
         return state["container"]

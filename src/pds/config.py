@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     api_url: str = "http://localhost:8000"
+    api_keys: str = ""
     log_level: str = "INFO"
 
     @property

@@ -1,4 +1,5 @@
 import argparse
+import os
 from typing import Annotated, Any, Literal
 
 import httpx
@@ -52,12 +53,19 @@ RefreshArg = Annotated[bool, Field(description="Ignore cached data and search th
 
 class ApiBackend:
     def __init__(
-        self, base_url: str, client: httpx.AsyncClient | None = None, timeout_s: float = 240
+        self,
+        base_url: str,
+        client: httpx.AsyncClient | None = None,
+        timeout_s: float = 240,
+        api_key: str | None = None,
     ) -> None:
         self._client = client or httpx.AsyncClient(base_url=base_url, timeout=timeout_s)
+        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
     async def get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
-        response = await self._client.get(path, params={k: v for k, v in params.items() if v is not None})
+        response = await self._client.get(
+            path, params={k: v for k, v in params.items() if v is not None}, headers=self._headers
+        )
         if response.status_code == 422:
             raise ValueError(f"invalid request: {response.json().get('detail')}")
         response.raise_for_status()
@@ -65,7 +73,9 @@ class ApiBackend:
         return data
 
     async def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
-        response = await self._client.post(path, json={k: v for k, v in body.items() if v is not None})
+        response = await self._client.post(
+            path, json={k: v for k, v in body.items() if v is not None}, headers=self._headers
+        )
         if response.status_code == 422:
             raise ValueError(f"invalid request: {response.json().get('detail')}")
         response.raise_for_status()
@@ -256,11 +266,12 @@ def build_server(backend: ApiBackend) -> MCPServer:
 
 def run() -> None:
     parser = argparse.ArgumentParser(description="MCP server for the product data search API")
-    parser.add_argument("--api-url", default=get_settings().api_url)
+    parser.add_argument("--api-url", default=os.environ.get("PDS_API_URL", get_settings().api_url))
+    parser.add_argument("--api-key", default=os.environ.get("PDS_API_KEY"))
     parser.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    server = build_server(ApiBackend(args.api_url))
+    server = build_server(ApiBackend(args.api_url, api_key=args.api_key))
     if args.transport == "stdio":
         server.run("stdio")
     else:
