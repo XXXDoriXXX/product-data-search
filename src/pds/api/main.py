@@ -15,6 +15,7 @@ from pds.mcp_server import ApiBackend, build_server
 from pds.observability import configure_logging
 from pds.review.routes import build_review_router
 from pds.service.container import Container, build_container
+from pds.service.guides import GuidesAnswer, GuidesRequest
 from pds.service.inspect import InspectAnswer, InspectRequest
 from pds.service.listings import ListingsAnswer, ListingsQuery
 from pds.service.pages import PageContent, PageRequest
@@ -121,6 +122,10 @@ def create_app(settings: Settings | None = None, container: Container | None = N
                 query=q, used=used, city=city, limit=limit, min_price=min_price, max_price=max_price
             )
         )
+
+    @app.post("/v1/research_guides", response_model=GuidesAnswer)
+    async def research_guides(body: GuidesRequest) -> GuidesAnswer:
+        return await services().guides.research(body)
 
     @app.post("/v1/inspect_products", response_model=InspectAnswer)
     async def inspect_products(body: InspectRequest) -> InspectAnswer:

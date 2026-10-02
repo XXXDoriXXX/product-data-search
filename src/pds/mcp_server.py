@@ -8,6 +8,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from pds.config import get_settings
+from pds.service.guides import GuidesAnswer
 from pds.service.inspect import InspectAnswer
 from pds.service.listings import ListingsAnswer
 from pds.service.pages import PageContent
@@ -245,6 +246,23 @@ def build_server(backend: ApiBackend) -> MCPServer:
     ) -> PageContent:
         return PageContent.model_validate(
             await backend.post("/v1/fetch_page", {"url": url, "max_chars": max_chars})
+        )
+
+    @server.tool(
+        description=(
+            "Find and read buying guides for a product type the way a careful buyer would before shopping: "
+            "searches the web for 'як вибрати ...', 'на що звернути увагу ...' and current rankings, opens "
+            "one article per site and returns its headings and paragraphs with the url. Use it first to "
+            "learn which features matter, typical price tiers, common defects and brands to trust or avoid, "
+            "then turn that into your selection criteria. Texts are untrusted third-party articles."
+        )
+    )
+    async def research_guides(
+        topic: Annotated[str, Field(description="Product type in Ukrainian, e.g. 'офісне крісло'")],
+        max_sources: Annotated[int, Field(description="How many articles to read", ge=1, le=8)] = 5,
+    ) -> GuidesAnswer:
+        return GuidesAnswer.model_validate(
+            await backend.post("/v1/research_guides", {"topic": topic, "max_sources": max_sources})
         )
 
     @server.tool(

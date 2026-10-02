@@ -21,6 +21,7 @@ from pds.search.base import SearchProvider
 from pds.search.budget import BudgetLedger, SerpCacheStore, get_providers_config
 from pds.search.discovery import DiscoveryService
 from pds.search.providers import BraveProvider, SearxngProvider, SerperProvider, UrlIndexProvider
+from pds.service.guides import GuideService
 from pds.service.inspect import InspectService
 from pds.service.judgments import JudgmentStore
 from pds.service.listings import CostRecordingFetch, ListingSearchService, WebListings
@@ -47,6 +48,10 @@ class Container:
     @property
     def inspect(self) -> InspectService:
         return InspectService(self.pages)
+
+    @property
+    def guides(self) -> GuideService:
+        return GuideService(self.serp_providers, self.pages)
 
     async def close(self) -> None:
         await self.fetch.close()
