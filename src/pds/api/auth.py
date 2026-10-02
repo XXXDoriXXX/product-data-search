@@ -1,6 +1,7 @@
 import base64
 import binascii
 import hmac
+from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -11,6 +12,7 @@ from pds.api.keys import KeyStore
 OPEN_PATHS = frozenset({"/healthz"})
 MCP_PATH = "/mcp"
 ADMIN_PATH = "/admin"
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 CHALLENGE = {"WWW-Authenticate": 'Basic realm="product-data-search", charset="UTF-8"'}
 
 
@@ -36,6 +38,16 @@ def split_mcp_key(path: str) -> tuple[str, str] | None:
         return None
     key, _, rest = path[len(MCP_PATH) + 1 :].partition("/")
     return (key, MCP_PATH + (f"/{rest}" if rest else "")) if key else None
+
+
+def same_origin(scope: Scope) -> bool:
+    if scope.get("method", "GET") in SAFE_METHODS:
+        return True
+    headers = Headers(scope=scope)
+    source = headers.get("origin") or headers.get("referer")
+    if not source:
+        return True
+    return urlsplit(source).netloc == headers.get("host", "")
 
 
 class ApiKeyMiddleware:
@@ -78,5 +90,8 @@ class ApiKeyMiddleware:
             await JSONResponse({"detail": "this key cannot open the admin"}, status_code=403)(
                 scope, receive, send
             )
+            return
+        if scope["path"].startswith(ADMIN_PATH) and not same_origin(scope):
+            await JSONResponse({"detail": "cross-site admin request"}, status_code=403)(scope, receive, send)
             return
         await self._app(scope, receive, send)

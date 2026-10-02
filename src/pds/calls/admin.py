@@ -82,9 +82,10 @@ def summary(call: ApiCall, children: int = 0, names: dict[str, str] | None = Non
     )
 
 
-def public_base(request: Request) -> str:
-    scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
-    return f"{scheme}://{request.headers.get('host') or request.url.netloc}"
+def public_base(request: Request, configured: str) -> str:
+    if configured:
+        return configured.rstrip("/")
+    return f"{request.url.scheme}://{request.url.netloc}"
 
 
 def pretty(body: str) -> str:
@@ -143,7 +144,10 @@ class KeyRow(BaseModel):
 
 
 def build_admin_router(
-    database: Callable[[], Database], recorder: Callable[[], CallRecorder | None], keys: KeyStore
+    database: Callable[[], Database],
+    recorder: Callable[[], CallRecorder | None],
+    keys: KeyStore,
+    public_url: str = "",
 ) -> APIRouter:
     router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -186,7 +190,11 @@ def build_admin_router(
         request: Request, name: Annotated[str, Form(min_length=1, max_length=120)]
     ) -> HTMLResponse:
         key = await keys.create(name.strip())
-        created = {"name": name.strip(), "key": key, "mcp_url": f"{public_base(request)}/mcp/{key}"}
+        created = {
+            "name": name.strip(),
+            "key": key,
+            "mcp_url": f"{public_base(request, public_url)}/mcp/{key}",
+        }
         return render(request, "keys.html", {"keys": await key_rows(), "created": created})
 
     @router.post("/keys/{key_id}/revoke", response_class=HTMLResponse)

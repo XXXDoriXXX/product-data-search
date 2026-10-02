@@ -84,7 +84,10 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     key_store = KeyStore(database, keys)
     app.include_router(
         build_admin_router(
-            lambda: services().db, lambda: getattr(app.state, "call_recorder", None), key_store
+            lambda: services().db,
+            lambda: getattr(app.state, "call_recorder", None),
+            key_store,
+            settings.public_url,
         )
     )
     if keys:

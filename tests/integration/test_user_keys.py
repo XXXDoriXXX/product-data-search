@@ -53,3 +53,27 @@ async def test_revoked_key_stops_working(container: Container) -> None:
         assert (await client.post(f"/admin/keys/{key_id.group(1)}/revoke", headers=AUTH)).status_code == 200
         assert (await client.get("/", headers=user)).status_code == 401
         assert (await client.get("/", headers={"Authorization": f"Bearer {KEY}"})).status_code == 200
+
+
+async def test_admin_forms_reject_posts_from_other_sites(container: Container) -> None:
+    async with app_client(container) as (_, client):
+        foreign = {**AUTH, "Origin": "https://evil.example"}
+        assert (await client.post("/admin/keys", data={"name": "x"}, headers=foreign)).status_code == 403
+        no_origin = await client.post("/admin/keys", data={"name": "x"}, headers=AUTH)
+        assert no_origin.status_code == 200
+        same = {**AUTH, "Origin": "http://test"}
+        assert (await client.post("/admin/keys", data={"name": "y"}, headers=same)).status_code == 200
+        referer = {**AUTH, "Referer": "https://evil.example/page"}
+        assert (await client.post("/admin/keys", data={"name": "z"}, headers=referer)).status_code == 403
+
+
+async def test_connector_url_uses_the_configured_public_address(container: Container) -> None:
+    container.settings = container.settings.model_copy(update={"public_url": "https://search.example.org"})
+    async with app_client(container) as (_, client):
+        created = await client.post(
+            "/admin/keys", data={"name": "Ірина"}, headers={**AUTH, "Host": "attacker.example"}
+        )
+    match = KEY_RE.search(created.text)
+    assert match is not None
+    assert f"https://search.example.org/mcp/{match.group()}" in created.text
+    assert "attacker.example" not in created.text
