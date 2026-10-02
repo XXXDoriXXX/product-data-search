@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ call.tool }} — виклик{% endblock %}
+{% block content %}
+<p><a href="/admin">← Журнал</a>{% if call.parent_call_id %} · <a href="/admin/calls/{{ call.parent_call_id }}">батьківський виклик</a>{% endif %}</p>
+<h1>{{ call.tool }} <span class="pill {{ 'bad' if call.is_error else 'ok' }}">{{ call.status }}</span></h1>
+<section class="card">
+  <div><code>{{ call.method }} {{ call.path }}</code></div>
+  <div class="meta">{{ call.created_at.strftime("%Y-%m-%d %H:%M:%S") }} UTC · {{ call.duration_ms }} мс · канал {{ call.channel }} · ключ {{ call.client_key or "—" }} · IP {{ call.client_ip or "—" }} · {{ call.user_agent or "" }}</div>
+  {% if call.error %}<h2>Помилка</h2><pre class="error">{{ call.error }}</pre>{% endif %}
+</section>
+{% if call.children_calls %}
+<section class="card scroll">
+  <h2>Вкладені виклики</h2>
+  <table>
+    <tr><th>Шлях</th><th>Статус</th><th class="num">мс</th><th>Помилка</th></tr>
+    {% for c in call.children_calls %}
+    <tr class="{{ 'error' if c.is_error else '' }}"><td><a href="/admin/calls/{{ c.call_id }}"><code>{{ c.method }} {{ c.path }}</code></a></td><td>{{ c.status }}</td><td class="num">{{ c.duration_ms }}</td><td class="error meta">{{ c.error or "" }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+<section class="card"><h2>Запит</h2><pre>{{ request_text or "—" }}</pre></section>
+<section class="card"><h2>Відповідь{% if call.response_truncated %} (обрізано до 2 МБ){% endif %}</h2><pre>{{ response_text or "—" }}</pre></section>
+{% endblock %}

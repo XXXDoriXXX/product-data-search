@@ -319,3 +319,31 @@ class RequestLog(Base):
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), nullable=False)
     cost_breakdown: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = _now_column()
+
+
+class ApiCall(Base):
+    __tablename__ = "api_calls"
+    __table_args__ = (
+        Index("ix_api_calls_created", "created_at"),
+        Index("ix_api_calls_parent", "parent_call_id"),
+        Index("ix_api_calls_tool", "tool"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    call_id: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    parent_call_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = _now_column()
+    channel: Mapped[str] = mapped_column(String(10), nullable=False)
+    method: Mapped[str] = mapped_column(String(10), nullable=False)
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    tool: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_error: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    client_key: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    client_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
+    request_body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    response_body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    response_truncated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

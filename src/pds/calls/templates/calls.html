@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Журнал викликів</h1>
+<p class="meta">Кожен запит до API, MCP і вебсторінки: що прийшло, що пішло у відповідь, скільки тривало. Ключі не зберігаються — лише їхній відбиток. Записи живуть 30 днів.</p>
+<form class="filters card" method="get" action="/admin">
+  <label>Пошук у запиті, відповіді, помилці<input type="text" name="q" value="{{ f.q or '' }}" placeholder="крісло"></label>
+  <label>Інструмент<input type="text" name="tool" value="{{ f.tool or '' }}" placeholder="search_listings"></label>
+  <label>Канал
+    <select name="channel">
+      {% for value, label in [("", "усі"), ("mcp", "MCP"), ("api", "API"), ("ui", "вебсторінка")] %}
+      <option value="{{ value }}" {% if (f.channel or "") == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Ключ<input type="text" name="client_key" value="{{ f.client_key or '' }}" placeholder="відбиток"></label>
+  <label class="inline"><input type="checkbox" name="errors" value="true" {% if f.errors %}checked{% endif %}> лише помилки</label>
+  <label class="inline"><input type="checkbox" name="roots" value="true" {% if f.roots %}checked{% endif %}> без вкладених</label>
+  <button type="submit">Показати</button>
+</form>
+<section class="card scroll">
+  <table>
+    <tr><th>Час (UTC)</th><th>Канал</th><th>Інструмент / шлях</th><th>Статус</th><th class="num">мс</th><th>Клієнт</th><th>Запит</th></tr>
+    {% for c in calls %}
+    <tr class="{{ 'error' if c.is_error else '' }}">
+      <td><a href="/admin/calls/{{ c.call_id }}">{{ c.created_at.strftime("%m-%d %H:%M:%S") }}</a>{% if c.parent_call_id %}<div class="meta">вкладений</div>{% endif %}</td>
+      <td>{{ c.channel }}</td>
+      <td><strong>{{ c.tool }}</strong><div class="meta"><code>{{ c.method }} {{ c.path }}</code></div>{% if c.children %}<div class="meta">вкладених: {{ c.children }}</div>{% endif %}</td>
+      <td><span class="pill {{ 'bad' if c.is_error else 'ok' }}">{{ c.status }}</span>{% if c.error %}<div class="error meta">{{ c.error }}</div>{% endif %}</td>
+      <td class="num">{{ c.duration_ms }}</td>
+      <td class="meta">{{ c.client_key or "—" }}<br>{{ c.client_ip or "" }}<br>{{ (c.user_agent or "")[:40] }}</td>
+      <td><code>{{ c.request_preview[:160] }}</code></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7">Викликів немає.</td></tr>
+    {% endfor %}
+  </table>
+  {% if older_url %}<p><a href="{{ older_url }}">Старіші →</a></p>{% endif %}
+</section>
+{% endblock %}
