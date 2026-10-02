@@ -149,6 +149,12 @@ def decide_identity(
         evidence.append(f"brand on page is {candidate_brand}, {query.brand} is not mentioned")
         return IdentityDecision(Verdict.DIFFERENT, "brand_mismatch", evidence)
 
+    unknown_brand = bool(query.brand) and catalog.canonical(query.brand) is None
+    page_texts = [candidate.title or "", *candidate.breadcrumbs, candidate.page_text]
+    if unknown_brand and not candidate.brand and not catalog.mentioned(query.brand or "", page_texts):
+        evidence.append(f"{query.brand} is not mentioned on the page")
+        return IdentityDecision(Verdict.DIFFERENT, "brand_not_on_page", evidence)
+
     structured_matches, structured_others = _structured_ids(query, candidate.structured_models, rules)
     text_matches = _text_observations(query, candidate, rules)
     title_matched = any(o.field == "title" for o in text_matches)
@@ -186,17 +192,6 @@ def decide_identity(
     if brand_conflict:
         evidence.append(f"brand on page is {candidate_brand}, expected {query.brand}")
         return IdentityDecision(Verdict.NEEDS_JUDGMENT, "brand_conflict", evidence, query.core)
-
-    unknown_brand = bool(query.brand) and catalog.canonical(query.brand) is None
-    if (
-        unknown_brand
-        and not candidate.brand
-        and not catalog.mentioned(
-            query.brand or "", [candidate.title or "", *candidate.breadcrumbs, candidate.page_text]
-        )
-    ):
-        evidence.append(f"{query.brand} is not mentioned on the page")
-        return IdentityDecision(Verdict.NEEDS_JUDGMENT, "brand_not_on_page", evidence, query.core)
 
     if all(o.field == "page_text" for o in observations):
         evidence.append(

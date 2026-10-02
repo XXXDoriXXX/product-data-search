@@ -150,11 +150,13 @@ def test_unknown_brands_are_compared_by_name() -> None:
     assert decide_identity(GT_RACER, chair).verdict == Verdict.SAME
 
 
-def test_unknown_brand_missing_from_the_page_needs_judgment() -> None:
+def test_unknown_brand_missing_from_the_page_is_a_different_product() -> None:
     toner = page(title="Тонер OKI B710/720/730, 370г")
     decision = decide_identity(GT_RACER, toner)
-    assert decision.verdict == Verdict.NEEDS_JUDGMENT
+    assert decision.verdict == Verdict.DIFFERENT
     assert decision.rule == "brand_not_on_page"
+    in_body = page(title="Крісло B-710 чорне", page_text="Виробник: GT Racer. Крісло B-710 чорне")
+    assert decide_identity(GT_RACER, in_body).verdict == Verdict.SAME
     spaced = page(title="Крісло офісне GTRacer B-710 чорне")
     assert decide_identity(GT_RACER, spaced).verdict == Verdict.SAME
 

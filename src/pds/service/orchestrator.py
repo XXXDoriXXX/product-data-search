@@ -299,7 +299,11 @@ class ProductService:
                     "fetch_level": page.level,
                 }
                 probe = record or ExtractedRecord(
-                    url=candidate.url, domain=candidate.domain, extractor="html_title", title=candidate.title
+                    url=candidate.url,
+                    domain=candidate.domain,
+                    extractor="html_title",
+                    title=candidate.title,
+                    page_text=task["page_markdown"],
                 )
                 precheck = await self._decide(product, model, probe)
                 if precheck.verdict == Verdict.NEEDS_JUDGMENT:
