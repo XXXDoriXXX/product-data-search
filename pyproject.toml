@@ -1,8 +1,19 @@
 [project]
 name = "picklens"
 version = "0.1.0"
-description = "Finds specs, offers and reviews for home appliances on the Ukrainian web and serves them to AI agents over MCP and HTTP"
+description = "Product research for AI agents: searches every shop, opens pages agents cannot reach, verifies models and ranks the best buy. MCP server and HTTP API."
 readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "PickLens contributors" }]
+keywords = ["mcp", "mcp-server", "ai-agents", "product-search", "price-comparison", "web-scraping", "e-commerce", "llm-tools"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
@@ -32,6 +43,11 @@ browser = [
     "patchright>=1.47",
     "camoufox[geoip]>=0.4",
 ]
+
+[project.urls]
+Homepage = "https://picklens.ai"
+Repository = "https://github.com/picklens/picklens"
+Issues = "https://github.com/picklens/picklens/issues"
 
 [project.scripts]
 picklens-api = "picklens.api.main:run"
