@@ -5,6 +5,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+IPV4 = 4
+
 Resolver = Callable[[str], Awaitable[list[str]]]
 AddressCheck = Callable[[ipaddress.IPv4Address | ipaddress.IPv6Address], bool]
 
@@ -58,7 +60,8 @@ class AddressPolicy:
                 raise UnsafeUrl(f"host {host} does not resolve") from exc
         if not addresses:
             raise UnsafeUrl(f"host {host} does not resolve")
-        for value in addresses:
-            if not self._allowed(ipaddress.ip_address(value)):
-                raise UnsafeUrl("URLs pointing to private, local or reserved addresses are not allowed")
-        return PinnedTarget(url=url, host=host, port=port, addresses=addresses)
+        parsed = [ipaddress.ip_address(value) for value in addresses]
+        if not all(self._allowed(address) for address in parsed):
+            raise UnsafeUrl("URLs pointing to private, local or reserved addresses are not allowed")
+        ipv4 = [str(address) for address in parsed if address.version == IPV4]
+        return PinnedTarget(url=url, host=host, port=port, addresses=ipv4 or addresses)

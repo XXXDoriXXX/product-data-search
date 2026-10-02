@@ -95,3 +95,23 @@ async def test_redirect_to_private_address_is_not_returned() -> None:
     assert not page.ok
     assert page.content == ""
     assert page.error == "redirect_to_non_public_address"
+
+
+async def test_pinning_prefers_ipv4_because_containers_often_lack_ipv6() -> None:
+    async def dual_stack(host: str) -> list[str]:
+        return ["188.114.96.0", "2a06:98c1:3120::", "188.114.97.0"]
+
+    async def ipv6_only(host: str) -> list[str]:
+        return ["2a06:98c1:3120::"]
+
+    target = await AddressPolicy(dual_stack).pin("https://kupistul.ua/blog")
+    assert target.addresses == ["188.114.96.0", "188.114.97.0"]
+    assert (await AddressPolicy(ipv6_only).pin("https://v6.example/")).addresses == ["2a06:98c1:3120::"]
+
+
+async def test_pinning_still_rejects_a_private_ipv6_next_to_a_public_ipv4() -> None:
+    async def mixed(host: str) -> list[str]:
+        return ["188.114.96.0", "fd00::1"]
+
+    with pytest.raises(UnsafeUrl):
+        await AddressPolicy(mixed).pin("https://mixed.example/")
