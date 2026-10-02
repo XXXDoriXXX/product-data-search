@@ -233,6 +233,47 @@ async def test_sparse_sites_are_asked_again_with_a_shorter_query() -> None:
     assert answer.sites["eldorado.ua"] == 2
 
 
+class BrandShop(SiteAdapter):
+    domain = "moyo.ua"
+    supports_keywords = True
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        self.queries.append(text)
+        catalog = {
+            "крісло Sihoo": [("Крісло офісне Sihoo M18", "https://moyo.ua/s1")],
+            "крісло Steelcase": [("Крісло Steelcase Think", "https://moyo.ua/t1")],
+            "крісло офісне": [
+                ("Крісло офісне Sihoo M18", "https://moyo.ua/s1"),
+                ("Крісло офісне AGN", "https://moyo.ua/a1"),
+            ],
+        }
+        return [
+            Listing(title=title, url=url, domain=self.domain, shop="MOYO")
+            for title, url in catalog.get(text, [])
+        ]
+
+
+async def test_alternative_queries_are_searched_and_merged_without_duplicates() -> None:
+    shop = BrandShop()
+    service = ListingSearchService(
+        AdapterRegistry([shop]), get_domain_registry(), FixtureFetchClient({}), fakeredis.FakeAsyncRedis()
+    )
+    answer = await service.search(
+        ListingsQuery(query="крісло офісне", alternatives=["крісло Sihoo", "крісло Steelcase"])
+    )
+    assert sorted(shop.queries) == ["крісло Sihoo", "крісло Steelcase", "крісло офісне"]
+    assert sorted(item.url for item in answer.listings) == [
+        "https://moyo.ua/a1",
+        "https://moyo.ua/s1",
+        "https://moyo.ua/t1",
+    ]
+    assert answer.sites["moyo.ua"] == 3
+    assert all(item.relevance == 1.0 for item in answer.listings)
+
+
 CATEGORY_PAGE = (
     """<!doctype html><html><head><title>Офісні крісла</title>
 <script type="application/ld+json">{"@type": "ItemList", "itemListElement": [

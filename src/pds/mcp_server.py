@@ -217,6 +217,17 @@ def build_server(backend: ApiBackend) -> MCPServer:
         limit: Annotated[int, Field(description="Maximum listings, best matches first", ge=1, le=200)] = 60,
         min_price: Annotated[float | None, Field(description="Lowest price for one item, UAH", ge=0)] = None,
         max_price: Annotated[float | None, Field(description="Highest price for one item, UAH", ge=0)] = None,
+        alternatives: Annotated[
+            list[str] | None,
+            Field(
+                description=(
+                    "More wordings searched in the same call: synonyms, other names for the product, or one "
+                    "brand per entry ('крісло Sihoo', 'крісло Steelcase'). Shops match all words of a query, "
+                    "so never put several brands into one query."
+                ),
+                max_length=6,
+            ),
+        ] = None,
     ) -> ListingsAnswer:
         data = await backend.get(
             "/v1/search_listings",
@@ -227,6 +238,7 @@ def build_server(backend: ApiBackend) -> MCPServer:
                 "limit": limit,
                 "min_price": min_price,
                 "max_price": max_price,
+                "alternatives": alternatives,
             },
         )
         return ListingsAnswer.model_validate(data)

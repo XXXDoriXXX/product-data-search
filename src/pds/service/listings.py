@@ -35,6 +35,7 @@ MIN_WORD_LENGTH = 3
 MIN_STEM_LENGTH = 4
 MATCH_SHARE = 0.5
 SPARSE_SITE_RESULTS = 10
+MAX_ALTERNATIVES = 6
 MAX_REQUIRED_TERMS = 2
 NEGATIONS = frozenset({"без", "крім", "окрім"})
 SIDE_ITEM_WEIGHT = 0.3
@@ -87,6 +88,11 @@ class ListingsQuery(BaseModel):
     limit: int = Field(default=80, ge=1, le=200)
     min_price: Decimal | None = Field(default=None, ge=0, description="Lowest price for one item, UAH")
     max_price: Decimal | None = Field(default=None, ge=0, description="Highest price for one item, UAH")
+    alternatives: list[str] = Field(
+        default_factory=list,
+        max_length=MAX_ALTERNATIVES,
+        description="More wordings searched together with the query: synonyms, one brand per entry",
+    )
 
 
 class ListingsAnswer(BaseModel):
@@ -361,8 +367,11 @@ class ListingSearchService:
                     update={"served_from_cache": True, "total_cost_usd": 0.0, "trace_id": trace_id}
                 )
             started = time.monotonic()
-            terms = query_terms(query.query)
-            site_task = asyncio.gather(*(self._one(domain, query.query) for domain in self._sites()))
+            texts = list(dict.fromkeys([query.query, *(a.strip() for a in query.alternatives if a.strip())]))
+            term_sets = [query_terms(text) for text in texts]
+            site_task = asyncio.gather(
+                *(self._one(domain, text) for text in texts for domain in self._sites())
+            )
             web_task = self._web.search(query.query) if self._web is not None else _no_web()
             results, (web_found, web_pages) = await asyncio.gather(site_task, web_task)
             results = [*results, ("web", web_found, None)] if self._web is not None else list(results)
@@ -375,7 +384,8 @@ class ListingSearchService:
                     errors[domain] = error
                 kept: list[Listing] = []
                 for item in found:
-                    score = relevance(terms, item.title, item.details)
+                    scores = [relevance(terms, item.title, item.details) for terms in term_sets]
+                    score = max((s for s in scores if s is not None), default=None)
                     if (
                         score is None
                         or item.url in seen
@@ -386,7 +396,7 @@ class ListingSearchService:
                         continue
                     seen.add(item.url)
                     kept.append(item.model_copy(update={"relevance": score}))
-                sites[domain] = len(kept)
+                sites[domain] = sites.get(domain, 0) + len(kept)
                 listings.extend(kept)
             listings = diversify(listings)
             products, rest = group_listings(listings[: query.limit])

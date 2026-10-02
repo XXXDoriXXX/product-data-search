@@ -1,10 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
+from typing import Annotated
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from mcp.server.transport_security import TransportSecuritySettings
 
@@ -116,10 +117,17 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         limit: int = 40,
         min_price: Decimal | None = None,
         max_price: Decimal | None = None,
+        alternatives: Annotated[list[str] | None, Query()] = None,
     ) -> ListingsAnswer:
         return await services().listings.search(
             ListingsQuery(
-                query=q, used=used, city=city, limit=limit, min_price=min_price, max_price=max_price
+                query=q,
+                used=used,
+                city=city,
+                limit=limit,
+                min_price=min_price,
+                max_price=max_price,
+                alternatives=alternatives or [],
             )
         )
 
