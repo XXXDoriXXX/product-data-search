@@ -131,3 +131,16 @@ async def test_remote_mcp_tools_reach_the_api_with_the_configured_key(container:
     assert called.status_code == 200
     assert "invalid request" in called.text
     assert "401" not in called.text
+
+
+async def test_connectors_can_put_the_key_in_the_mcp_url(container: Container) -> None:
+    async with client_for(container, KEY) as client:
+        allowed = await client.post(f"/mcp/{KEY}", json=INITIALIZE, headers=MCP_HEADERS)
+        assert allowed.status_code == 200
+        assert "product-data-search" in allowed.text
+        listed = await client.post(
+            f"/mcp/{KEY}", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers=MCP_HEADERS
+        )
+        assert "search_listings" in listed.text
+        assert (await client.post("/mcp/wrong-key", json=INITIALIZE, headers=MCP_HEADERS)).status_code == 401
+        assert (await client.get(f"/v1/search_listings/{KEY}")).status_code == 401
