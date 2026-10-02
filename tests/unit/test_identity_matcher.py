@@ -128,10 +128,35 @@ def test_matching_model_with_conflicting_gtin_goes_to_judgment() -> None:
     assert decision.rule == "gtin_conflict"
 
 
-def test_brand_conflict_goes_to_judgment() -> None:
-    decision = decide_identity(SAMSUNG, page(brand="LG", title="LG RB38T600FSA/UA"))
+def test_brand_conflict_goes_to_judgment_when_the_page_also_names_the_requested_brand() -> None:
+    decision = decide_identity(SAMSUNG, page(brand="LG", title="Ущільнювач LG для Samsung RB38T600FSA/UA"))
     assert decision.verdict == Verdict.NEEDS_JUDGMENT
     assert decision.rule == "brand_conflict"
+
+
+def test_other_brand_with_the_same_code_is_a_different_product() -> None:
+    decision = decide_identity(SAMSUNG, page(brand="LG", title="LG RB38T600FSA/UA"))
+    assert decision.verdict == Verdict.DIFFERENT
+    assert decision.rule == "brand_mismatch"
+
+
+GT_RACER = normalize_model("B-710", "GT Racer")
+
+
+def test_unknown_brands_are_compared_by_name() -> None:
+    headphones = page(brand="Defender", title="Навушники DEFENDER OutFit B710 Bluetooth чорно-синя")
+    assert decide_identity(GT_RACER, headphones).verdict == Verdict.DIFFERENT
+    chair = page(brand="GT Racer", title="Офісне крісло GT Racer B-710 Black")
+    assert decide_identity(GT_RACER, chair).verdict == Verdict.SAME
+
+
+def test_unknown_brand_missing_from_the_page_needs_judgment() -> None:
+    toner = page(title="Тонер OKI B710/720/730, 370г")
+    decision = decide_identity(GT_RACER, toner)
+    assert decision.verdict == Verdict.NEEDS_JUDGMENT
+    assert decision.rule == "brand_not_on_page"
+    spaced = page(title="Крісло офісне GTRacer B-710 чорне")
+    assert decide_identity(GT_RACER, spaced).verdict == Verdict.SAME
 
 
 def test_brand_alias_is_not_a_conflict() -> None:

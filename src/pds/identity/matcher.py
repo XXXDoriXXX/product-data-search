@@ -125,8 +125,15 @@ def decide_identity(
     query_gtins = query_gtins or set()
     evidence: list[str] = []
 
-    candidate_brand = catalog.canonical(candidate.brand) if candidate.brand else None
-    brand_conflict = bool(candidate_brand and query.brand and candidate_brand != query.brand)
+    candidate_brand = catalog.canonical(candidate.brand) or candidate.brand if candidate.brand else None
+    brand_conflict = bool(
+        candidate.brand
+        and query.brand
+        and catalog.brand_key(candidate.brand) != catalog.brand_key(query.brand)
+    )
+    brand_in_title = bool(query.brand) and catalog.mentioned(
+        query.brand or "", [candidate.title or "", *candidate.breadcrumbs]
+    )
     candidate_gtins = normalize_gtins(candidate.gtins)
     gtin_match = query_gtins & candidate_gtins
     gtin_conflict = bool(query_gtins and candidate_gtins and not gtin_match)
@@ -137,6 +144,10 @@ def decide_identity(
             evidence.append(f"brand on page is {candidate_brand}, expected {query.brand}")
             return IdentityDecision(Verdict.NEEDS_JUDGMENT, "gtin_match_brand_conflict", evidence)
         return IdentityDecision(Verdict.SAME, "gtin_match", evidence, query.full, offers_allowed=True)
+
+    if brand_conflict and not brand_in_title:
+        evidence.append(f"brand on page is {candidate_brand}, {query.brand} is not mentioned")
+        return IdentityDecision(Verdict.DIFFERENT, "brand_mismatch", evidence)
 
     structured_matches, structured_others = _structured_ids(query, candidate.structured_models, rules)
     text_matches = _text_observations(query, candidate, rules)
@@ -175,6 +186,17 @@ def decide_identity(
     if brand_conflict:
         evidence.append(f"brand on page is {candidate_brand}, expected {query.brand}")
         return IdentityDecision(Verdict.NEEDS_JUDGMENT, "brand_conflict", evidence, query.core)
+
+    unknown_brand = bool(query.brand) and catalog.canonical(query.brand) is None
+    if (
+        unknown_brand
+        and not candidate.brand
+        and not catalog.mentioned(
+            query.brand or "", [candidate.title or "", *candidate.breadcrumbs, candidate.page_text]
+        )
+    ):
+        evidence.append(f"{query.brand} is not mentioned on the page")
+        return IdentityDecision(Verdict.NEEDS_JUDGMENT, "brand_not_on_page", evidence, query.core)
 
     if all(o.field == "page_text" for o in observations):
         evidence.append(

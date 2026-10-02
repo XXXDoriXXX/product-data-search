@@ -48,6 +48,14 @@ class BrandCatalog:
             return self.default_rules
         return self.rules_by_brand.get(canonical, self.default_rules)
 
+    def brand_key(self, brand: str) -> str:
+        return self.canonical(brand) or _alias_key(brand)
+
+    def mentioned(self, brand: str, texts: list[str]) -> bool:
+        haystack = " ".join(_alias_key(text) for text in texts if text)
+        keys = {_alias_key(alias) for alias in [brand, *self.aliases(self.canonical(brand) or brand)]}
+        return any(key and key in haystack for key in keys)
+
     def aliases(self, brand: str) -> list[str]:
         return self.aliases_by_brand.get(brand, [brand.lower()])
 
