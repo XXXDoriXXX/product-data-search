@@ -2,7 +2,10 @@
   "mcpServers": {
     "product-data-search": {
       "command": "uv",
-      "args": ["run", "--directory", ".", "pds-mcp", "--api-url", "http://localhost:8000"]
+      "args": ["run", "--directory", ".", "pds-mcp", "--api-url", "${PDS_API_URL:-http://localhost:8000}"],
+      "env": {
+        "PDS_API_KEY": "${PDS_API_KEY:-}"
+      }
     }
   }
 }

@@ -129,6 +129,17 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d -
 MCP-сервер `pds-mcp` — тонкий клієнт до HTTP API (за замовчуванням `http://localhost:8000`),
 тому спершу має працювати API (`make up`). Для MCP-сервера на хості потрібен лише `uv sync`.
 
+### Сервер з ключем доступу
+
+Якщо в `.env` API задано `API_KEYS` (один або кілька ключів через кому), кожен запит, крім `/healthz`,
+потребує ключ: `Authorization: Bearer <ключ>` або `X-API-Key`; браузер покаже вікно входу, де пароль — ключ
+(ім'я будь-яке). MCP-сервер бере адресу й ключ із `PDS_API_URL` і `PDS_API_KEY` (або `--api-url`/`--api-key`):
+
+```bash
+export PDS_API_URL=https://<публічна адреса>
+export PDS_API_KEY=<ключ>
+```
+
 ### Claude Code
 
 У репозиторії вже є `.mcp.json` (область `project`). Відкрийте `claude` у корені репозиторію й
