@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Журнал викликів</h1>
+<p><a href="/admin/keys">Ключі доступу</a></p>
 <p class="meta">Кожен запит до API, MCP і вебсторінки: що прийшло, що пішло у відповідь, скільки тривало. Ключі не зберігаються — лише їхній відбиток. Записи живуть 30 днів.</p>
 <form class="filters card" method="get" action="/admin">
   <label>Пошук у запиті, відповіді, помилці<input type="text" name="q" value="{{ f.q or '' }}" placeholder="крісло"></label>
@@ -27,7 +28,7 @@
       <td><strong>{{ c.tool }}</strong><div class="meta"><code>{{ c.method }} {{ c.path }}</code></div>{% if c.children %}<div class="meta">вкладених: {{ c.children }}</div>{% endif %}</td>
       <td><span class="pill {{ 'bad' if c.is_error else 'ok' }}">{{ c.status }}</span>{% if c.error %}<div class="error meta">{{ c.error }}</div>{% endif %}</td>
       <td class="num">{{ c.duration_ms }}</td>
-      <td class="meta">{{ c.client_key or "—" }}<br>{{ c.client_ip or "" }}<br>{{ (c.user_agent or "")[:40] }}</td>
+      <td class="meta"><strong>{{ c.client_name or c.client_key or "—" }}</strong><br>{{ c.client_ip or "" }}<br>{{ (c.user_agent or "")[:40] }}</td>
       <td><code>{{ c.request_preview[:160] }}</code></td>
     </tr>
     {% else %}

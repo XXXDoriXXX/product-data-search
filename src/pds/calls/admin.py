@@ -5,12 +5,13 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from sqlalchemy import Select, func, or_, select
 
+from pds.api.keys import FINGERPRINT_CHARS, KeyStore
 from pds.calls.recorder import CallRecorder
 from pds.db.models import ApiCall
 from pds.db.session import Database
@@ -39,6 +40,7 @@ class CallSummary(BaseModel):
     error: str | None
     duration_ms: int
     client_key: str | None
+    client_name: str | None = None
     client_ip: str | None
     user_agent: str | None
     request_preview: str
@@ -57,7 +59,7 @@ class CallList(BaseModel):
     next_before: int | None
 
 
-def summary(call: ApiCall, children: int = 0) -> CallSummary:
+def summary(call: ApiCall, children: int = 0, names: dict[str, str] | None = None) -> CallSummary:
     return CallSummary(
         id=call.id,
         call_id=call.call_id,
@@ -72,11 +74,17 @@ def summary(call: ApiCall, children: int = 0) -> CallSummary:
         error=(call.error or "")[:PREVIEW_CHARS] or None,
         duration_ms=call.duration_ms,
         client_key=call.client_key,
+        client_name=(names or {}).get(call.client_key or ""),
         client_ip=call.client_ip,
         user_agent=call.user_agent,
         request_preview=call.request_body[:PREVIEW_CHARS],
         children=children,
     )
+
+
+def public_base(request: Request) -> str:
+    scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
+    return f"{scheme}://{request.headers.get('host') or request.url.netloc}"
 
 
 def pretty(body: str) -> str:
@@ -124,15 +132,73 @@ def _query(filters: CallFilters) -> Select[ApiCall]:
     return statement
 
 
+class KeyRow(BaseModel):
+    id: int
+    name: str
+    prefix: str
+    created_at: datetime
+    revoked_at: datetime | None
+    calls: int
+    last_used: datetime | None
+
+
 def build_admin_router(
-    database: Callable[[], Database], recorder: Callable[[], CallRecorder | None]
+    database: Callable[[], Database], recorder: Callable[[], CallRecorder | None], keys: KeyStore
 ) -> APIRouter:
     router = APIRouter(prefix="/admin", tags=["admin"])
+
+    def render(request: Request, template: str, context: dict[str, Any]) -> HTMLResponse:
+        response = TEMPLATES.TemplateResponse(request, template, context)
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        return response
+
+    async def key_rows() -> list[KeyRow]:
+        stored = await keys.all()
+        async with database().session() as session:
+            usage = await session.execute(
+                select(ApiCall.client_key, func.count(), func.max(ApiCall.created_at))
+                .where(ApiCall.parent_call_id.is_(None))
+                .group_by(ApiCall.client_key)
+            )
+            used = {str(fp): (int(count), last) for fp, count, last in usage.all()}
+        rows = []
+        for k in stored:
+            count, last = used.get(k.key_hash[:FINGERPRINT_CHARS], (0, None))
+            rows.append(
+                KeyRow(
+                    id=k.id,
+                    name=k.name,
+                    prefix=k.prefix,
+                    created_at=k.created_at,
+                    revoked_at=k.revoked_at,
+                    calls=count,
+                    last_used=last,
+                )
+            )
+        return rows
+
+    @router.get("/keys", response_class=HTMLResponse)
+    async def keys_page(request: Request) -> HTMLResponse:
+        return render(request, "keys.html", {"keys": await key_rows(), "created": None})
+
+    @router.post("/keys", response_class=HTMLResponse)
+    async def create_key(
+        request: Request, name: Annotated[str, Form(min_length=1, max_length=120)]
+    ) -> HTMLResponse:
+        key = await keys.create(name.strip())
+        created = {"name": name.strip(), "key": key, "mcp_url": f"{public_base(request)}/mcp/{key}"}
+        return render(request, "keys.html", {"keys": await key_rows(), "created": created})
+
+    @router.post("/keys/{key_id}/revoke", response_class=HTMLResponse)
+    async def revoke_key(request: Request, key_id: int) -> HTMLResponse:
+        await keys.revoke(key_id)
+        return render(request, "keys.html", {"keys": await key_rows(), "created": None})
 
     async def list_calls(filters: CallFilters) -> CallList:
         active = recorder()
         if active is not None:
             await active.flush()
+        names = await keys.names_by_fingerprint()
         async with database().session() as session:
             calls = list((await session.execute(_query(filters))).scalars())
             ids = [c.call_id for c in calls]
@@ -145,7 +211,9 @@ def build_admin_router(
                 )
                 counts = {str(parent): int(count) for parent, count in rows.all()}
         next_before = calls[-1].id if len(calls) == min(filters.limit, MAX_LIMIT) else None
-        return CallList(calls=[summary(c, counts.get(c.call_id, 0)) for c in calls], next_before=next_before)
+        return CallList(
+            calls=[summary(c, counts.get(c.call_id, 0), names) for c in calls], next_before=next_before
+        )
 
     async def one_call(call_id: str) -> CallDetail:
         async with database().session() as session:
@@ -161,13 +229,14 @@ def build_admin_router(
                     )
                 ).scalars()
             )
-        base: dict[str, Any] = summary(call, len(children)).model_dump()
+        names = await keys.names_by_fingerprint()
+        base: dict[str, Any] = summary(call, len(children), names).model_dump()
         return CallDetail(
             **base,
             request_body=call.request_body,
             response_body=call.response_body,
             response_truncated=call.response_truncated,
-            children_calls=[summary(c) for c in children],
+            children_calls=[summary(c, 0, names) for c in children],
         )
 
     @router.get("/api/calls", response_model=CallList)

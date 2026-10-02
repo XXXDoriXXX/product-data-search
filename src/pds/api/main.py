@@ -10,9 +10,11 @@ from fastapi.responses import JSONResponse
 from mcp.server.transport_security import TransportSecuritySettings
 
 from pds.api.auth import ApiKeyMiddleware, parse_keys
+from pds.api.keys import KeyStore
 from pds.calls.admin import build_admin_router
 from pds.calls.recorder import CallRecorder
 from pds.config import Settings, get_settings
+from pds.db.session import Database
 from pds.domain import Intent
 from pds.mcp_server import ApiBackend, build_server
 from pds.observability import configure_logging
@@ -75,15 +77,21 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         lifespan=lifespan,
     )
     app.router.routes.extend(mcp_app.routes)
+
+    def database() -> Database | None:
+        return state["container"].db if "container" in state else None
+
+    key_store = KeyStore(database, keys)
     app.include_router(
-        build_admin_router(lambda: services().db, lambda: getattr(app.state, "call_recorder", None))
+        build_admin_router(
+            lambda: services().db, lambda: getattr(app.state, "call_recorder", None), key_store
+        )
     )
     if keys:
-        app.add_middleware(ApiKeyMiddleware, keys=keys)
+        app.add_middleware(ApiKeyMiddleware, keys=keys, store=key_store)
     app.add_middleware(
         CallRecorder,
-        database=lambda: state["container"].db if "container" in state else None,
-        keys=keys,
+        database=database,
         on_ready=lambda recorder: setattr(app.state, "call_recorder", recorder),
     )
 

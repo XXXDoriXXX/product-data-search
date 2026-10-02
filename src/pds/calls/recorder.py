@@ -1,5 +1,4 @@
 import asyncio
-import hashlib
 import json
 import time
 import uuid
@@ -15,6 +14,7 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pds.api.auth import presented_key, split_mcp_key
+from pds.api.keys import fingerprint
 from pds.db.models import ApiCall
 from pds.db.session import Database
 from pds.observability import get_logger
@@ -28,10 +28,6 @@ RETENTION = timedelta(days=30)
 CLEANUP_EVERY_S = 3600
 SKIPPED_PREFIXES = ("/admin", "/docs", "/redoc", "/openapi.json", "/favicon.ico", "/healthz")
 _current_call: ContextVar[str | None] = ContextVar("current_api_call", default=None)
-
-
-def fingerprint(key: str) -> str:
-    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
 def channel_of(path: str) -> str:
@@ -105,12 +101,10 @@ class CallRecorder:
         self,
         app: ASGIApp,
         database: Callable[[], Database | None],
-        keys: list[str],
         on_ready: Callable[["CallRecorder"], None] | None = None,
     ) -> None:
         self._app = app
         self._database = database
-        self._keys = set(keys)
         self._pending: set[asyncio.Task[None]] = set()
         self._last_cleanup = 0.0
         if on_ready is not None:
@@ -123,7 +117,7 @@ class CallRecorder:
     def _client_key(self, path: str, headers: Headers) -> str | None:
         in_path = split_mcp_key(path)
         key = in_path[0] if in_path else presented_key(headers)
-        return fingerprint(key) if key and key in self._keys else None
+        return fingerprint(key) if key else None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
@@ -194,7 +188,7 @@ class CallRecorder:
             is_error=error is not None,
             error=error,
             duration_ms=duration_ms,
-            client_key=self._client_key(raw_path, headers),
+            client_key=self._client_key(raw_path, headers) if authorized else None,
             client_ip=client_ip(scope, headers),
             user_agent=headers.get("user-agent"),
             request_body=request.decode("utf-8", "replace") or (unquote_plus(query) if authorized else ""),

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Ключі доступу{% endblock %}
+{% block content %}
+<p><a href="/admin">← Журнал</a></p>
+<h1>Ключі доступу</h1>
+<p class="meta">Ключ користувача відкриває пошук, MCP і вебсторінку, але не адмінку. Повний ключ видно лише один раз — одразу після створення; зберігається тільки його хеш.</p>
+{% if created %}
+<section class="card">
+  <h2>Ключ для «{{ created.name }}» створено</h2>
+  <p>Передайте його людині зараз — пізніше його не буде видно.</p>
+  <p class="meta">Ключ (для API: заголовок <code>Authorization: Bearer …</code>; для вебсторінки: пароль, ім'я будь-яке)</p>
+  <pre>{{ created.key }}</pre>
+  <p class="meta">Адреса для конектора Claude (MCP, без OAuth)</p>
+  <pre>{{ created.mcp_url }}</pre>
+</section>
+{% endif %}
+<form class="filters card" method="post" action="/admin/keys">
+  <label>Кому видати (ім'я або призначення)<input type="text" name="name" required maxlength="120" placeholder="Олена, ноутбук"></label>
+  <button type="submit">Створити ключ</button>
+</form>
+<section class="card scroll">
+  <table>
+    <tr><th>Ім'я</th><th>Ключ</th><th>Створено</th><th class="num">Викликів</th><th>Остання активність</th><th></th></tr>
+    {% for k in keys %}
+    <tr>
+      <td>{{ k.name }}</td>
+      <td><code>{{ k.prefix }}…</code></td>
+      <td>{{ k.created_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td class="num">{{ k.calls }}</td>
+      <td>{{ k.last_used.strftime("%Y-%m-%d %H:%M") if k.last_used else "—" }}</td>
+      <td>{% if k.revoked_at %}<span class="pill bad">відкликано {{ k.revoked_at.strftime("%m-%d") }}</span>{% else %}
+        <form method="post" action="/admin/keys/{{ k.id }}/revoke"><button type="submit">Відкликати</button></form>{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">Ключів ще немає.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}
