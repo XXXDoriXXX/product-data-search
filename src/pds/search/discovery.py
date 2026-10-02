@@ -9,6 +9,7 @@ import httpx
 from pds.config import Settings
 from pds.domain import Intent, SearchHit, SourceType
 from pds.identity.normalizer import ModelId, find_model_in_text
+from pds.identity.rules import get_brand_catalog
 from pds.observability import get_logger, record_cost
 from pds.registry import domain_of
 from pds.resolve.trust import TrustPriors
@@ -28,6 +29,8 @@ SKIPPED_HOSTS = re.compile(
     re.I,
 )
 MAX_PER_DOMAIN = 2
+SERP_LIMIT = 10
+WIDE_SERP_LIMIT = 30
 CHANNEL_PRIORITY = {"feed": 0, "url_index": 1, "site_search": 2, "searxng": 3, "brave": 4, "serper": 5}
 
 
@@ -53,6 +56,7 @@ class Candidate:
     valid: bool
     rank: int = 0
     payload: dict[str, Any] | None = None
+    names_brand: bool = False
 
 
 @dataclass
@@ -104,6 +108,9 @@ class DiscoveryService:
             return None
         slug_text = re.sub(r"[/_\-+.]+", " ", slug_of(url))
         valid = any(find_model_in_text(model, text) for text in (hit.title, slug_text, hit.snippet))
+        names_brand = bool(model.brand) and get_brand_catalog().mentioned(
+            model.brand or "", [hit.title, slug_text, hit.snippet]
+        )
         return Candidate(
             url=url,
             domain=domain,
@@ -115,6 +122,7 @@ class DiscoveryService:
             valid=valid,
             rank=hit.rank,
             payload=hit.payload,
+            names_brand=names_brand,
         )
 
     def _sufficient(self, candidates: dict[str, Candidate]) -> bool:
@@ -140,7 +148,7 @@ class DiscoveryService:
         return added
 
     async def _run_serp(
-        self, provider: SearchProvider, queries: list[str], model: ModelId
+        self, provider: SearchProvider, queries: list[str], model: ModelId, limit: int
     ) -> list[SearchHit]:
         limits = self._config.limits(provider.name)
         hits: list[SearchHit] = []
@@ -154,7 +162,7 @@ class DiscoveryService:
             if not await self._budget.allows(provider.name, provider.cost_per_query_usd):
                 raise ProviderUnavailable(f"{provider.name} monthly budget exhausted")
             try:
-                found = await provider.search(query)
+                found = await provider.search(query, limit=limit)
             except httpx.HTTPError as exc:
                 log.warning("serp_query_failed", provider=provider.name, query=query, error=str(exc))
                 continue
@@ -197,7 +205,8 @@ class DiscoveryService:
                 result.channels_skipped[provider.name] = "not configured"
                 continue
             try:
-                hits = await self._run_serp(provider, queries, model)
+                limit = WIDE_SERP_LIMIT if widens_offers else SERP_LIMIT
+                hits = await self._run_serp(provider, queries, model, limit)
             except ProviderUnavailable as exc:
                 result.channels_skipped[provider.name] = str(exc)
                 continue
@@ -218,7 +227,13 @@ class DiscoveryService:
         limit = self._settings.max_offer_pages_per_request if wide else self._settings.max_pages_per_request
         ordered = sorted(
             candidates,
-            key=lambda c: (not c.valid, -c.trust, CHANNEL_PRIORITY.get(c.channel, 9), c.rank),
+            key=lambda c: (
+                not c.valid,
+                not c.names_brand,
+                -c.trust,
+                CHANNEL_PRIORITY.get(c.channel, 9),
+                c.rank,
+            ),
         )
         per_domain: dict[str, int] = {}
         selected: list[Candidate] = []

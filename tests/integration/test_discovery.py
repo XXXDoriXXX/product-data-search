@@ -123,6 +123,29 @@ async def test_offers_always_ask_free_web_search_for_small_shops(db: Database) -
     assert len(domains) > Settings().max_pages_per_request
 
 
+GT_RACER = normalize_model("B-710", "GT Racer")
+SAME_CODE_OTHER_PRODUCTS = [
+    hit("https://rozetka.com.ua/ua/318167872/p318167872/", "Навушники Defender OutFit B710", "site_search"),
+    hit(
+        "https://rozetka.com.ua/ua/318185614/p318185614/", "Навушники Defender B710 Bluetooth", "site_search"
+    ),
+]
+GT_RACER_HITS = [
+    hit("https://rozetka.com.ua/ua/gt-racer-b-710-black/p408843024/", "GT Racer B-710 Black", "searxng"),
+    *[hit(f"https://shop{n}.com.ua/gt-racer-b-710", "Крісло GT Racer B-710", "searxng") for n in range(15)],
+]
+
+
+async def test_pages_naming_the_brand_win_the_per_shop_slots(db: Database) -> None:
+    searx = StaticSearchProvider("searxng", lambda q: GT_RACER_HITS)
+    result = await service(db, config(), [searx], site_hits=SAME_CODE_OTHER_PRODUCTS).discover(
+        GT_RACER, Intent.OFFERS
+    )
+    urls = [c.url for c in result.candidates]
+    assert "https://rozetka.com.ua/ua/gt-racer-b-710-black/p408843024/" in urls
+    assert len([u for u in urls if "shop" in u]) == 15
+
+
 async def test_paid_serp_runs_when_free_channels_are_thin_and_is_cached(db: Database) -> None:
     searx = StaticSearchProvider("searxng", lambda q: FREE_HITS[:1])
     serper = StaticSearchProvider("serper", lambda q: FREE_HITS[1:3], cost_per_query_usd=0.001)
