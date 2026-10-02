@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 from tests.integration.test_orchestrator import fetch_fixtures, make_container
 
 from pds.api.main import create_app
@@ -73,13 +74,60 @@ async def test_without_configured_keys_the_api_stays_open(container: Container) 
 async def test_mcp_backend_sends_the_key(container: Container) -> None:
     async with client_for(container, KEY) as client:
         backend = ApiBackend("http://test", client=client, api_key=KEY)
-        with pytest.raises(ValueError, match="invalid request"):
+        with pytest.raises(ToolError, match="invalid request"):
             await backend.post("/v1/fetch_page", {"url": "http://127.0.0.1:6379/"})
         captured: list[httpx.Request] = []
         client.event_hooks["request"].append(lambda request: _remember(captured, request))
-        with pytest.raises(ValueError, match="invalid request"):
+        with pytest.raises(ToolError, match="invalid request"):
             await backend.post("/v1/fetch_page", {"url": "http://127.0.0.1:6379/"})
         assert captured[-1].headers["user-agent"] == USER_AGENT
         anonymous = ApiBackend("http://test", client=client)
-        with pytest.raises(httpx.HTTPStatusError):
+        with pytest.raises(ToolError, match="API key"):
             await anonymous.post("/v1/fetch_page", {"url": "http://127.0.0.1:6379/"})
+
+
+INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": "test", "version": "1"},
+    },
+}
+MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Host": "search.example.org"}
+
+
+async def test_remote_mcp_endpoint_is_served_behind_the_key(container: Container) -> None:
+    async with client_for(container, KEY) as client:
+        denied = await client.post("/mcp", json=INITIALIZE, headers=MCP_HEADERS)
+        assert denied.status_code == 401
+        allowed = await client.post(
+            "/mcp", json=INITIALIZE, headers={**MCP_HEADERS, "Authorization": f"Bearer {KEY}"}
+        )
+        assert allowed.status_code == 200
+        assert "product-data-search" in allowed.text
+        listed = await client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            headers={**MCP_HEADERS, "Authorization": f"Bearer {KEY}"},
+        )
+        assert "search_listings" in listed.text
+
+
+async def test_remote_mcp_tools_reach_the_api_with_the_configured_key(container: Container) -> None:
+    async with client_for(container, KEY) as client:
+        called = await client.post(
+            "/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "fetch_page", "arguments": {"url": "http://127.0.0.1:6379/"}},
+            },
+            headers={**MCP_HEADERS, "Authorization": f"Bearer {KEY}"},
+        )
+    assert called.status_code == 200
+    assert "invalid request" in called.text
+    assert "401" not in called.text

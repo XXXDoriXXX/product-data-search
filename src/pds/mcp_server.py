@@ -4,6 +4,7 @@ from typing import Annotated, Any, Literal
 
 import httpx
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from pds.config import get_settings
@@ -52,6 +53,16 @@ RefreshArg = Annotated[bool, Field(description="Ignore cached data and search th
 
 
 USER_AGENT = "product-data-search-mcp/0.1"
+MAX_DETAIL_CHARS = 300
+
+
+def _detail(response: httpx.Response) -> str:
+    try:
+        payload = response.json()
+    except ValueError:
+        return response.text[:MAX_DETAIL_CHARS]
+    detail = payload.get("detail") if isinstance(payload, dict) else payload
+    return str(detail)[:MAX_DETAIL_CHARS]
 
 
 class ApiBackend:
@@ -68,22 +79,24 @@ class ApiBackend:
             self._headers["Authorization"] = f"Bearer {api_key}"
 
     async def get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
-        response = await self._client.get(
-            path, params={k: v for k, v in params.items() if v is not None}, headers=self._headers
-        )
-        if response.status_code == 422:
-            raise ValueError(f"invalid request: {response.json().get('detail')}")
-        response.raise_for_status()
-        data: dict[str, Any] = response.json()
-        return data
+        return await self._send("GET", path, params={k: v for k, v in params.items() if v is not None})
 
     async def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
-        response = await self._client.post(
-            path, json={k: v for k, v in body.items() if v is not None}, headers=self._headers
-        )
+        return await self._send("POST", path, json={k: v for k, v in body.items() if v is not None})
+
+    async def _send(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        try:
+            response = await self._client.request(method, path, headers=self._headers, **kwargs)
+        except httpx.HTTPError as exc:
+            raise ToolError(f"the search service is unreachable: {type(exc).__name__}") from exc
         if response.status_code == 422:
-            raise ValueError(f"invalid request: {response.json().get('detail')}")
-        response.raise_for_status()
+            raise ToolError(f"invalid request: {_detail(response)}")
+        if response.status_code == 401:
+            raise ToolError("the search service rejected the API key (set PDS_API_KEY)")
+        if response.is_error:
+            raise ToolError(
+                f"the search service failed with HTTP {response.status_code}: {_detail(response)}"
+            )
         data: dict[str, Any] = response.json()
         return data
 

@@ -2,13 +2,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
+import httpx
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from mcp.server.transport_security import TransportSecuritySettings
 
 from pds.api.auth import ApiKeyMiddleware, parse_keys
 from pds.config import Settings, get_settings
 from pds.domain import Intent
+from pds.mcp_server import ApiBackend, build_server
 from pds.observability import configure_logging
 from pds.review.routes import build_review_router
 from pds.service.container import Container, build_container
@@ -28,6 +31,24 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     settings = settings or get_settings()
     state: dict[str, Container] = {}
 
+    keys = parse_keys(settings.api_keys)
+    mcp_server = build_server(
+        ApiBackend(
+            "http://pds.internal",
+            client=httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=lambda scope, receive, send: app(scope, receive, send)),
+                base_url="http://pds.internal",
+                timeout=settings.request_timeout_s + 60,
+            ),
+            api_key=keys[0] if keys else None,
+        )
+    )
+    mcp_app = mcp_server.streamable_http_app(
+        stateless_http=True,
+        json_response=True,
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         state["container"] = container or build_container(settings)
@@ -37,7 +58,8 @@ def create_app(settings: Settings | None = None, container: Container | None = N
                 state["container"].products, state["container"].listings, state["container"].pages
             )
         )
-        yield
+        async with mcp_server.session_manager.run():
+            yield
         if container is None:
             await state["container"].close()
 
@@ -47,7 +69,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         description="Specs, offers and reviews for home appliances on the Ukrainian web, with provenance.",
         lifespan=lifespan,
     )
-    keys = parse_keys(settings.api_keys)
+    app.router.routes.extend(mcp_app.routes)
     if keys:
         app.add_middleware(ApiKeyMiddleware, keys=keys)
 
