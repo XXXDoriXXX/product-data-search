@@ -30,6 +30,11 @@ _RELEVANT_ATTR_RE = re.compile(
 )
 _RELEVANT_TEXT_RE = re.compile(r"характеристик|ціна|грн|₴|наявн|відгук|гарант|specification", re.I)
 DEFAULT_LIMIT = 12000
+PERSONAL_DATA_XPATH = (
+    "//*[@itemprop='author' or contains(@data-testid, 'seller') or contains(@data-testid, 'user-profile')"
+    " or contains(@data-testid, 'member-since') or contains(@data-testid, 'phone')"
+    " or contains(@data-testid, 'chat-button')]"
+)
 
 
 def clean_tree(tree: HtmlElement) -> HtmlElement:
@@ -37,6 +42,8 @@ def clean_tree(tree: HtmlElement) -> HtmlElement:
     for tag in (*_DROP_TAGS, *_BOILERPLATE_TAGS):
         for element in clone.xpath(f"//{tag}"):
             element.drop_tree()
+    for element in clone.xpath(PERSONAL_DATA_XPATH):
+        element.drop_tree()
     for element in clone.xpath("//comment()"):
         parent = element.getparent()
         if parent is not None:

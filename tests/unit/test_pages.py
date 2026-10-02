@@ -115,3 +115,23 @@ async def test_pinning_still_rejects_a_private_ipv6_next_to_a_public_ipv4() -> N
 
     with pytest.raises(UnsafeUrl):
         await AddressPolicy(mixed).pin("https://mixed.example/")
+
+
+async def test_page_text_drops_seller_profiles_and_review_authors() -> None:
+    html = (
+        "<!doctype html><html><head><title>Крісло офісне Steelcase</title></head><body>"
+        "<h1>Крісло офісне Steelcase</h1><p>Опис: крісло в доброму стані, сітка ціла.</p>"
+        '<div data-testid="seller_card"><a data-testid="user-profile-link">'
+        '<h4 data-testid="user-profile-user-name">Руслан</h4></a>'
+        '<p data-testid="member-since">на OLX з січень 2023 р.</p>'
+        '<div data-testid="phones-container">'
+        '<button data-testid="show-phone">показати</button></div></div>'
+        '<div itemprop="review"><span itemprop="author">Марина К.</span>'
+        '<p itemprop="reviewBody">Зручне</p></div>' + "x" * 1000 + "</body></html>"
+    )
+    fetch = FixtureFetchClient({"https://shop.ua/p/steelcase": html})
+    page = await service(fetch).open(PageRequest(url="https://shop.ua/p/steelcase"))
+    assert "сітка ціла" in page.content
+    assert "Зручне" in page.content
+    for personal in ("Руслан", "на OLX з", "Марина К."):
+        assert personal not in page.content
