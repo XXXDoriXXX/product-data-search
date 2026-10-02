@@ -54,6 +54,7 @@ class Settings(BaseSettings):
 
     min_valid_sources: int = 3
     max_pages_per_request: int = 12
+    max_offer_pages_per_request: int = 30
 
     review_confidence_threshold: float = 0.8
     strong_source_trust: float = 0.85

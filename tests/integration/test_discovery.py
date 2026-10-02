@@ -99,9 +99,28 @@ async def test_free_channels_short_circuit_paid_serp(db: Database) -> None:
 
 async def test_site_search_counts_towards_sufficiency(db: Database) -> None:
     searx = StaticSearchProvider("searxng", lambda q: [])
-    result = await service(db, config(), [searx], site_hits=FREE_HITS[:3]).discover(MODEL, Intent.OFFERS)
+    result = await service(db, config(), [searx], site_hits=FREE_HITS[:3]).discover(MODEL, Intent.SPECS)
     assert searx.queries == []
     assert {c.channel for c in result.candidates} == {"site_search"}
+
+
+SMALL_SHOP_HITS = [
+    hit(f"https://shop{n}.com.ua/product/samsung-rb38t600fsa-ua", "Samsung RB38T600FSA/UA", "searxng")
+    for n in range(20)
+]
+
+
+async def test_offers_always_ask_free_web_search_for_small_shops(db: Database) -> None:
+    searx = StaticSearchProvider("searxng", lambda q: SMALL_SHOP_HITS)
+    serper = StaticSearchProvider("serper", lambda q: [], cost_per_query_usd=0.001)
+    result = await service(db, config(), [searx, serper], site_hits=FREE_HITS[:3]).discover(
+        MODEL, Intent.OFFERS
+    )
+    assert searx.queries
+    assert serper.queries == []
+    domains = {c.domain for c in result.valid}
+    assert {"rozetka.com.ua", "comfy.ua", "hotline.ua"} <= domains
+    assert len(domains) > Settings().max_pages_per_request
 
 
 async def test_paid_serp_runs_when_free_channels_are_thin_and_is_cached(db: Database) -> None:

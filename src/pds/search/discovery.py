@@ -189,8 +189,9 @@ class DiscoveryService:
 
         queries = build_queries(model, intent)
         for provider in self._serp:
-            if self._sufficient(pool):
-                break
+            widens_offers = needs_fresh_offers and provider.cost_per_query_usd == 0
+            if self._sufficient(pool) and not widens_offers:
+                continue
             available = getattr(provider, "available", True)
             if not available or not self._config.limits(provider.name).enabled:
                 result.channels_skipped[provider.name] = "not configured"
@@ -203,7 +204,7 @@ class DiscoveryService:
             self._merge(pool, hits, model, provider.name)
             result.channels_used.append(provider.name)
 
-        result.candidates = self._select(list(pool.values()))
+        result.candidates = self._select(list(pool.values()), needs_fresh_offers)
         log.info(
             "discovery_done",
             model=model.full,
@@ -213,7 +214,8 @@ class DiscoveryService:
         )
         return result
 
-    def _select(self, candidates: list[Candidate]) -> list[Candidate]:
+    def _select(self, candidates: list[Candidate], wide: bool) -> list[Candidate]:
+        limit = self._settings.max_offer_pages_per_request if wide else self._settings.max_pages_per_request
         ordered = sorted(
             candidates,
             key=lambda c: (not c.valid, -c.trust, CHANNEL_PRIORITY.get(c.channel, 9), c.rank),
@@ -227,6 +229,6 @@ class DiscoveryService:
                 continue
             per_domain[candidate.domain] = per_domain.get(candidate.domain, 0) + 1
             selected.append(candidate)
-            if len(selected) >= self._settings.max_pages_per_request:
+            if len(selected) >= limit:
                 break
         return selected
