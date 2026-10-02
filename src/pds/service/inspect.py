@@ -20,6 +20,8 @@ SNIPPET_CHARS = 240
 DESCRIPTION_CHARS = 800
 REVIEW_SAMPLES = 3
 REVIEW_CHARS = 300
+MAX_REVIEWS = 30
+FULL_REVIEW_CHARS = 800
 PAGE_CHARS = 20000
 PER_PAGE_TIMEOUT_S = 90
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -41,6 +43,7 @@ class InspectRequest(BaseModel):
         max_length=MAX_FOCUS,
         description="Features to look for, e.g. 'підлокітники', 'підголовник', 'гарантія'",
     )
+    reviews: int = Field(default=0, ge=0, le=MAX_REVIEWS, description="Full reviews to return per page")
 
 
 class ReviewSample(BaseModel):
@@ -64,6 +67,7 @@ class ProductSummary(BaseModel):
     rating_count: int | None = None
     reviews_on_page: int = 0
     review_samples: list[ReviewSample] = Field(default_factory=list)
+    reviews: list[ReviewSample] = Field(default_factory=list)
     specs: list[str] = Field(default_factory=list)
     focus_snippets: list[str] = Field(default_factory=list)
     description: str = ""
@@ -104,7 +108,7 @@ def _review_samples(reviews: list[ReviewData]) -> list[ReviewSample]:
     return [ReviewSample(rating=r.rating, text=" ".join(r.text.split())[:REVIEW_CHARS]) for r in picks]
 
 
-def summarize(page: PageContent, focus: list[str]) -> ProductSummary:
+def summarize(page: PageContent, focus: list[str], reviews: int = 0) -> ProductSummary:
     if not page.ok:
         return ProductSummary(url=page.url, ok=False, error=page.error or f"HTTP {page.status}")
     stems = _focus_stems(focus)
@@ -146,6 +150,11 @@ def summarize(page: PageContent, focus: list[str]) -> ProductSummary:
         rating_count=page.rating_count,
         reviews_on_page=len(page.reviews),
         review_samples=_review_samples(page.reviews),
+        reviews=[
+            ReviewSample(rating=r.rating, text=" ".join(r.text.split())[:FULL_REVIEW_CHARS])
+            for r in page.reviews[:reviews]
+            if r.text.strip()
+        ],
         specs=specs[:MAX_SPECS],
         focus_snippets=snippets,
         description="" if page.specs else " ".join(text.split())[:DESCRIPTION_CHARS],
@@ -156,7 +165,7 @@ class InspectService:
     def __init__(self, pages: PageService) -> None:
         self._pages = pages
 
-    async def _one(self, url: str, focus: list[str]) -> ProductSummary:
+    async def _one(self, url: str, focus: list[str], reviews: int) -> ProductSummary:
         try:
             page = await asyncio.wait_for(
                 self._pages.open(PageRequest(url=url, max_chars=PAGE_CHARS)), PER_PAGE_TIMEOUT_S
@@ -168,12 +177,12 @@ class InspectService:
         except Exception as exc:
             log.warning("inspect_page_failed", url=url, error=f"{type(exc).__name__}: {exc}")
             return ProductSummary(url=url, ok=False, error=type(exc).__name__)
-        return summarize(page, focus)
+        return summarize(page, focus, reviews)
 
     async def inspect(self, request: InspectRequest) -> InspectAnswer:
         with request_scope() as (trace_id, ledger):
             urls = list(dict.fromkeys(request.urls))
-            products = await asyncio.gather(*(self._one(url, request.focus) for url in urls))
+            products = await asyncio.gather(*(self._one(url, request.focus, request.reviews) for url in urls))
             return InspectAnswer(
                 products=list(products), total_cost_usd=float(ledger.total), trace_id=trace_id
             )

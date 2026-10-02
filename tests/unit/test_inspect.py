@@ -131,3 +131,14 @@ def test_snippets_skip_headings_markup_and_repeats_of_specs() -> None:
         "Гарантія. 12 місяців.",
         "Підголовник регулюється по висоті на 5 см і по куту нахилу, фіксується в трьох положеннях.",
     ]
+
+
+def test_full_reviews_on_request() -> None:
+    reviews = [
+        ReviewData(text=f"Відгук {n}. " + "Деталі. " * 100, rating=float(n % 5 + 1)) for n in range(40)
+    ]
+    summary = summarize(page(reviews=reviews), [], reviews=25)
+    assert len(summary.reviews) == 25
+    assert all(len(r.text) <= 800 for r in summary.reviews)
+    assert summary.reviews_on_page == 40
+    assert summarize(page(reviews=reviews), []).reviews == []
