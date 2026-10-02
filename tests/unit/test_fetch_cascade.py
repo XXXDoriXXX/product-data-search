@@ -54,11 +54,18 @@ def make_client(
     fetchers: dict[int, ScriptedFetcher],
     start_level: int = 1,
     robots: RobotsPolicy | None = None,
+    block_retries: int = 0,
 ) -> CascadeFetchClient:
     registry = DomainRegistry(
         [
             DomainConfig(
-                domain="shop.ua", source_type="top_retailer", start_level=start_level, rps=1000, burst=100
+                domain="shop.ua",
+                source_type="top_retailer",
+                start_level=start_level,
+                rps=1000,
+                burst=100,
+                block_retries=block_retries,
+                block_retry_delay_s=0.01,
             )
         ]
     )
@@ -234,6 +241,33 @@ async def test_single_level_block_does_not_cool_down(redis: fakeredis.FakeAsyncR
     await client.fetch(FetchRequest(url="https://shop.ua/a"))
     second = await client.fetch(FetchRequest(url="https://shop.ua/b"))
     assert second.ok
+
+
+async def test_challenge_is_retried_on_the_same_level_when_the_domain_allows_it(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = ScriptedFetcher(1, [(403, CHALLENGE_HTML), (403, CHALLENGE_HTML), (200, GOOD_HTML)])
+    client = make_client(redis, {1: l1}, block_retries=2)
+    result = await client.fetch(FetchRequest(url="https://shop.ua/a"))
+    assert result.ok
+    assert len(l1.calls) == 3
+    assert [a["outcome"] for a in result.attempts] == ["blocked", "blocked", "ok"]
+    assert not await FetchMetrics(redis).is_blocked("shop.ua")
+
+
+async def test_block_retries_stop_after_the_configured_count(redis: fakeredis.FakeAsyncRedis) -> None:
+    l1 = ScriptedFetcher(1, [(403, CHALLENGE_HTML)])
+    client = make_client(redis, {1: l1}, block_retries=1)
+    result = await client.fetch(FetchRequest(url="https://shop.ua/a"))
+    assert result.blocked
+    assert len(l1.calls) == 2
+
+
+async def test_not_found_is_not_retried(redis: fakeredis.FakeAsyncRedis) -> None:
+    l1 = ScriptedFetcher(1, [(404, GOOD_HTML)])
+    client = make_client(redis, {1: l1}, block_retries=2)
+    await client.fetch(FetchRequest(url="https://shop.ua/a"))
+    assert len(l1.calls) == 1
 
 
 async def test_background_crawl_does_not_consume_the_interactive_rate_budget(

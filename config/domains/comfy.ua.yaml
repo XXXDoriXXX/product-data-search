@@ -3,6 +3,7 @@ source_type: top_retailer
 display_name: Comfy
 start_level: 1
 max_level: 1
+block_retries: 2
 rps: 0.5
 burst: 2
 sitemaps:

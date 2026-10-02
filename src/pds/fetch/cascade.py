@@ -94,6 +94,8 @@ class CascadeFetchClient:
         rps = config.rps if config else DEFAULT_RPS
         burst = config.burst if config else DEFAULT_BURST
         levels = await self._plan_levels(request, domain)
+        retries = config.block_retries if config and levels and request.allow_escalation else 0
+        levels = levels + [levels[-1]] * retries if retries else levels
         proxy = self._proxy.session_for(domain)
         cookies = await self._cookies.load(domain, proxy.session_id)
         if (
@@ -108,7 +110,9 @@ class CascadeFetchClient:
         attempts: list[dict[str, object]] = []
         last: FetchResult | None = None
         total_cost = 0.0
-        for level in levels:
+        for index, level in enumerate(levels):
+            if index and levels[index - 1] == level and config is not None:
+                await asyncio.sleep(config.block_retry_delay_s * index)
             fetcher = self._fetchers[level]
             use_cookies = cookies if level == COOKIE_REUSE_LEVEL else None
             try:

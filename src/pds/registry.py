@@ -19,6 +19,8 @@ class DomainConfig(BaseModel):
     path_prefix: str | None = None
     start_level: int = 1
     max_level: int = 3
+    block_retries: int = 0
+    block_retry_delay_s: float = 3.0
     rps: float = 0.5
     burst: int = 2
     sitemaps: list[str] = Field(default_factory=list)
