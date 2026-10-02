@@ -148,5 +148,5 @@
       Перевірено там: GT Racer B-30 — 21 пропозиція з 19 магазинів, $0. Інші сервіси сервера не зачеплено.
 - [x] Ключ доступу: `API_KEYS` у `.env` — без ключа все, крім `/healthz`, відповідає 401; MCP читає
       `PDS_API_URL`/`PDS_API_KEY`. На сервері ключ у `~/pds/.env` (600), API слухає `0.0.0.0:8793` для тунелю.
-- [x] Віддалений MCP `https://search.dehimik.org/mcp` (streamable HTTP, той самий ключ).
+- [x] Віддалений MCP `https://search.dehimik.org/mcp` (streamable HTTP, той самий ключ); для конекторів Claude без заголовків — секретна адреса `/mcp/<ключ>`, логи доступу вимкнено.
 - [x] Публічна адреса `https://search.dehimik.org` (Cloudflare Tunnel → `192.168.1.70:8793`): без ключа 401, з ключем MCP працює (GT Racer B-30 — 22 пропозиції).
