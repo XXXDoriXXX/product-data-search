@@ -8,7 +8,7 @@ from tests.integration.test_orchestrator import fetch_fixtures, make_container
 
 from pds.api.main import create_app
 from pds.db.session import Database
-from pds.mcp_server import ApiBackend
+from pds.mcp_server import USER_AGENT, ApiBackend
 from pds.service.container import Container
 
 pytestmark = pytest.mark.db
@@ -34,6 +34,10 @@ async def client_for(container: Container, api_keys: str) -> AsyncIterator[httpx
         ) as client,
     ):
         yield client
+
+
+async def _remember(captured: list[httpx.Request], request: httpx.Request) -> None:
+    captured.append(request)
 
 
 def basic(password: str) -> str:
@@ -71,6 +75,11 @@ async def test_mcp_backend_sends_the_key(container: Container) -> None:
         backend = ApiBackend("http://test", client=client, api_key=KEY)
         with pytest.raises(ValueError, match="invalid request"):
             await backend.post("/v1/fetch_page", {"url": "http://127.0.0.1:6379/"})
+        captured: list[httpx.Request] = []
+        client.event_hooks["request"].append(lambda request: _remember(captured, request))
+        with pytest.raises(ValueError, match="invalid request"):
+            await backend.post("/v1/fetch_page", {"url": "http://127.0.0.1:6379/"})
+        assert captured[-1].headers["user-agent"] == USER_AGENT
         anonymous = ApiBackend("http://test", client=client)
         with pytest.raises(httpx.HTTPStatusError):
             await anonymous.post("/v1/fetch_page", {"url": "http://127.0.0.1:6379/"})

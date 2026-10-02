@@ -51,6 +51,9 @@ ModelArg = Annotated[str, Field(description="Model code as written by the user, 
 RefreshArg = Annotated[bool, Field(description="Ignore cached data and search the web again (slower)")]
 
 
+USER_AGENT = "product-data-search-mcp/0.1"
+
+
 class ApiBackend:
     def __init__(
         self,
@@ -60,7 +63,9 @@ class ApiBackend:
         api_key: str | None = None,
     ) -> None:
         self._client = client or httpx.AsyncClient(base_url=base_url, timeout=timeout_s)
-        self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self._headers = {"User-Agent": USER_AGENT}
+        if api_key:
+            self._headers["Authorization"] = f"Bearer {api_key}"
 
     async def get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         response = await self._client.get(
