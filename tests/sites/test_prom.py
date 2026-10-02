@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pds.domain import Availability, Intent
+from pds.domain import Availability, Intent, PriceKind
 from pds.identity.matcher import CandidateEvidence, decide_identity
 from pds.identity.normalizer import normalize_model
 from pds.mocks import FixtureFetchClient
@@ -167,8 +167,17 @@ async def test_keyword_search_returns_all_listings_with_seller_and_city() -> Non
     assert homart.price == Decimal("1150")
     assert homart.availability == Availability.IN_STOCK
     assert homart.city == "Львівська область"
-    assert "продавець: 99% позитивних з 1899 відгуків" in homart.details
+    assert (homart.seller_positive_percent, homart.seller_reviews) == (99, 1899)
+    assert "продавець" not in homart.details
     assert listings[0].price == Decimal("1990")
-    assert "стара ціна 3980 грн" in listings[0].details
+    assert listings[0].old_price == Decimal("3980")
+    assert all(item.price_kind == PriceKind.EXACT for item in listings)
+    rated = [item for item in listings if item.rating is not None]
+    assert rated
+    assert all(item.rating_count for item in rated)
+    assert all(item.rating is None or item.rating <= 5 for item in listings)
+    wholesale = [item for item in listings if "опт від" in item.details]
+    assert wholesale
+    assert all(item.price_kind == PriceKind.EXACT for item in wholesale)
     assert any(item.availability == Availability.ON_ORDER for item in listings)
     assert len(await ADAPTER.keyword_search("крісло офісне", fetch, 5)) == 5

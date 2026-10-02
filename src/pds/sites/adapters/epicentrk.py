@@ -337,25 +337,30 @@ def listing_condition(title: str) -> str:
 
 def listing_details(item: dict[str, Any]) -> str:
     facts: list[str] = []
-    rating, count = item.get("rating"), item.get("commentsCount")
-    if rating and count:
-        facts.append(f"рейтинг {rating} ({count} відгуків)")
     for prop in item.get("properties") or []:
         if isinstance(prop, dict) and prop.get("name") and prop.get("values"):
             facts.append(f"{_clean(prop['name'])}: {_clean(prop['values'])}")
     return "; ".join(facts[:MAX_DETAILS])
 
 
+def listing_rating(item: dict[str, Any]) -> tuple[float | None, int | None]:
+    rating, count = item.get("rating"), item.get("commentsCount")
+    return (float(rating), int(count)) if rating and count else (None, None)
+
+
 def search_listing(item: dict[str, Any]) -> Listing | None:
     title = _clean(item.get("nameUa") or item.get("name"))
     if not item.get("url") or not title:
         return None
+    rating, rating_count = listing_rating(item)
     return Listing(
         title=title,
         url=ua_url(str(item["url"])),
         domain="epicentrk.ua",
         shop=MARKETPLACE_SHOP if item.get("seller") == MARKETPLACE_SELLER else SHOP_NAME,
         price=parse_price(item.get("price")),
+        rating=rating,
+        rating_count=rating_count,
         availability=availability(item.get("availabilityStatus")),
         condition=listing_condition(title),
         details=listing_details(item),
@@ -365,12 +370,15 @@ def search_listing(item: dict[str, Any]) -> Listing | None:
 def product_listing(url: str, params: dict[str, Any]) -> Listing:
     title = _clean(params.get("nameUa") or params.get("name"))
     offer = product_offer(url, params, title)
+    rating, rating_count = listing_rating(params)
     return Listing(
         title=title,
         url=url,
         domain="epicentrk.ua",
         shop=offer.shop or SHOP_NAME,
         price=offer.price,
+        rating=rating,
+        rating_count=rating_count,
         availability=offer.availability,
         condition=listing_condition(title),
         details=listing_details(params),

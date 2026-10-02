@@ -182,7 +182,8 @@ async def test_keyword_search_returns_all_category_listings() -> None:
     assert first.details.startswith("Бренд: Центр Меблів; Вид: операторське крісло")
     marketplace = next(item for item in listings if "Bonro B810" in item.title)
     assert marketplace.shop == "Маркетплейс Епіцентр К"
-    assert marketplace.details.startswith("рейтинг 3.8 (4 відгуків); Бренд: Bonro")
+    assert marketplace.details.startswith("Бренд: Bonro")
+    assert (marketplace.rating, marketplace.rating_count) == (3.8, 4)
     assert len(await ADAPTER.keyword_search("крісло офісне", fetch, 20)) == 20
 
 

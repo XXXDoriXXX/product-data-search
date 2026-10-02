@@ -2,7 +2,7 @@ import html
 import json
 import re
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urljoin
 
 from lxml import html as lxml_html
@@ -365,8 +365,17 @@ def merge_records(primary: ExtractedRecord, *others: ExtractedRecord | None) -> 
     return merged
 
 
-def product_listings(tree: HtmlElement, url: str) -> list[tuple[str, str, OfferData | None, str]]:
-    found: list[tuple[str, str, OfferData | None, str]] = []
+class ListedProduct(NamedTuple):
+    name: str
+    url: str
+    offer: OfferData | None
+    rating: float | None = None
+    rating_count: int | None = None
+    brand: str = ""
+
+
+def product_listings(tree: HtmlElement, url: str) -> list[ListedProduct]:
+    found: list[ListedProduct] = []
     seen: set[str] = set()
     nodes = json_ld_nodes(tree)
     nodes += [n["item"] for n in nodes if isinstance(n.get("item"), dict)]
@@ -388,17 +397,21 @@ def product_listings(tree: HtmlElement, url: str) -> list[tuple[str, str, OfferD
             continue
         seen.add(link)
         rating = _dict(node.get("aggregateRating"))
-        details = []
-        if rating.get("ratingValue"):
-            details.append(f"рейтинг {rating.get('ratingValue')}")
-        if rating.get("reviewCount") or rating.get("ratingCount"):
-            details.append(f"відгуків {rating.get('reviewCount') or rating.get('ratingCount')}")
-        brand = _text_of(node.get("brand"))
-        if brand:
-            details.append(brand)
-        found.append((name, link, offer, "; ".join(details)))
+        count = _float(rating.get("reviewCount") or rating.get("ratingCount"))
+        found.append(
+            ListedProduct(
+                name=name,
+                url=link,
+                offer=offer,
+                rating=_float(rating.get("ratingValue")),
+                rating_count=int(count) if count else None,
+                brand=_text_of(node.get("brand")) or "",
+            )
+        )
     if not found:
         microdata = record_from_microdata(tree, url)
         if microdata is not None and microdata.title:
-            found.append((microdata.title, url, microdata.offers[0] if microdata.offers else None, ""))
+            found.append(
+                ListedProduct(microdata.title, url, microdata.offers[0] if microdata.offers else None)
+            )
     return found

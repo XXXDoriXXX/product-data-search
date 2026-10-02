@@ -187,16 +187,18 @@ class RozetkaAdapter(SiteAdapter):
         if tree is None:
             return []
         listings = []
-        for name, link, offer, details in product_listings(tree, url)[:limit]:
+        for item in product_listings(tree, url)[:limit]:
             listings.append(
                 Listing(
-                    title=name,
-                    url=link,
+                    title=item.name,
+                    url=item.url,
                     domain=self.domain,
                     shop="Rozetka",
-                    price=offer.price if offer else None,
-                    availability=offer.availability if offer else Availability.UNKNOWN,
-                    details=details,
+                    price=item.offer.price if item.offer else None,
+                    rating=item.rating,
+                    rating_count=item.rating_count,
+                    availability=item.offer.availability if item.offer else Availability.UNKNOWN,
+                    details=item.brand,
                 )
             )
         return listings
@@ -231,6 +233,8 @@ class RozetkaAdapter(SiteAdapter):
                     domain=self.domain,
                     shop=data.shop if data and data.shop else "Rozetka",
                     price=data.price if data else None,
+                    rating=record.rating_value,
+                    rating_count=record.rating_count,
                     availability=data.availability if data else Availability.UNKNOWN,
                     condition=data.condition if data else "new",
                     details=" / ".join(record.breadcrumbs[-2:]),

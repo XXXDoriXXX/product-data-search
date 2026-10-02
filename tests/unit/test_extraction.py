@@ -372,13 +372,13 @@ def test_product_listings_reads_item_lists_and_single_products() -> None:
     tree = parse_html(category)
     assert tree is not None
     items = product_listings(tree, "https://shop.ua/catalog/chairs")
-    assert [(name, url) for name, url, _, _ in items] == [
+    assert [(item.name, item.url) for item in items] == [
         ("Крісло офісне A", "https://shop.ua/p/a"),
         ("Крісло офісне B", "https://shop.ua/p/b"),
     ]
-    assert items[0][2] is not None
-    assert str(items[0][2].price) == "2999"
-    assert items[1][3] == "рейтинг 4.7; відгуків 12"
+    assert items[0].offer is not None
+    assert str(items[0].offer.price) == "2999"
+    assert (items[1].rating, items[1].rating_count) == (4.7, 12)
 
 
 def test_product_listings_skip_category_summaries_and_unescape_names() -> None:
@@ -390,6 +390,6 @@ def test_product_listings_skip_category_summaries_and_unescape_names() -> None:
     ]</script></head><body></body></html>"""
     tree = parse_html(page)
     assert tree is not None
-    assert [name for name, _, _, _ in product_listings(tree, "https://shop.ua/c/chairs")] == [
+    assert [item.name for item in product_listings(tree, "https://shop.ua/c/chairs")] == [
         "Крісло комп'ютерне"
     ]

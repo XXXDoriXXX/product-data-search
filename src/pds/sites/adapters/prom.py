@@ -11,6 +11,7 @@ from pds.domain import (
     Intent,
     Listing,
     OfferData,
+    PriceKind,
     ReviewData,
     SearchHit,
     SpecItem,
@@ -199,23 +200,63 @@ def _number(value: object) -> str:
 
 def listing_details(product: dict[str, Any]) -> str:
     facts: list[str] = []
-    counters = product.get("productOpinionCounters") or {}
-    if not counters.get("count"):
-        counters = (product.get("model") or {}).get("counters") or {}
-    if counters.get("rating") and counters.get("count"):
-        facts.append(f"рейтинг {_number(counters['rating'])} ({counters['count']} відгуків)")
-    price, discounted = real_price(product.get("price")), real_price(product.get("discountedPrice"))
-    if price is not None and discounted is not None and discounted < price:
-        facts.append(f"стара ціна {_number(price)} грн")
-    stats = (product.get("company") or {}).get("opinionStats") or {}
-    if stats.get("opinionTotal") and stats.get("opinionPositivePercent") is not None:
-        facts.append(
-            f"продавець: {stats.get('opinionPositivePercent')}% позитивних з {stats['opinionTotal']} відгуків"
-        )
+    for tier in product.get("wholesalePrices") or []:
+        price = real_price(tier.get("price")) if isinstance(tier, dict) else None
+        if price is not None and tier.get("minimumOrderQuantity"):
+            facts.append(f"опт від {_number(tier['minimumOrderQuantity'])} шт: {_number(price)} грн")
+            break
     presence = _clean((product.get("catalogPresence") or {}).get("title"))
     if presence:
         facts.append(presence)
-    return "; ".join(facts[:4])
+    return "; ".join(facts)
+
+
+def product_counters(product: dict[str, Any]) -> tuple[float | None, int | None]:
+    counters = product.get("productOpinionCounters") or {}
+    if not counters.get("count"):
+        counters = (product.get("model") or {}).get("counters") or {}
+    if not counters.get("rating") or not counters.get("count"):
+        return None, None
+    return float(counters["rating"]), int(counters["count"])
+
+
+def seller_stats(product: dict[str, Any]) -> tuple[float | None, int | None]:
+    stats = (product.get("company") or {}).get("opinionStats") or {}
+    if not stats.get("opinionTotal") or stats.get("opinionPositivePercent") is None:
+        return None, None
+    return float(stats["opinionPositivePercent"]), int(stats["opinionTotal"])
+
+
+def price_kind(product: dict[str, Any]) -> PriceKind:
+    if "wholesale" in (product.get("sellingType") or {}):
+        return PriceKind.WHOLESALE
+    return PriceKind.FROM if product.get("priceFrom") else PriceKind.EXACT
+
+
+def listing(product: dict[str, Any], title: str, url: str, fallback_shop: str) -> Listing:
+    company = product.get("company") or {}
+    price = real_price(product.get("discountedPrice") or product.get("price"))
+    original = real_price(product.get("price"))
+    rating, rating_count = product_counters(product)
+    seller_percent, seller_reviews = seller_stats(product)
+    return Listing(
+        title=title,
+        url=url,
+        domain="prom.ua",
+        shop=_clean(company.get("name")) or fallback_shop,
+        price=price,
+        currency=str(product.get("priceCurrency") or "UAH"),
+        old_price=original if price is not None and original is not None and original > price else None,
+        price_kind=price_kind(product),
+        rating=rating,
+        rating_count=rating_count,
+        seller_positive_percent=seller_percent,
+        seller_reviews=seller_reviews,
+        availability=availability(product),
+        condition=condition(title, []),
+        city=_clean(company.get("regionName")) or None,
+        details=listing_details(product),
+    )
 
 
 def parse_card(url: str, product: dict[str, Any], opinions: list[dict[str, Any]]) -> ExtractedRecord:
@@ -306,21 +347,8 @@ class PromAdapter(SiteAdapter):
             title = _clean(product.get("name"))
             if not product.get("id") or not title:
                 continue
-            company = product.get("company") or {}
-            listings.append(
-                Listing(
-                    title=title,
-                    url=product_url(product["id"], product.get("urlText") or ""),
-                    domain=self.domain,
-                    shop=_clean(company.get("name")) or self.domain,
-                    price=real_price(product.get("discountedPrice") or product.get("price")),
-                    currency=str(product.get("priceCurrency") or "UAH"),
-                    availability=availability(product),
-                    condition=condition(title, []),
-                    city=_clean(company.get("regionName")) or None,
-                    details=listing_details(product),
-                )
-            )
+            url = product_url(product["id"], product.get("urlText") or "")
+            listings.append(listing(product, title, url, self.domain))
         return listings[:limit]
 
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:

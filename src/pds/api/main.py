@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from decimal import Decimal
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -81,9 +82,18 @@ def create_app(settings: Settings | None = None, container: Container | None = N
 
     @app.get("/v1/search_listings", response_model=ListingsAnswer)
     async def search_listings(
-        q: str, used: bool = False, city: str | None = None, limit: int = 40
+        q: str,
+        used: bool = False,
+        city: str | None = None,
+        limit: int = 40,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
     ) -> ListingsAnswer:
-        return await services().listings.search(ListingsQuery(query=q, used=used, city=city, limit=limit))
+        return await services().listings.search(
+            ListingsQuery(
+                query=q, used=used, city=city, limit=limit, min_price=min_price, max_price=max_price
+            )
+        )
 
     @app.post("/v1/fetch_page", response_model=PageContent)
     async def fetch_page(body: PageRequest) -> PageContent:

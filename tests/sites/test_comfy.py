@@ -121,7 +121,11 @@ async def test_keyword_search_reads_search_page_state() -> None:
     assert first.availability == Availability.IN_STOCK
     assert first.condition == "new"
     assert "Максимальне завантаження: 6 кг" in first.details
-    assert "рейтинг 4.4 (67 відгуків)" in first.details
+    assert (first.rating, first.rating_count) == (4.4, 67)
+    assert "рейтинг" not in first.details
+    discounted = [item for item in listings if item.old_price is not None]
+    assert discounted
+    assert all(item.price is not None and item.old_price > item.price for item in discounted)
 
 
 async def test_keyword_search_reads_catalogsearch_list() -> None:

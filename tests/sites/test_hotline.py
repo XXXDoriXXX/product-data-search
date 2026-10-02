@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from pds.domain import Availability, FetchRequest, Intent
+from pds.domain import Availability, FetchRequest, Intent, PriceKind
 from pds.identity.matcher import CandidateEvidence, decide_identity
 from pds.identity.normalizer import normalize_model
 from pds.mocks import FixtureFetchClient
@@ -134,9 +134,9 @@ async def test_keyword_search_returns_all_products_with_offer_summary() -> None:
     assert first.url == "https://hotline.ua/ua/bt-stiralnye-i-sushilnye-mashiny/lg-f2y2ns3we/"
     assert first.price == Decimal("15644")
     assert first.availability == Availability.IN_STOCK
-    assert first.details.startswith(
-        "53 пропозицій від 15644 до 18725 грн; завантаження білизни під час прання: 6 кг"
-    )
+    assert first.price_kind == PriceKind.FROM
+    assert first.offers_count == 53
+    assert first.details.startswith("ціни від 15644 до 18725 грн; завантаження білизни під час прання: 6 кг")
     titles = [item.title for item in listings]
     assert "Прально-сушильна машина автоматична LG F2R9FC2E" in titles
     assert len(await ADAPTER.keyword_search("пральна машина", fetch, 20)) == 20

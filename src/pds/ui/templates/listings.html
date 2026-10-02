@@ -1,12 +1,39 @@
 {% set answer = listings %}
+{% macro money(value, currency="UAH") -%}
+{{ "{:,.0f}".format(value).replace(",", " ") }} {{ "грн" if currency == "UAH" else currency }}
+{%- endmacro %}
+{% macro price_cell(item) -%}
+{% if item.price is not none %}{% if item.price_kind == "from" %}від {% endif %}{{ money(item.price, item.currency) }}{% else %}—{% endif %}
+{% if item.old_price is not none %}<div class="meta"><s>{{ money(item.old_price, item.currency) }}</s></div>{% endif %}
+{% if item.price_kind == "wholesale" %}<div class="meta">лише опт</div>{% endif %}
+{% if item.negotiable %}<div class="meta">торг</div>{% endif %}
+{%- endmacro %}
+{% macro link(item) -%}
+{% if item.url.startswith("https://") or item.url.startswith("http://") %}<a href="{{ item.url }}" target="_blank" rel="noreferrer noopener">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}
+{%- endmacro %}
+{% macro row(item) -%}
+<tr>
+  <td>{{ link(item) }}
+    {% if item.details %}<div class="meta">{{ item.details }}</div>{% endif %}
+    <div class="meta"><a href="/ui/page?url={{ item.url | urlencode }}" target="_blank">відкрити через сервіс</a></div></td>
+  <td class="num">{{ price_cell(item) }}</td>
+  <td>{{ "б/у" if item.condition == "used" else "нове" }}</td>
+  <td>{{ availability.get(item.availability, item.availability) }}{% if item.offers_count %}<div class="meta">{{ item.offers_count }} пропозицій</div>{% endif %}</td>
+  <td>{% if item.rating is not none %}★ {{ "%.1f"|format(item.rating) }}{% if item.rating_count %} <span class="meta">({{ item.rating_count }})</span>{% endif %}{% endif %}</td>
+  <td>{{ item.shop }} <span class="meta">{{ item.domain }}{% if item.city %} · {{ item.city }}{% endif %}</span>
+    {% if item.seller_positive_percent is not none %}<div class="meta">продавець: {{ "%.0f"|format(item.seller_positive_percent) }}% з {{ item.seller_reviews }} відгуків</div>{% endif %}</td>
+</tr>
+{%- endmacro %}
 <section class="card">
   <h2>Товари за запитом «{{ answer.query.query }}»</h2>
   <p class="meta"><span class="pill warn">без перевірки моделі</span>
   Пошук за словами в назві на сайтах з адаптерами і в інших магазинах, знайдених вебпошуком
   (перевірено сторінок: {{ answer.web_pages_checked }}). Сервіс не перевіряє, що це той самий товар, і не зберігає
   ці дані як перевірені факти. «Відкрити через сервіс» показує сторінку так, як її отримує агент.</p>
+  <p class="meta">Рейтинг ★ — оцінка товару покупцями. «Продавець: N%» — оцінка магазину на маркетплейсі, не товару.</p>
   <div class="summary" style="margin-top:12px">
-    <div><span class="meta">Знайдено</span><strong>{{ answer.listings|length }}</strong></div>
+    <div><span class="meta">Моделей у кількох магазинах</span><strong>{{ answer.products|length }}</strong></div>
+    <div><span class="meta">Інших оголошень</span><strong>{{ answer.listings|length }}</strong></div>
     {% for domain, count in answer.sites.items() %}
     <div><span class="meta">{{ "інші магазини (веб)" if domain == "web" else domain }}</span><strong>{{ count }}</strong></div>
     {% endfor %}
@@ -15,24 +42,29 @@
   </div>
   {% for domain, error in answer.errors.items() %}<p class="error">{{ domain }}: не вдалося отримати результати ({{ error }})</p>{% endfor %}
 </section>
-{% if answer.listings %}
+{% for card in answer.products %}
 <section class="card scroll">
+  <h3>{{ card.brand }} {{ card.model }}
+    <span class="meta">· {{ card.shops }} магаз.
+    {% if card.min_price is not none %}· нове {{ money(card.min_price) }}{% if card.max_price != card.min_price %} – {{ money(card.max_price) }}{% endif %}{% endif %}
+    {% if card.used_min_price is not none %}· б/у від {{ money(card.used_min_price) }}{% endif %}
+    {% if card.rating is not none %}· ★ {{ "%.1f"|format(card.rating) }} ({{ card.rating_count }}){% endif %}</span></h3>
+  <p class="meta">{{ card.title }} ·
+    <a href="/?brand={{ card.brand | urlencode }}&model={{ card.model | urlencode }}" hx-get="/ui/search?brand={{ card.brand | urlencode }}&model={{ card.model | urlencode }}&intent=offers" hx-target="#results">шукати всі магазини, включно з малими</a></p>
   <table>
-    <tr><th>Назва</th><th class="num">Ціна</th><th>Стан</th><th>Наявність</th><th>Місто</th><th>Продавець</th></tr>
-    {% for item in answer.listings %}
-    <tr>
-      <td>{% if item.url.startswith("https://") or item.url.startswith("http://") %}<a href="{{ item.url }}" target="_blank" rel="noreferrer noopener">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}
-        {% if item.details %}<div class="meta">{{ item.details }}</div>{% endif %}
-        <div class="meta"><a href="/ui/page?url={{ item.url | urlencode }}" target="_blank">відкрити через сервіс</a></div></td>
-      <td class="num">{% if item.price is not none %}{{ "{:,.0f}".format(item.price).replace(",", " ") }} {{ "грн" if item.currency == "UAH" else item.currency }}{% else %}—{% endif %}</td>
-      <td>{{ "б/у" if item.condition == "used" else "нове" }}</td>
-      <td>{{ availability.get(item.availability, item.availability) }}</td>
-      <td>{{ item.city or "" }}</td>
-      <td>{{ item.shop }} <span class="meta">{{ item.domain }}</span></td>
-    </tr>
-    {% endfor %}
+    <tr><th>Назва</th><th class="num">Ціна</th><th>Стан</th><th>Наявність</th><th>Рейтинг</th><th>Продавець</th></tr>
+    {% for item in card.offers %}{{ row(item) }}{% endfor %}
   </table>
 </section>
-{% else %}
-<section class="card"><p>Нічого не знайдено. Спробуйте інші слова або приберіть фільтр міста чи «б/у».</p></section>
+{% endfor %}
+{% if answer.listings %}
+<section class="card scroll">
+  {% if answer.products %}<h3>Інші оголошення</h3>{% endif %}
+  <table>
+    <tr><th>Назва</th><th class="num">Ціна</th><th>Стан</th><th>Наявність</th><th>Рейтинг</th><th>Продавець</th></tr>
+    {% for item in answer.listings %}{{ row(item) }}{% endfor %}
+  </table>
+</section>
+{% elif not answer.products %}
+<section class="card"><p>Нічого не знайдено. Спробуйте інші слова або приберіть фільтр міста, ціни чи «б/у».</p></section>
 {% endif %}

@@ -119,7 +119,9 @@ async def test_keyword_search_reads_listing_cards() -> None:
     assert hisense.price == Decimal("16999")
     assert hisense.availability == Availability.IN_STOCK
     assert hisense.condition == "new"
-    assert hisense.details == "рейтинг 4.9 (38 відгуків); стара ціна 18799 ₴; безкоштовна доставка"
+    assert (hisense.rating, hisense.rating_count) == (4.9, 38)
+    assert hisense.old_price == Decimal("18799")
+    assert hisense.details == "безкоштовна доставка"
 
 
 async def test_keyword_search_falls_back_to_autocomplete() -> None:
@@ -131,4 +133,4 @@ async def test_keyword_search_falls_back_to_autocomplete() -> None:
     assert listings[0].title == "Холодильник SAMSUNG RB38C676ES9/UA"
     assert listings[0].price == Decimal("32299")
     assert listings[0].availability == Availability.IN_STOCK
-    assert listings[0].details == "стара ціна 34899 ₴"
+    assert listings[0].old_price == Decimal("34899")

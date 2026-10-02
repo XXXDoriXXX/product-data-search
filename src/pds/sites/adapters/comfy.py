@@ -1,5 +1,6 @@
 import json
 import re
+from decimal import Decimal
 from typing import Any, ClassVar
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -164,10 +165,20 @@ def listing_details(item: dict[str, Any]) -> str:
         for a in item.get("topAttributes") or []
         if a.get("label") and a.get("value")
     ][:KEYWORD_ATTRIBUTES]
-    reviews = item.get("reviews") or {}
-    if reviews.get("rating") and reviews.get("count"):
-        facts.append(f"рейтинг {reviews['rating']} ({reviews['count']} відгуків)")
     return "; ".join(facts)
+
+
+def listing_rating(item: dict[str, Any]) -> tuple[float | None, int | None]:
+    reviews = item.get("reviews") or {}
+    if not reviews.get("rating") or not reviews.get("count"):
+        return None, None
+    return float(reviews["rating"]), int(reviews["count"])
+
+
+def old_price(product: dict[str, Any], current: Decimal | None) -> Decimal | None:
+    prices = ((product.get("buybox") or {}).get("offer") or {}).get("price") or product.get("prices") or {}
+    regular = parse_price(prices.get("price"))
+    return regular if current is not None and regular is not None and regular > current else None
 
 
 def parse_listing(item: dict[str, Any]) -> Listing | None:
@@ -178,12 +189,17 @@ def parse_listing(item: dict[str, Any]) -> Listing | None:
     url = product_url(str(path))
     shop = shop_name({}, item)
     offer = buybox_offer(url, item, shop)
+    price = offer.price if offer else None
+    rating, rating_count = listing_rating(item)
     return Listing(
         title=name,
         url=url,
         domain="comfy.ua",
         shop=shop,
-        price=offer.price if offer else None,
+        price=price,
+        old_price=old_price(item, price),
+        rating=rating,
+        rating_count=rating_count,
         availability=offer.availability if offer else Availability.UNKNOWN,
         condition="used" if is_not_new(name) else "new",
         details=listing_details(item),

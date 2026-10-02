@@ -67,11 +67,7 @@ def parse_listing(item: dict[str, Any]) -> Listing | None:
         return None
     price = parse_price(item.get("price"))
     old = parse_price(item.get("price_discount"))
-    facts = [" ".join(str(item.get("desc_small_ua") or item.get("desc_small") or "").split())]
-    if item.get("total_mark") and item.get("comments_number"):
-        facts.append(f"рейтинг {item['total_mark']} ({item['comments_number']} відгуків)")
-    if old and price and old > price:
-        facts.append(f"стара ціна {old:.0f} ₴")
+    rated = bool(item.get("total_mark") and item.get("comments_number"))
     lowered = title.lower()
     return Listing(
         title=title,
@@ -79,9 +75,12 @@ def parse_listing(item: dict[str, Any]) -> Listing | None:
         domain="eldorado.ua",
         shop="Eldorado",
         price=price,
+        old_price=old if old and price and old > price else None,
+        rating=float(item["total_mark"]) if rated else None,
+        rating_count=int(item["comments_number"]) if rated else None,
         availability=SELL_STATUS.get(str(item.get("sell_status") or ""), Availability.UNKNOWN),
         condition="used" if any(marker in lowered for marker in USED_MARKERS) else "new",
-        details="; ".join(f for f in facts if f),
+        details=" ".join(str(item.get("desc_small_ua") or item.get("desc_small") or "").split()),
     )
 
 

@@ -130,6 +130,12 @@ class ExtractedRecord(BaseModel):
     page_text: str = ""
 
 
+class PriceKind(StrEnum):
+    EXACT = "exact"
+    FROM = "from"
+    WHOLESALE = "wholesale"
+
+
 class Listing(BaseModel):
     title: str
     url: str
@@ -137,6 +143,14 @@ class Listing(BaseModel):
     shop: str
     price: Decimal | None = None
     currency: str = "UAH"
+    old_price: Decimal | None = None
+    price_kind: PriceKind = PriceKind.EXACT
+    negotiable: bool = False
+    offers_count: int | None = None
+    rating: float | None = None
+    rating_count: int | None = None
+    seller_positive_percent: float | None = None
+    seller_reviews: int | None = None
     availability: Availability = Availability.UNKNOWN
     condition: str = "new"
     city: str | None = None

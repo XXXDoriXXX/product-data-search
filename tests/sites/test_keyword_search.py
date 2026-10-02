@@ -3,10 +3,17 @@ from decimal import Decimal
 
 import fakeredis
 
-from pds.domain import Availability, SearchHit
+from pds.domain import Availability, Listing, PriceKind, SearchHit
 from pds.mocks import FixtureFetchClient, StaticSearchProvider
 from pds.registry import get_domain_registry
-from pds.service.listings import ListingSearchService, ListingsQuery, WebListings, is_relevant, query_stems
+from pds.service.listings import (
+    ListingSearchService,
+    ListingsQuery,
+    WebListings,
+    is_relevant,
+    price_matches,
+    query_stems,
+)
 from pds.sites.adapters.allo import ADAPTER as ALLO
 from pds.sites.adapters.allo import search_url as allo_search_url
 from pds.sites.adapters.olx import ADAPTER as OLX
@@ -45,6 +52,19 @@ async def test_olx_keyword_search_returns_priced_listings_without_personal_data(
     assert any(item.condition == "used" for item in listings)
     assert any(item.price is not None and item.city for item in listings)
     assert all("user" not in item.details.lower() for item in listings)
+    assert sum(item.negotiable for item in listings) == 8
+    assert all(item.negotiable is False or item.price is not None for item in listings)
+
+
+async def test_olx_previous_price_becomes_old_price() -> None:
+    query = "пральна машина Bosch WAN28263UA"
+    fetch = FixtureFetchClient(
+        {keyword_url(query, 0, KEYWORD_PAGE_SIZE): fixture_text("olx.ua", "search_wan28263ua.json.gz")}
+    )
+    listings = await OLX.keyword_search(query, fetch, 50)
+    discounted = [item for item in listings if item.old_price is not None]
+    assert discounted
+    assert all(item.price is not None and item.old_price > item.price for item in discounted)
 
 
 async def test_allo_keyword_search_reads_listing_state() -> None:
@@ -83,6 +103,28 @@ async def test_listing_service_filters_by_words_condition_and_caches() -> None:
     assert all(item.condition == "used" for item in used.listings)
     assert all(item.city is None or "Київ" in item.city for item in used.listings)
     assert all(isinstance(item.price, Decimal | None) for item in used.listings)
+
+
+async def test_price_filter_keeps_one_item_prices_inside_the_range() -> None:
+    service = ListingSearchService(
+        get_adapter_registry(), get_domain_registry(), fixtures(), fakeredis.FakeAsyncRedis()
+    )
+    answer = await service.search(ListingsQuery(query=QUERY, min_price=Decimal(500), max_price=Decimal(1500)))
+    found = answer.listings + [offer for card in answer.products for offer in card.offers]
+    assert found
+    assert all(item.price is not None and 500 <= item.price <= 1500 for item in found)
+    assert all(item.price_kind != PriceKind.WHOLESALE for item in found)
+
+
+def test_wholesale_and_unpriced_listings_fail_any_price_filter() -> None:
+    bounded = ListingsQuery(query=QUERY, max_price=Decimal(3500))
+    wholesale = Listing(
+        title="t", url="u", domain="d", shop="s", price=Decimal(100), price_kind=PriceKind.WHOLESALE
+    )
+    unpriced = Listing(title="t", url="u", domain="d", shop="s")
+    assert not price_matches(bounded, wholesale)
+    assert not price_matches(bounded, unpriced)
+    assert price_matches(ListingsQuery(query=QUERY), unpriced)
 
 
 CATEGORY_PAGE = (

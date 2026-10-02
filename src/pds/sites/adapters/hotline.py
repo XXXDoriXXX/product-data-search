@@ -10,6 +10,7 @@ from pds.domain import (
     Intent,
     Listing,
     OfferData,
+    PriceKind,
     ReviewData,
     SearchHit,
     SpecItem,
@@ -164,9 +165,8 @@ def parse_product(url: str, state: dict[str, Any]) -> ExtractedRecord | None:
 def listing_details(item: dict[str, Any]) -> str:
     facts: list[str] = []
     low, high = parse_price(item.get("minPrice")), parse_price(item.get("maxPrice"))
-    if item.get("offerCount") and low is not None:
-        spread = f"від {low} до {high} грн" if high is not None and high > low else f"{low} грн"
-        facts.append(f"{item['offerCount']} пропозицій {spread}")
+    if high is not None and low is not None and high > low:
+        facts.append(f"ціни від {low} до {high} грн")
     for spec in item.get("techShortSpecificationsList") or []:
         if isinstance(spec, dict) and spec.get("key") and spec.get("value"):
             facts.append(f"{_text(spec['key'])}: {_text(spec['value'])}")
@@ -188,6 +188,8 @@ def search_listing(item: dict[str, Any]) -> Listing | None:
         domain="hotline.ua",
         shop=SHOP,
         price=parse_price(item.get("minPrice")),
+        price_kind=PriceKind.FROM if int(item.get("offerCount") or 0) > 1 else PriceKind.EXACT,
+        offers_count=int(item["offerCount"]) if item.get("offerCount") else None,
         availability=Availability.IN_STOCK if item.get("offerCount") else Availability.UNKNOWN,
         condition="used" if USED_RE.search(title) else "new",
         details=listing_details(item),

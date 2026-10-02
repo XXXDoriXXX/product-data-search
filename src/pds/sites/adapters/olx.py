@@ -236,6 +236,9 @@ class OlxAdapter(SiteAdapter):
                 continue
             seen.add(item.get("id"))
             data = offer(item)
+            price = price_param(item)
+            previous = parse_price(price.get("previous_value"))
+            discounted = data.price is not None and previous is not None and previous > data.price
             listings.append(
                 Listing(
                     title=_clean(item.get("title")),
@@ -244,6 +247,8 @@ class OlxAdapter(SiteAdapter):
                     shop=SHOP_NAME,
                     price=data.price,
                     currency=data.currency,
+                    old_price=previous if discounted else None,
+                    negotiable=bool(price.get("negotiable")) and data.price is not None,
                     availability=data.availability,
                     condition=data.condition,
                     city=data.city,

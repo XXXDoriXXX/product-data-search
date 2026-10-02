@@ -1,5 +1,7 @@
 import html
+import re
 import time
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
 
@@ -103,6 +105,11 @@ def _blank(value: str | None) -> str | None:
     return value.strip() if value and value.strip() else None
 
 
+def _amount(value: str | None) -> Decimal | None:
+    digits = re.sub(r"[^\d]", "", value or "")
+    return Decimal(digits) if digits else None
+
+
 def build_ui_router(
     products: ProductService, listings: ListingSearchService, pages: PageService
 ) -> APIRouter:
@@ -125,6 +132,8 @@ def build_ui_router(
         in_stock: Annotated[bool, Query()] = False,
         refresh: Annotated[bool, Query()] = False,
         mode: Annotated[str, Query()] = "model",
+        min_price: Annotated[str | None, Query()] = None,
+        max_price: Annotated[str | None, Query()] = None,
     ) -> HTMLResponse:
         context: dict[str, object] = {"availability": AVAILABILITY_LABELS}
         if mode == "any":
@@ -134,7 +143,13 @@ def build_ui_router(
                 return TEMPLATES.TemplateResponse(request, "results.html", context)
             started = time.monotonic()
             context["listings"] = await listings.search(
-                ListingsQuery(query=text, used=intent == Intent.USED, city=_blank(city))
+                ListingsQuery(
+                    query=text,
+                    used=intent == Intent.USED,
+                    city=_blank(city),
+                    min_price=_amount(min_price),
+                    max_price=_amount(max_price),
+                )
             )
             context["elapsed"] = time.monotonic() - started
             return TEMPLATES.TemplateResponse(request, "listings.html", context)

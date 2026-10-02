@@ -10,7 +10,7 @@ import httpx
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
-from pds.domain import Availability, FetchRequest, FetchResult, Listing, SearchHit
+from pds.domain import Availability, FetchRequest, FetchResult, Listing, PriceKind, SearchHit
 from pds.extract.structured import parse_html, product_listings
 from pds.fetch.base import FetchClient
 from pds.observability import get_logger, record_cost, request_scope
@@ -19,6 +19,7 @@ from pds.search.base import ProviderUnavailable, SearchProvider
 from pds.search.budget import BudgetLedger
 from pds.search.discovery import SKIPPED_EXTENSIONS, SKIPPED_HOSTS
 from pds.search.urls import canonical_url
+from pds.service.cards import ProductCard, group_listings
 from pds.sites.registry import AdapterRegistry
 
 log = get_logger(__name__)
@@ -42,12 +43,15 @@ class ListingsQuery(BaseModel):
     used: bool = Field(default=False, description="Only second-hand listings")
     city: str | None = Field(default=None, description="City to prefer, e.g. 'Київ'")
     limit: int = Field(default=80, ge=1, le=200)
+    min_price: Decimal | None = Field(default=None, ge=0, description="Lowest price for one item, UAH")
+    max_price: Decimal | None = Field(default=None, ge=0, description="Highest price for one item, UAH")
 
 
 class ListingsAnswer(BaseModel):
     query: ListingsQuery
     verified: bool = False
     note: str = UNVERIFIED_NOTE
+    products: list[ProductCard] = Field(default_factory=list)
     listings: list[Listing]
     sites: dict[str, int]
     errors: dict[str, str] = Field(default_factory=dict)
@@ -72,6 +76,16 @@ def is_relevant(stems: list[str], title: str) -> bool:
     lowered = title.lower()
     matched = sum(1 for stem in stems if stem in lowered)
     return matched >= math.ceil(len(stems) * MATCH_SHARE)
+
+
+def price_matches(query: ListingsQuery, item: Listing) -> bool:
+    if query.min_price is None and query.max_price is None:
+        return True
+    if item.price is None or item.price_kind == PriceKind.WHOLESALE:
+        return False
+    if query.min_price is not None and item.price < query.min_price:
+        return False
+    return query.max_price is None or item.price <= query.max_price
 
 
 async def _no_web() -> tuple[list[Listing], int]:
@@ -153,18 +167,21 @@ class WebListings:
             return []
         domain = domain_of(page.final_url or url)
         listings = []
-        for name, link, offer, details in product_listings(tree, page.final_url or url):
+        for item in product_listings(tree, page.final_url or url):
+            offer = item.offer
             listings.append(
                 Listing(
-                    title=name,
-                    url=link,
+                    title=item.name,
+                    url=item.url,
                     domain=domain,
                     shop=(offer.shop if offer and offer.shop else domain),
                     price=offer.price if offer else None,
                     currency=offer.currency if offer else "UAH",
+                    rating=item.rating,
+                    rating_count=item.rating_count,
                     availability=offer.availability if offer else Availability.UNKNOWN,
                     condition=offer.condition if offer else "new",
-                    details=details,
+                    details=item.brand,
                 )
             )
         return listings
@@ -246,13 +263,16 @@ class ListingSearchService:
                     if is_relevant(stems, item.title)
                     and (not query.used or item.condition == "used")
                     and (not query.city or not item.city or query.city.lower() in item.city.lower())
+                    and price_matches(query, item)
                 ]
                 sites[domain] = len(kept)
                 listings.extend(kept)
             listings.sort(key=_sort_key)
+            products, rest = group_listings(listings[: query.limit])
             answer = ListingsAnswer(
                 query=query,
-                listings=listings[: query.limit],
+                products=products,
+                listings=sorted(rest, key=_sort_key),
                 web_pages_checked=web_pages,
                 sites=sites,
                 errors=errors,
@@ -265,6 +285,7 @@ class ListingSearchService:
                 "listings_search_done",
                 query=query.query,
                 listings=len(answer.listings),
+                products=len(answer.products),
                 sites=sites,
                 latency_ms=int((time.monotonic() - started) * 1000),
             )

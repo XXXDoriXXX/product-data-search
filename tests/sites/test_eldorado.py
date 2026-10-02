@@ -118,9 +118,10 @@ async def test_keyword_search_maps_collection_to_listings() -> None:
     assert electrolux.price == Decimal("16299")
     assert electrolux.availability == Availability.IN_STOCK
     assert electrolux.condition == "new"
-    assert electrolux.details == "6кг/1200об/хв/14/інверторний/378мм; стара ціна 17299 ₴"
+    assert electrolux.details == "6кг/1200об/хв/14/інверторний/378мм"
+    assert electrolux.old_price == Decimal("17299")
     whirlpool = next(item for item in listings if item.title == "Пральна машина WHIRLPOOL WRSB 7259 WB UA")
-    assert "рейтинг 5 (8 відгуків)" in whirlpool.details
+    assert (whirlpool.rating, whirlpool.rating_count) == (5.0, 8)
     assert len(await ADAPTER.keyword_search("пральна машина", fetch, 5)) == 5
 
 

@@ -33,8 +33,14 @@ How to use:
    cached answers cost about zero.
 5. For any other product (no model code: furniture, dishes, clothes, used goods) call `search_listings`:
    it searches OLX, Rozetka, Prom, Epicentr, Allo, Comfy, Foxtrot, Eldorado, Moyo, Hotline and shops found
-   by web search, and returns many raw listings (title, price, condition, city, url). Pick promising ones and
-   open them with `fetch_page` to read specs, seller details and reviews, then compare and choose yourself.
+   by web search. `products` groups offers of the same brand and model code from different shops into one
+   card (like Hotline); `listings` holds everything that could not be grouped. Use `min_price`/`max_price`
+   for a budget. `price` is what one buyer pays now; `old_price` is the crossed-out price; `price_kind`
+   "from" is the lowest of several offers, "wholesale" is a bulk-only price; `negotiable` means the seller
+   accepts bargaining. `rating`/`rating_count` rate the product; `seller_positive_percent`/`seller_reviews`
+   rate the seller on a marketplace and say nothing about the product. To find every shop for a card,
+   including small shops, call `find_offers` with the card's brand and model. Open promising pages with
+   `fetch_page` to read specs and reviews, then compare and choose yourself.
    `fetch_page` opens any public URL from a Ukrainian IP past bot protection; use it for any page you cannot
    open directly.
 """
@@ -179,9 +185,19 @@ def build_server(backend: ApiBackend) -> MCPServer:
         used: Annotated[bool, Field(description="Only second-hand listings")] = False,
         city: Annotated[str | None, Field(description="City, e.g. 'Київ'")] = None,
         limit: Annotated[int, Field(description="Maximum listings", ge=1, le=100)] = 40,
+        min_price: Annotated[float | None, Field(description="Lowest price for one item, UAH", ge=0)] = None,
+        max_price: Annotated[float | None, Field(description="Highest price for one item, UAH", ge=0)] = None,
     ) -> ListingsAnswer:
         data = await backend.get(
-            "/v1/search_listings", {"q": query, "used": used, "city": city, "limit": limit}
+            "/v1/search_listings",
+            {
+                "q": query,
+                "used": used,
+                "city": city,
+                "limit": limit,
+                "min_price": min_price,
+                "max_price": max_price,
+            },
         )
         return ListingsAnswer.model_validate(data)
 

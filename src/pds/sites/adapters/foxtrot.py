@@ -1,5 +1,6 @@
 import html
 import re
+from decimal import Decimal
 from typing import Any, ClassVar
 from urllib.parse import quote, urljoin, urlsplit
 
@@ -56,9 +57,14 @@ def _condition(title: str) -> str:
     return "used" if any(marker in lowered for marker in USED_MARKERS) else "new"
 
 
-def _old_price(value: object) -> list[str]:
+def _old_price(value: object, current: Decimal | None) -> Decimal | None:
     old = parse_price(value)
-    return [f"стара ціна {old} ₴"] if old else []
+    return old if old is not None and current is not None and old > current else None
+
+
+def _count(text: str) -> int | None:
+    digits = re.search(r"\d+", text)
+    return int(digits.group()) if digits else None
 
 
 def parse_card(card: HtmlElement) -> Listing | None:
@@ -66,23 +72,20 @@ def parse_card(card: HtmlElement) -> Listing | None:
     title = " ".join((card.get("data-title") or "").split()) or _text(_first(card, ".product-card__title"))
     if link is None or not link.get("href") or not title:
         return None
-    facts: list[str] = []
-    rating = _text(_first(card, ".product-rate span"))
-    if rating:
-        reviews = _text(_first(card, ".product-reviews-text"))
-        facts.append(f"рейтинг {rating} ({reviews})" if reviews else f"рейтинг {rating}")
-    facts += _old_price(_text(_first(card, ".price--old")))
-    if card.cssselect(".free-delivery"):
-        facts.append("безкоштовна доставка")
+    rating = parse_price(_text(_first(card, ".product-rate span")))
+    price = parse_price(card.get("data-price")) or parse_price(_text(_first(card, ".price--current")))
     return Listing(
         title=title,
         url=urljoin(BASE_URL, str(link.get("href"))),
         domain="foxtrot.com.ua",
         shop=SHOP,
-        price=parse_price(card.get("data-price")) or parse_price(_text(_first(card, ".price--current"))),
+        price=price,
+        old_price=_old_price(_text(_first(card, ".price--old")), price),
+        rating=float(rating) if rating else None,
+        rating_count=_count(_text(_first(card, ".product-reviews-text"))) if rating else None,
         availability=availability_from(card.get("data-variant")),
         condition=_condition(title),
-        details="; ".join(facts),
+        details="безкоштовна доставка" if card.cssselect(".free-delivery") else "",
     )
 
 
@@ -90,15 +93,16 @@ def parse_suggestion(item: dict[str, Any]) -> Listing | None:
     title = " ".join(str(item.get("title") or "").split())
     if not title or not item.get("url"):
         return None
+    price = parse_price(item.get("price"))
     return Listing(
         title=title,
         url=urljoin(BASE_URL, str(item["url"])),
         domain="foxtrot.com.ua",
         shop=SHOP,
-        price=parse_price(item.get("price")),
+        price=price,
+        old_price=_old_price(item.get("priceOld"), price),
         availability=availability_from(item.get("isAvailable")),
         condition=_condition(title),
-        details="; ".join(_old_price(item.get("priceOld"))),
     )
 
 

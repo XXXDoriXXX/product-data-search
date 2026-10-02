@@ -21,6 +21,8 @@
         </select>
       </label>
       <label>Місто<input type="text" name="city" placeholder="Київ"></label>
+      <label>Ціна від, грн<input type="text" inputmode="numeric" name="min_price" placeholder="0"></label>
+      <label>Ціна до, грн<input type="text" inputmode="numeric" name="max_price" placeholder="3500"></label>
       <label class="inline"><input type="checkbox" name="in_stock" value="true"> лише в наявності</label>
       <label class="inline"><input type="checkbox" name="refresh" value="true"> шукати заново</label>
       <div><button class="primary" type="submit">Шукати</button> <span id="spinner" class="meta">шукаю… перший запит по моделі триває 5–60 с</span></div>
