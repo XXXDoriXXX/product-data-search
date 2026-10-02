@@ -65,6 +65,12 @@ def test_build_queries_are_unique_and_bounded() -> None:
     assert len(queries) == len(set(queries)) <= 4
 
 
+def test_exact_phrase_keeps_the_separators_shops_write() -> None:
+    queries = build_queries(normalize_model("B-710", "GT Racer"), Intent.OFFERS)
+    assert queries[0] == 'GT Racer "B-710"'
+    assert queries[1] == "GT Racer B-710 ціна купити"
+
+
 def test_parse_sitemap_index_and_urlset() -> None:
     index = b"""<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
       <sitemap><loc>https://shop.ua/sitemap-products-1.xml</loc></sitemap></sitemapindex>"""

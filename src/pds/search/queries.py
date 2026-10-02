@@ -1,5 +1,5 @@
 from pds.domain import Intent
-from pds.identity.normalizer import ModelId
+from pds.identity.normalizer import ModelId, compact
 
 INTENT_WORDS: dict[Intent, list[str]] = {
     Intent.SPECS: ["характеристики"],
@@ -24,7 +24,9 @@ def build_queries(model: ModelId, intent: Intent, max_queries: int = 4) -> list[
         if query and query not in queries:
             queries.append(query)
 
-    add(f'{brand} "{model.core}"')
+    head = shown.split("/", 1)[0].strip()
+    phrase = head if compact(head) == model.core else model.core
+    add(f'{brand} "{phrase}"')
     for word in INTENT_WORDS.get(intent, []):
         add(f"{brand} {shown} {word}")
     if shown.replace(" ", "") != model.core:
