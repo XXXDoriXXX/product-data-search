@@ -64,6 +64,17 @@ docker compose up -d postgres redis searxng && make migrate
 uv run pds-api
 ```
 
+## Сервер
+
+`deploy/docker-compose.server.yml` доповнює основний compose для спільного сервера: Postgres, Redis і SearXNG
+не публікують портів назовні, кожен контейнер має ліміт пам'яті й ротацію логів, API слухає лише
+`127.0.0.1:8793` (змінюється через `PDS_API_BIND` і `PDS_API_PORT`).
+
+```bash
+git archive --format=tar.gz -o /tmp/pds.tgz HEAD
+docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d --build
+```
+
 ## Команди
 
 | Команда | Що робить |

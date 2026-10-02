@@ -1,0 +1,39 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  postgres:
+    ports: !reset []
+    logging: *logging
+    mem_limit: 768m
+
+  redis:
+    ports: !reset []
+    logging: *logging
+    mem_limit: 256m
+
+  searxng:
+    ports: !reset []
+    logging: *logging
+    mem_limit: 384m
+
+  migrate:
+    logging: *logging
+    mem_limit: 512m
+
+  api:
+    ports: !override
+      - "${PDS_API_BIND:-127.0.0.1}:${PDS_API_PORT:-8793}:8000"
+    logging: *logging
+    mem_limit: 1g
+
+  worker:
+    logging: *logging
+    mem_limit: 2560m
+
+  sitemaps:
+    logging: *logging
+    mem_limit: 512m
