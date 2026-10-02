@@ -10,8 +10,8 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from pds.db.models import Base
-from pds.db.session import Database
+from picklens.db.models import Base
+from picklens.db.session import Database
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"

@@ -9,16 +9,16 @@ import pytest
 from sqlalchemy import select
 from tests.conftest import TEST_DATABASE_URL
 
-from pds.api.main import create_app
-from pds.config import Settings
-from pds.db.models import PendingTask, RequestLog
-from pds.db.session import Database
-from pds.domain import Intent, SearchHit, Verdict
-from pds.llm.base import IdentityAnswer
-from pds.mocks import FixtureFetchClient, ScriptedLLMProvider, StaticSearchProvider
-from pds.service.container import Container, build_container
-from pds.service.schemas import ProductQuery
-from pds.sites.adapters.rozetka import CHARACTERISTIC_API, COMMENTS_API, MAIN_API, SEARCH_API, api_url
+from picklens.api.main import create_app
+from picklens.config import Settings
+from picklens.db.models import PendingTask, RequestLog
+from picklens.db.session import Database
+from picklens.domain import Intent, SearchHit, Verdict
+from picklens.llm.base import IdentityAnswer
+from picklens.mocks import FixtureFetchClient, ScriptedLLMProvider, StaticSearchProvider
+from picklens.service.container import Container, build_container
+from picklens.service.schemas import ProductQuery
+from picklens.sites.adapters.rozetka import CHARACTERISTIC_API, COMMENTS_API, MAIN_API, SEARCH_API, api_url
 
 pytestmark = pytest.mark.db
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"

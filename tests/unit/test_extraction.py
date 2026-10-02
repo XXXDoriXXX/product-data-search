@@ -7,14 +7,14 @@ import httpx
 import pytest
 import respx
 
-from pds.domain import Availability, Verdict
-from pds.extract.attributes import get_attribute_catalog, parse_number
-from pds.extract.generic import EXTRACTION_SCHEMA, extract_structured, is_sufficient, record_from_payload
-from pds.extract.markdown import relevant_markdown
-from pds.extract.structured import parse_html, product_listings
-from pds.extract.values import availability_from, parse_price
-from pds.llm.base import IdentityQuestion
-from pds.llm.providers import (
+from picklens.domain import Availability, Verdict
+from picklens.extract.attributes import get_attribute_catalog, parse_number
+from picklens.extract.generic import EXTRACTION_SCHEMA, extract_structured, is_sufficient, record_from_payload
+from picklens.extract.markdown import relevant_markdown
+from picklens.extract.structured import parse_html, product_listings
+from picklens.extract.values import availability_from, parse_price
+from picklens.llm.base import IdentityQuestion
+from picklens.llm.providers import (
     AgentProvider,
     AnthropicProvider,
     GeminiProvider,

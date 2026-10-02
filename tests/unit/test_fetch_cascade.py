@@ -4,15 +4,15 @@ import fakeredis
 import pytest
 from tests.unit.test_robots import RobotsFetcher
 
-from pds.config import Settings
-from pds.domain import FetchRequest, FetchResult
-from pds.fetch.base import HarvestedCookies, ProxySession
-from pds.fetch.blocking import detect_block
-from pds.fetch.cascade import CascadeFetchClient
-from pds.fetch.proxy import DirectProxy, RotatingResidentialProxy, StaticProxyPool
-from pds.fetch.robots import RobotsPolicy
-from pds.fetch.state import CookieStore, FetchMetrics, RedisRateLimiter
-from pds.registry import DomainConfig, DomainRegistry
+from picklens.config import Settings
+from picklens.domain import FetchRequest, FetchResult
+from picklens.fetch.base import HarvestedCookies, ProxySession
+from picklens.fetch.blocking import detect_block
+from picklens.fetch.cascade import CascadeFetchClient
+from picklens.fetch.proxy import DirectProxy, RotatingResidentialProxy, StaticProxyPool
+from picklens.fetch.robots import RobotsPolicy
+from picklens.fetch.state import CookieStore, FetchMetrics, RedisRateLimiter
+from picklens.registry import DomainConfig, DomainRegistry
 
 GOOD_HTML = "<html><head><title>ok</title></head><body>" + "x" * 2000 + "</body></html>"
 CHALLENGE_HTML = "<html><head><title>Just a moment...</title></head><body>cf_chl_opt</body></html>"
@@ -202,7 +202,7 @@ def test_rotating_proxy_keeps_sticky_session_until_marked_bad() -> None:
 
 async def test_cascade_refuses_urls_disallowed_by_robots(redis: fakeredis.FakeAsyncRedis) -> None:
 
-    from pds.fetch.robots import RobotsPolicy
+    from picklens.fetch.robots import RobotsPolicy
 
     l1 = ScriptedFetcher(1, [(200, GOOD_HTML)])
     client = make_client(redis, {1: l1})

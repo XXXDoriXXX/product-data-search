@@ -1,4 +1,4 @@
-from pds.ui.routes import spec_label, spec_value
+from picklens.ui.routes import spec_label, spec_value
 
 
 def test_ui_formats_canonical_labels_units_and_flags() -> None:

@@ -5,8 +5,8 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from pds.config import Settings
-from pds.db.models import (
+from picklens.config import Settings
+from picklens.db.models import (
     AttributeFact,
     GroundTruth,
     IdentityJudgment,
@@ -15,12 +15,12 @@ from pds.db.models import (
     ReviewItem,
     SourceTrust,
 )
-from pds.db.session import Database
-from pds.extract.attributes import get_attribute_catalog
-from pds.resolve.service import ResolutionService
-from pds.resolve.trust import get_trust_priors
-from pds.review.routes import build_review_router
-from pds.review.service import ReviewError, ReviewService
+from picklens.db.session import Database
+from picklens.extract.attributes import get_attribute_catalog
+from picklens.resolve.service import ResolutionService
+from picklens.resolve.trust import get_trust_priors
+from picklens.review.routes import build_review_router
+from picklens.review.service import ReviewError, ReviewService
 
 pytestmark = pytest.mark.db
 NOW = datetime(2026, 9, 27, 12, tzinfo=UTC)

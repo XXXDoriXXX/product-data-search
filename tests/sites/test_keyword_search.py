@@ -5,11 +5,11 @@ from decimal import Decimal
 import fakeredis
 import pytest
 
-from pds.domain import Availability, Listing, PriceKind, SearchHit
-from pds.fetch.base import FetchClient
-from pds.mocks import FixtureFetchClient, StaticSearchProvider
-from pds.registry import get_domain_registry
-from pds.service.listings import (
+from picklens.domain import Availability, Listing, PriceKind, SearchHit
+from picklens.fetch.base import FetchClient
+from picklens.mocks import FixtureFetchClient, StaticSearchProvider
+from picklens.registry import get_domain_registry
+from picklens.service.listings import (
     ALTERNATIVE_LIMIT,
     MAX_ALTERNATIVES,
     PER_SITE_LIMIT,
@@ -21,14 +21,14 @@ from pds.service.listings import (
     query_terms,
     relevance,
 )
-from pds.sites.adapters.allo import ADAPTER as ALLO
-from pds.sites.adapters.allo import search_url as allo_search_url
-from pds.sites.adapters.olx import ADAPTER as OLX
-from pds.sites.adapters.olx import KEYWORD_PAGE_SIZE, keyword_url
-from pds.sites.adapters.rozetka import ADAPTER as ROZETKA
-from pds.sites.adapters.rozetka import MAIN_API, SEARCH_API, api_url
-from pds.sites.base import SiteAdapter
-from pds.sites.registry import AdapterRegistry, get_adapter_registry
+from picklens.sites.adapters.allo import ADAPTER as ALLO
+from picklens.sites.adapters.allo import search_url as allo_search_url
+from picklens.sites.adapters.olx import ADAPTER as OLX
+from picklens.sites.adapters.olx import KEYWORD_PAGE_SIZE, keyword_url
+from picklens.sites.adapters.rozetka import ADAPTER as ROZETKA
+from picklens.sites.adapters.rozetka import MAIN_API, SEARCH_API, api_url
+from picklens.sites.base import SiteAdapter
+from picklens.sites.registry import AdapterRegistry, get_adapter_registry
 from tests.sites.helpers import fixture_text
 
 QUERY = "крісло офісне"
@@ -303,7 +303,7 @@ class SlowShop(SiteAdapter):
 async def test_a_slow_alternative_keeps_what_the_site_already_returned(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("pds.service.listings.SITE_BUDGET_S", 0.5)
+    monkeypatch.setattr("picklens.service.listings.SITE_BUDGET_S", 0.5)
     shop = SlowShop()
     service = ListingSearchService(
         AdapterRegistry([shop]), get_domain_registry(), FixtureFetchClient({}), fakeredis.FakeAsyncRedis()

@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from pds.domain import Availability, FetchRequest, FetchResult, Intent
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.samsung import ADAPTER, card_url, model_codes
+from picklens.domain import Availability, FetchRequest, FetchResult, Intent
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.samsung import ADAPTER, card_url, model_codes
 from tests.sites.helpers import fixture_client, fixture_text
 
 DOMAIN = "samsung.com"

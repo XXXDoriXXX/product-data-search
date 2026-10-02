@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from pds.domain import Intent
-from pds.identity.normalizer import normalize_model
-from pds.search.providers import parse_brave, parse_searxng, parse_serper
-from pds.search.queries import build_queries
-from pds.search.sitemap_crawler import parse_sitemap, parse_yml_feed, url_model_token
-from pds.search.urls import canonical_url, dedupe_hits, dedupe_key
+from picklens.domain import Intent
+from picklens.identity.normalizer import normalize_model
+from picklens.search.providers import parse_brave, parse_searxng, parse_serper
+from picklens.search.queries import build_queries
+from picklens.search.sitemap_crawler import parse_sitemap, parse_yml_feed, url_model_token
+from picklens.search.urls import canonical_url, dedupe_hits, dedupe_key
 
 
 def load(fixtures_dir: Path, name: str) -> dict[str, object]:

@@ -23,4 +23,4 @@ COPY data ./data
 RUN uv sync --frozen --no-dev --extra browser
 
 EXPOSE 8000
-CMD ["pds-api"]
+CMD ["picklens-api"]

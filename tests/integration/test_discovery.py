@@ -7,17 +7,17 @@ import httpx
 import pytest
 import respx
 
-from pds.config import Settings, get_settings
-from pds.db.session import Database
-from pds.domain import Intent, SearchHit
-from pds.identity.normalizer import ModelId, normalize_model
-from pds.mocks import FixtureFetchClient, StaticSearchProvider
-from pds.registry import DomainConfig, DomainRegistry
-from pds.resolve.trust import get_trust_priors
-from pds.search.base import ProviderUnavailable
-from pds.search.budget import BudgetLedger, ProviderLimits, ProvidersConfig, SerpCacheStore
-from pds.search.discovery import DiscoveryService
-from pds.search.providers import (
+from picklens.config import Settings, get_settings
+from picklens.db.session import Database
+from picklens.domain import Intent, SearchHit
+from picklens.identity.normalizer import ModelId, normalize_model
+from picklens.mocks import FixtureFetchClient, StaticSearchProvider
+from picklens.registry import DomainConfig, DomainRegistry
+from picklens.resolve.trust import get_trust_priors
+from picklens.search.base import ProviderUnavailable
+from picklens.search.budget import BudgetLedger, ProviderLimits, ProvidersConfig, SerpCacheStore
+from picklens.search.discovery import DiscoveryService
+from picklens.search.providers import (
     BRAVE_URL,
     SERPER_URL,
     BraveProvider,
@@ -25,7 +25,7 @@ from pds.search.providers import (
     SerperProvider,
     UrlIndexProvider,
 )
-from pds.search.sitemap_crawler import SitemapCrawler
+from picklens.search.sitemap_crawler import SitemapCrawler
 
 pytestmark = pytest.mark.db
 

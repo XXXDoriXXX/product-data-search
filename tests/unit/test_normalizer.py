@@ -1,7 +1,7 @@
 import pytest
 
-from pds.identity.gtin import is_valid_gtin, normalize_gtin
-from pds.identity.normalizer import compact, find_model_in_text, fold, model_like_tokens, normalize_model
+from picklens.identity.gtin import is_valid_gtin, normalize_gtin
+from picklens.identity.normalizer import compact, find_model_in_text, fold, model_like_tokens, normalize_model
 
 
 @pytest.mark.parametrize(

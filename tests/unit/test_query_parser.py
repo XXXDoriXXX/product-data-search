@@ -1,7 +1,7 @@
 import pytest
 
-from pds.domain import Intent
-from pds.query.parser import parse_query
+from picklens.domain import Intent
+from picklens.query.parser import parse_query
 
 
 @pytest.mark.parametrize(

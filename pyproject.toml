@@ -1,5 +1,5 @@
 [project]
-name = "product-data-search"
+name = "picklens"
 version = "0.1.0"
 description = "Finds specs, offers and reviews for home appliances on the Ukrainian web and serves them to AI agents over MCP and HTTP"
 readme = "README.md"
@@ -34,12 +34,12 @@ browser = [
 ]
 
 [project.scripts]
-pds-api = "pds.api.main:run"
-pds-worker = "pds.fetch.worker:run"
-pds-mcp = "pds.mcp_server:run"
-pds-sitemaps = "pds.search.sitemap_crawler:run"
-pds-eval = "pds.eval.runner:run"
-pds-golden = "pds.eval.build:run"
+picklens-api = "picklens.api.main:run"
+picklens-worker = "picklens.fetch.worker:run"
+picklens-mcp = "picklens.mcp_server:run"
+picklens-sitemaps = "picklens.search.sitemap_crawler:run"
+picklens-eval = "picklens.eval.runner:run"
+picklens-golden = "picklens.eval.build:run"
 
 [dependency-groups]
 dev = [
@@ -59,7 +59,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pds"]
+packages = ["src/picklens"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -84,7 +84,7 @@ ignore = ["RUF001", "RUF002", "RUF003", "B008"]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
-packages = ["pds"]
+packages = ["picklens"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]

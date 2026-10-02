@@ -1,10 +1,10 @@
 from datetime import UTC, datetime
 
-from pds.domain import ExtractedRecord, FetchRequest, FetchResult, Intent
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.lg import ADAPTER, REVIEWS_API, candidate_urls, category_for
+from picklens.domain import ExtractedRecord, FetchRequest, FetchResult, Intent
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.lg import ADAPTER, REVIEWS_API, candidate_urls, category_for
 from tests.sites.helpers import fixture_client, fixture_text
 
 DOMAIN = "lg.com"

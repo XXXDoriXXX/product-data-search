@@ -3,12 +3,12 @@ from decimal import Decimal
 
 import fakeredis
 
-from pds.domain import OfferData, ReviewData, SpecItem
-from pds.fetch.guard import AddressPolicy
-from pds.mocks import FixtureFetchClient
-from pds.service.inspect import InspectRequest, InspectService, summarize
-from pds.service.pages import PageContent, PageService
-from pds.sites.registry import get_adapter_registry
+from picklens.domain import OfferData, ReviewData, SpecItem
+from picklens.fetch.guard import AddressPolicy
+from picklens.mocks import FixtureFetchClient
+from picklens.service.inspect import InspectRequest, InspectService, summarize
+from picklens.service.pages import PageContent, PageService
+from picklens.sites.registry import get_adapter_registry
 
 LONG_TEXT = (
     "Крісло офісне Nero. Спинка з дихаючої сітки. Підлокітники регулюються по висоті в 2D. "

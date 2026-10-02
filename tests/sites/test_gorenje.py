@@ -1,8 +1,8 @@
-from pds.domain import FetchRequest, Intent
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.gorenje import ADAPTER
+from picklens.domain import FetchRequest, Intent
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.gorenje import ADAPTER
 from tests.sites.helpers import fixture_client
 
 DOMAIN = "ua.gorenje.com"

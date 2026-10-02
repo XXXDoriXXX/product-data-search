@@ -3,13 +3,13 @@ from decimal import Decimal
 
 import pytest
 
-from pds.db.session import Database
-from pds.domain import Availability, ExtractedRecord, OfferData, SourceType, Verdict
-from pds.extract.attributes import get_attribute_catalog
-from pds.identity.matcher import IdentityDecision
-from pds.identity.normalizer import normalize_model
-from pds.kb.embedding import HashingEmbedder
-from pds.kb.repository import KnowledgeBase
+from picklens.db.session import Database
+from picklens.domain import Availability, ExtractedRecord, OfferData, SourceType, Verdict
+from picklens.extract.attributes import get_attribute_catalog
+from picklens.identity.matcher import IdentityDecision
+from picklens.identity.normalizer import normalize_model
+from picklens.kb.embedding import HashingEmbedder
+from picklens.kb.repository import KnowledgeBase
 
 pytestmark = pytest.mark.db
 

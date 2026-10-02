@@ -8,9 +8,11 @@ from mcp.client.stdio import get_default_environment
 
 
 async def main(brand: str, model: str, api_url: str) -> None:
-    key = {"PDS_API_KEY": os.environ["PDS_API_KEY"]} if os.environ.get("PDS_API_KEY") else {}
+    key = {"PICKLENS_API_KEY": os.environ["PICKLENS_API_KEY"]} if os.environ.get("PICKLENS_API_KEY") else {}
     params = StdioServerParameters(
-        command="uv", args=["run", "pds-mcp", "--api-url", api_url], env={**get_default_environment(), **key}
+        command="uv",
+        args=["run", "picklens-mcp", "--api-url", api_url],
+        env={**get_default_environment(), **key},
     )
     async with Client(params, read_timeout_seconds=300) as client:
         tools = sorted(t.name for t in (await client.list_tools()).tools)
@@ -33,7 +35,7 @@ async def main(brand: str, model: str, api_url: str) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Launch pds-mcp over stdio like Claude Code does and call it"
+        description="Launch picklens-mcp over stdio like Claude Code does and call it"
     )
     parser.add_argument("brand")
     parser.add_argument("model")

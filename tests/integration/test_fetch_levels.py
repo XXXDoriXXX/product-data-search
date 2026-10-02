@@ -9,13 +9,13 @@ import fakeredis
 import pytest
 from tests.local_server import HITS, local_server
 
-from pds.domain import FetchRequest
-from pds.fetch.base import HarvestedCookies, ProxySession
-from pds.fetch.guard import AddressPolicy
-from pds.fetch.levels import CurlCffiFetcher, HttpxFetcher, PatchrightFetcher
-from pds.fetch.queue import QueueFetchClient
-from pds.fetch.worker import FetchWorker
-from pds.mocks import FixtureFetchClient
+from picklens.domain import FetchRequest
+from picklens.fetch.base import HarvestedCookies, ProxySession
+from picklens.fetch.guard import AddressPolicy
+from picklens.fetch.levels import CurlCffiFetcher, HttpxFetcher, PatchrightFetcher
+from picklens.fetch.queue import QueueFetchClient
+from picklens.fetch.worker import FetchWorker
+from picklens.mocks import FixtureFetchClient
 
 DIRECT = ProxySession("direct")
 

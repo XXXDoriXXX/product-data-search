@@ -2,12 +2,12 @@ import fakeredis
 import pytest
 from tests.sites.helpers import fixture_text
 
-from pds.domain import FetchRequest, FetchResult
-from pds.fetch.guard import AddressPolicy, UnsafeUrl
-from pds.mocks import FixtureFetchClient
-from pds.service.pages import PageRequest, PageService, ensure_public_url
-from pds.sites.adapters.rozetka import CHARACTERISTIC_API, COMMENTS_API, MAIN_API, api_url
-from pds.sites.registry import get_adapter_registry
+from picklens.domain import FetchRequest, FetchResult
+from picklens.fetch.guard import AddressPolicy, UnsafeUrl
+from picklens.mocks import FixtureFetchClient
+from picklens.service.pages import PageRequest, PageService, ensure_public_url
+from picklens.sites.adapters.rozetka import CHARACTERISTIC_API, COMMENTS_API, MAIN_API, api_url
+from picklens.sites.registry import get_adapter_registry
 
 PUBLIC = {"shop.ua": ["93.184.216.34"], "bt.rozetka.com.ua": ["185.46.8.1"], "internal.ua": ["10.0.0.5"]}
 

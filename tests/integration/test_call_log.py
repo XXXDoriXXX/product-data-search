@@ -7,9 +7,9 @@ from fastapi import FastAPI
 from tests.integration.test_api_auth import INITIALIZE, KEY, MCP_HEADERS
 from tests.integration.test_orchestrator import fetch_fixtures, make_container
 
-from pds.api.main import create_app
-from pds.db.session import Database
-from pds.service.container import Container
+from picklens.api.main import create_app
+from picklens.db.session import Database
+from picklens.service.container import Container
 
 pytestmark = pytest.mark.db
 

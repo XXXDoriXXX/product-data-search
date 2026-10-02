@@ -1132,7 +1132,7 @@ wheels = [
 ]
 
 [[package]]
-name = "product-data-search"
+name = "picklens"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

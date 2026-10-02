@@ -3,11 +3,11 @@
 Стан робіт за етапами. Кожен етап закривається зеленими `make test` і `make lint` та комітом.
 
 ## Етап 1 — Каркас
-- [x] pyproject (uv, Python 3.12), структура `src/pds`, `tests/`
+- [x] pyproject (uv, Python 3.12), структура `src/picklens`, `tests/`
 - [x] docker-compose: Postgres 16 + pgvector + pg_trgm, Redis, SearXNG, api, worker, migrate
-- [x] Налаштування (`pds.config`), JSON-логи з trace_id і обліком вартості (`pds.observability`)
+- [x] Налаштування (`picklens.config`), JSON-логи з trace_id і обліком вартості (`picklens.observability`)
 - [x] Моделі БД і початкова міграція Alembic (розширення, GIN/trgm, HNSW)
-- [x] Protocol-інтерфейси: FetchClient/LevelFetcher/ProxyProvider, SearchProvider, LLMProvider; mock-реалізації в `pds.mocks`
+- [x] Protocol-інтерфейси: FetchClient/LevelFetcher/ProxyProvider, SearchProvider, LLMProvider; mock-реалізації в `picklens.mocks`
 - [x] Конфіги: `config/domains.yaml`, `config/providers.yaml`, `data/source_trust.yaml`
 - [x] Makefile, GitHub Actions CI
 
@@ -29,7 +29,7 @@
 ## Етап 4 — Search layer
 - [x] Канонікалізація і дедуплікація URL (трекінг-параметри, m./www., слеші)
 - [x] Генерація multi-query (точний токен моделі + intent-слова)
-- [x] Провайдери: URL-індекс (sitemap + YML-фіди, щотижневий `pds-sitemaps`), SearXNG (через FetchClient, вимкнення двигунів із CAPTCHA на годину), Brave (без кешу), Serper (gl=ua, hl=uk)
+- [x] Провайдери: URL-індекс (sitemap + YML-фіди, щотижневий `picklens-sitemaps`), SearXNG (через FetchClient, вимкнення двигунів із CAPTCHA на годину), Brave (без кешу), Serper (gl=ua, hl=uk)
 - [x] Місячні бюджети провайдерів у `provider_usage`, SERP-кеш 7 днів (крім Brave), каскад discovery зі зупинкою на «≥3 валідних і є виробник/топ-ритейлер»
 - [x] Site-search адаптери підключено (етап 6), з урахуванням robots.txt
 
@@ -89,7 +89,7 @@
 - Частина моделей-прикладів знята з сайтів виробників (RB38T600FSA, F2J3WS2W, GA-B509SQKL, SMS4HVI33E, WW80T4020EE); у seed-список додано живі моделі (RB38C676ES9/UA, GA-B509SQKM, F2J3WN0W, SMS4IKC62T), щоб точність атрибутів проти виробника була вимірною.
 - Домени з редиректом описуються `aliases` у конфігурації (bosch-home.com.ua → bosch-home.ua).
 - robots.txt перевіряється у фетчері для кожного URL (ADR 0006); значення «●» у характеристиках → yes; «без упаковки» не відкидається фільтром пакування.
-- Усі app-сервіси compose використовують один образ `pds-app` (інакше compose збирав його чотири рази).
+- Усі app-сервіси compose використовують один образ `picklens` (інакше compose збирав його чотири рази).
 - Габарити/вага «в упаковці» не мапляться на габарити товару (`excluded_label_patterns`), HTML у значеннях очищається.
 - Одноджерельні характеристики топ-ритейлера мають впевненість ~0.72 < 0.8 і за правилами йдуть у `disputed_specs` та чергу review.
 - Допуск для літрів — лише абсолютний 1 л: 385 і 390 л — це різні характеристики (брутто/нетто), а не шум.
@@ -123,7 +123,7 @@
 - [x] Живий прогін «крісло офісне» через Docker-стек: 200 товарів з 11 джерел (Hotline 40, OLX 37, Comfy 36, Prom 29,
       Rozetka 23, веб 17, Epicentr 15, Allo 14), 28 вживаних, 4.7 s, $0, без помилок.
 - [x] Знайдено й виправлено: redis-py 8 має тайм-аут сокета 5 s за замовчуванням, тож очікування відповіді fetch-worker
-      (`BLPOP`) у режимі черги обривалося для будь-якого завантаження довше 5 s. Усі клієнти тепер через `pds.redis_client.connect`.
+      (`BLPOP`) у режимі черги обривалося для будь-якого завантаження довше 5 s. Усі клієнти тепер через `picklens.redis_client.connect`.
 - [x] Ліміт частоти домену розділено: 30% — фоновий краулер, 70% — запити агентів; сума не перевищує `rps` з конфігурації,
       і запити агентів не чекають за краулером.
 - [ ] Спільний парсер Nuxt-стану (`sites/js_state.py`) і окремий у `epicentrk.py` — об'єднати.
@@ -147,7 +147,7 @@
       без зовнішніх портів БД/Redis/SearXNG, ліміти пам'яті, ротація логів, API на `127.0.0.1:8793`.
       Перевірено там: GT Racer B-30 — 21 пропозиція з 19 магазинів, $0. Інші сервіси сервера не зачеплено.
 - [x] Ключ доступу: `API_KEYS` у `.env` — без ключа все, крім `/healthz`, відповідає 401; MCP читає
-      `PDS_API_URL`/`PDS_API_KEY`. На сервері ключ у `~/pds/.env` (600), API слухає `0.0.0.0:8793` для тунелю.
+      `PICKLENS_API_URL`/`PICKLENS_API_KEY`. На сервері ключ у `~/pds/.env` (600), API слухає `0.0.0.0:8793` для тунелю.
 - [x] Пошук за словами: релевантність замість відсіву (ADR 0008, доповнення) — «крісло офісне сітка підголовник»
       14 → 200 оголошень з 9 сайтів; «без X» знижує оцінку; однакові оцінки чергуються між магазинами;
       аксесуари й непрацююче — внизу.

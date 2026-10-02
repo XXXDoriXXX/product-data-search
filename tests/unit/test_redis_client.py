@@ -1,5 +1,5 @@
-from pds.config import Settings
-from pds.redis_client import SOCKET_TIMEOUT_S, connect
+from picklens.config import Settings
+from picklens.redis_client import SOCKET_TIMEOUT_S, connect
 
 
 def test_socket_timeout_outlasts_the_longest_fetch_queue_wait() -> None:

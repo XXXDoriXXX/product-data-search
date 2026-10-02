@@ -1,8 +1,8 @@
 import pytest
 from sqlalchemy import select, text
 
-from pds.db.models import Product
-from pds.db.session import Database
+from picklens.db.models import Product
+from picklens.db.session import Database
 
 pytestmark = pytest.mark.db
 

@@ -1,6 +1,6 @@
-from pds.config import get_settings
-from pds.domain import SourceType
-from pds.registry import DomainRegistry, domain_of
+from picklens.config import get_settings
+from picklens.domain import SourceType
+from picklens.registry import DomainRegistry, domain_of
 
 
 def test_registry_resolves_subdomains_and_prefixes() -> None:

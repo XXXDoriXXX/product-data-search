@@ -3,11 +3,11 @@ import asyncio
 import json
 from pathlib import Path
 
-from pds.config import get_settings
-from pds.domain import FetchRequest
-from pds.fetch.factory import build_cascade
-from pds.redis_client import connect
-from pds.registry import get_domain_registry
+from picklens.config import get_settings
+from picklens.domain import FetchRequest
+from picklens.fetch.factory import build_cascade
+from picklens.redis_client import connect
+from picklens.registry import get_domain_registry
 
 
 async def main(urls: list[str], out_dir: Path, min_level: int | None, capture_json: bool) -> None:

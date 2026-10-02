@@ -7,10 +7,10 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from tests.integration.test_orchestrator import fetch_fixtures, make_container
 
-from pds.api.main import create_app
-from pds.db.session import Database
-from pds.mcp_server import USER_AGENT, ApiBackend
-from pds.service.container import Container
+from picklens.api.main import create_app
+from picklens.db.session import Database
+from picklens.mcp_server import USER_AGENT, ApiBackend
+from picklens.service.container import Container
 
 pytestmark = pytest.mark.db
 
@@ -107,7 +107,7 @@ async def test_remote_mcp_endpoint_is_served_behind_the_key(container: Container
             "/mcp", json=INITIALIZE, headers={**MCP_HEADERS, "Authorization": f"Bearer {KEY}"}
         )
         assert allowed.status_code == 200
-        assert "product-data-search" in allowed.text
+        assert "picklens" in allowed.text
         listed = await client.post(
             "/mcp",
             json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
@@ -137,7 +137,7 @@ async def test_connectors_can_put_the_key_in_the_mcp_url(container: Container) -
     async with client_for(container, KEY) as client:
         allowed = await client.post(f"/mcp/{KEY}", json=INITIALIZE, headers=MCP_HEADERS)
         assert allowed.status_code == 200
-        assert "product-data-search" in allowed.text
+        assert "picklens" in allowed.text
         listed = await client.post(
             f"/mcp/{KEY}", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers=MCP_HEADERS
         )

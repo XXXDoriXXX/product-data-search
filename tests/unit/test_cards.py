@@ -1,7 +1,7 @@
 from decimal import Decimal
 
-from pds.domain import Listing, PriceKind
-from pds.service.cards import card_identity, group_listings
+from picklens.domain import Listing, PriceKind
+from picklens.service.cards import card_identity, group_listings
 
 
 def listing(title: str, price: str | None, shop: str = "Shop", **extra: object) -> Listing:

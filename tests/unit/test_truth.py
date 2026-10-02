@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-from pds.extract.attributes import get_attribute_catalog
-from pds.resolve.truth import Fact, TruthParams, resolve_attributes
+from picklens.extract.attributes import get_attribute_catalog
+from picklens.resolve.truth import Fact, TruthParams, resolve_attributes
 
 NOW = datetime(2026, 9, 27, tzinfo=UTC)
 CATALOG = get_attribute_catalog()

@@ -5,10 +5,10 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pds.domain import FetchRequest
-from pds.fetch.base import ProxySession
-from pds.fetch.levels import CurlCffiFetcher, PatchrightFetcher
-from pds.identity.normalizer import compact
+from picklens.domain import FetchRequest
+from picklens.fetch.base import ProxySession
+from picklens.fetch.levels import CurlCffiFetcher, PatchrightFetcher
+from picklens.identity.normalizer import compact
 
 PRICE_KEYS = re.compile(r'"(price|old_price|sell_price|priceValue|amount)"\s*:', re.I)
 SPEC_KEYS = re.compile(r'"(characteristics|options|attributes|specs|properties|params|features)"\s*:', re.I)

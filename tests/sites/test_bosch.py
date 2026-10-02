@@ -1,8 +1,8 @@
-from pds.domain import FetchRequest, Intent
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.bosch import ADAPTER, flight_text, short_url
+from picklens.domain import FetchRequest, Intent
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.bosch import ADAPTER, flight_text, short_url
 from tests.sites.helpers import fixture_client, fixture_text
 
 DOMAIN = "bosch-home.ua"

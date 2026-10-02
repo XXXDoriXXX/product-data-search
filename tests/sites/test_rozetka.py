@@ -1,10 +1,10 @@
 from datetime import UTC, datetime
 
-from pds.domain import Availability, Intent
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.rozetka import (
+from picklens.domain import Availability, Intent
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.rozetka import (
     ADAPTER,
     CHARACTERISTIC_API,
     COMMENTS_API,

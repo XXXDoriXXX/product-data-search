@@ -112,7 +112,7 @@
 | 1 | немає `SERPER_API_KEY` | додати ключ у `.env` — вмикається автоматично, бюджет у `config/providers.yaml` |
 | 2 | немає `BRAVE_API_KEY` | безкоштовний ключ Brave Search API у `.env` |
 | 3 | немає ключів LLM | лише якщо потрібні автономні батчі (`LLM_PROVIDER=anthropic/gemini/ollama`) |
-| 4 | headless `claude -p` не автентифікувався | запустити `claude` у репозиторії, підтвердити `product-data-search`, попросити «характеристики Samsung RB38C676ES9/UA» |
+| 4 | headless `claude -p` не автентифікувався | запустити `claude` у репозиторії, підтвердити `picklens`, попросити «характеристики Samsung RB38C676ES9/UA» |
 | 5 | Docker Desktop не тягнув образи | розв'язано після перезапуску Docker Desktop |
 
 ## Стан `make up`
@@ -136,7 +136,7 @@ SSRF, ADR 0007). Живий прогін «крісло офісне»: 200 то
 губився літерний префікс `OMTWSE` (запити з окремими полями бренду й моделі, як у MCP, це не зачіпало).
 
 ## Що потрібно від користувача
-1. У Claude Code в репозиторії підтвердити MCP-сервер `product-data-search` (блокер #4).
+1. У Claude Code в репозиторії підтвердити MCP-сервер `picklens` (блокер #4).
 2. Переглянути еталон `data/golden/*.yaml` (зняти `needs_review`, виправити мітки, що в розділі
    «Конфлікти міток» звіту eval) і розібрати чергу `/review`.
 3. За бажання — ключі Serper/Brave; вирішити, чи вмикати site-search доменів, заборонений robots.txt

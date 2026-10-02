@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from pds.domain import Availability, FetchRequest, Intent
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.allo import ADAPTER, search_url
+from picklens.domain import Availability, FetchRequest, Intent
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.allo import ADAPTER, search_url
 from tests.sites.helpers import fixture_client
 
 DOMAIN = "allo.ua"

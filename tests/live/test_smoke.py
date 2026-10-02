@@ -4,14 +4,14 @@ import httpx
 import pytest
 from redis.asyncio import Redis
 
-from pds.config import get_settings
-from pds.domain import FetchRequest, Intent
-from pds.fetch.factory import build_cascade
-from pds.identity.normalizer import normalize_model
-from pds.registry import get_domain_registry
-from pds.service.container import build_container
-from pds.service.schemas import ProductQuery
-from pds.sites.adapters.rozetka import MAIN_API, api_url
+from picklens.config import get_settings
+from picklens.domain import FetchRequest, Intent
+from picklens.fetch.factory import build_cascade
+from picklens.identity.normalizer import normalize_model
+from picklens.registry import get_domain_registry
+from picklens.service.container import build_container
+from picklens.service.schemas import ProductQuery
+from picklens.sites.adapters.rozetka import MAIN_API, api_url
 
 pytestmark = pytest.mark.live
 

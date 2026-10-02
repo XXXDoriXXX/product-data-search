@@ -4,12 +4,12 @@ import pytest
 from tests.integration.test_api_auth import INITIALIZE, KEY, MCP_HEADERS
 from tests.integration.test_call_log import AUTH, app_client, container, recorded
 
-from pds.service.container import Container
+from picklens.service.container import Container
 
 pytestmark = pytest.mark.db
 __all__ = ["container"]
 
-KEY_RE = re.compile(r"pds_[A-Za-z0-9_-]{30,}")
+KEY_RE = re.compile(r"pl_[A-Za-z0-9_-]{30,}")
 
 
 async def test_admin_creates_a_named_key_shown_once(container: Container) -> None:

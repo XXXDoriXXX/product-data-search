@@ -2,9 +2,9 @@ from typing import Any
 
 import pytest
 
-from pds.domain import Verdict
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
+from picklens.domain import Verdict
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
 
 SAMSUNG = normalize_model("RB38T600FSA/UA", "Samsung")
 SAMSUNG_BARE = normalize_model("RB38T600FSA", "Samsung")

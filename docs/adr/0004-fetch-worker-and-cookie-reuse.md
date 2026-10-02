@@ -13,7 +13,7 @@ DDoS-Guard). Браузер дорогий за CPU/RAM, а API-сервер м�
 - Браузер після успіху зберігає cookies + User-Agent + id проксі-сесії в Redis
   (`cookies:<domain>:<session>`). Наступний запит до домену спершу йде через L1 з цими
   cookies; якщо їх відкинули — cookies видаляються і каскад іде далі.
-- `FETCH_MODE=queue`: API кладе задачі в Redis-список `fetch:jobs`, `pds-worker` на
+- `FETCH_MODE=queue`: API кладе задачі в Redis-список `fetch:jobs`, `picklens-worker` на
   домашньому ПК виконує каскад і повертає результат у `fetch:reply:<id>`. Worker шле
   heartbeat; без живого worker клієнт одразу повертає `no_fetch_worker`.
 - 404/410 — остаточна відповідь, ескалації немає. Вартість (проксі за ГБ, unblocker за запит)

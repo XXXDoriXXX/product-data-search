@@ -3,9 +3,9 @@ from datetime import UTC, datetime
 import fakeredis
 import pytest
 
-from pds.domain import FetchRequest, FetchResult
-from pds.fetch.base import HarvestedCookies, ProxySession
-from pds.fetch.robots import RobotsPolicy, is_allowed, parse_rules
+from picklens.domain import FetchRequest, FetchResult
+from picklens.fetch.base import HarvestedCookies, ProxySession
+from picklens.fetch.robots import RobotsPolicy, is_allowed, parse_rules
 
 ROZETKA_LIKE = """User-Agent: *
 Disallow: /cgi-bin

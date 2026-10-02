@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TD
-    A[Агент: MCP-інструмент<br/>або HTTP API] --> B[pds-mcp → HTTP API]
+    A[Агент: MCP-інструмент<br/>або HTTP API] --> B[picklens-mcp → HTTP API]
     B --> C[ProductService.answer]
     C --> D{Нормалізатор моделі<br/>ModelId: бренд, ядро, суфікс}
     D --> E{БЗ: точний canonical_id,<br/>далі tsvector/trgm + pgvector, RRF,<br/>фільтр за ядром усередині пошуку}
@@ -43,29 +43,29 @@ flowchart LR
         W[fetch-worker: каскад фетчерів<br/>Patchright, Camoufox] --- R
         X[SearXNG] --- W
     end
-    MCP[pds-mcp у Claude Code / Desktop] -->|HTTP| API
+    MCP[picklens-mcp у Claude Code / Desktop] -->|HTTP| API
 ```
 
-`FETCH_MODE=queue`: API кладе задачі у Redis-список `fetch:jobs`, `pds-worker` виконує їх і
+`FETCH_MODE=queue`: API кладе задачі у Redis-список `fetch:jobs`, `picklens-worker` виконує їх і
 відповідає в `fetch:reply:<id>`. Worker може працювати на іншій машині — спільний лише Redis.
 
 ## Модулі
 
 | Модуль | Відповідальність |
 |---|---|
-| `pds.identity` | нормалізатор, `brand_rules`, GTIN, ієрархія доказів ідентичності |
-| `pds.query` | детермінований парсер запиту (бренд, модель, intent, місто, in_stock) |
-| `pds.fetch` | рівні фетчерів, детектор блокувань, cookies, rate limiter, проксі, worker, метрики |
-| `pds.search` | URL-індекс (sitemap/фіди), SearXNG, Brave, Serper, бюджети, SERP-кеш, discovery |
-| `pds.sites` | контракт адаптера, автодискавері адаптерів, site-search |
-| `pds.extract` | JSON-LD, microdata, таблиці, HTML→Markdown, схема для агента, нормалізація атрибутів |
-| `pds.llm` | `agent` (за замовчуванням), anthropic, gemini, ollama |
-| `pds.resolve` | TruthFinder, збереження розв'язаних значень, довіра джерел |
-| `pds.review` | черга review та HTMX-інтерфейс |
-| `pds.kb` | репозиторій БЗ, гібридний пошук, хешовані ембединги |
-| `pds.service` | оркестратор, судження агента, схеми відповіді, збирання залежностей |
-| `pds.api`, `pds.mcp_server` | HTTP API і MCP-сервер |
-| `pds.eval` | golden set, запис/відтворення фетчів, звіт метрик |
+| `picklens.identity` | нормалізатор, `brand_rules`, GTIN, ієрархія доказів ідентичності |
+| `picklens.query` | детермінований парсер запиту (бренд, модель, intent, місто, in_stock) |
+| `picklens.fetch` | рівні фетчерів, детектор блокувань, cookies, rate limiter, проксі, worker, метрики |
+| `picklens.search` | URL-індекс (sitemap/фіди), SearXNG, Brave, Serper, бюджети, SERP-кеш, discovery |
+| `picklens.sites` | контракт адаптера, автодискавері адаптерів, site-search |
+| `picklens.extract` | JSON-LD, microdata, таблиці, HTML→Markdown, схема для агента, нормалізація атрибутів |
+| `picklens.llm` | `agent` (за замовчуванням), anthropic, gemini, ollama |
+| `picklens.resolve` | TruthFinder, збереження розв'язаних значень, довіра джерел |
+| `picklens.review` | черга review та HTMX-інтерфейс |
+| `picklens.kb` | репозиторій БЗ, гібридний пошук, хешовані ембединги |
+| `picklens.service` | оркестратор, судження агента, схеми відповіді, збирання залежностей |
+| `picklens.api`, `picklens.mcp_server` | HTTP API і MCP-сервер |
+| `picklens.eval` | golden set, запис/відтворення фетчів, звіт метрик |
 
 ## Рішення
 - ADR 0001 — агент як LLM за замовчуванням.

@@ -1,7 +1,7 @@
 import gzip
 from pathlib import Path
 
-from pds.mocks import FixtureFetchClient
+from picklens.mocks import FixtureFetchClient
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "sites"
 

@@ -7,10 +7,10 @@ import pytest
 from mcp import Client
 from tests.integration.test_orchestrator import COMPARE, fetch_fixtures, make_container
 
-from pds.api.main import create_app
-from pds.db.session import Database
-from pds.mcp_server import ApiBackend, build_server
-from pds.service.container import Container
+from picklens.api.main import create_app
+from picklens.db.session import Database
+from picklens.mcp_server import ApiBackend, build_server
+from picklens.service.container import Container
 
 pytestmark = pytest.mark.db
 

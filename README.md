@@ -1,4 +1,4 @@
-# Product Data Search
+# PickLens
 
 Сервіс знаходить характеристики, ціни, наявність і відгуки на побутову техніку в українському
 інтернеті й віддає їх AI-агентам через MCP і HTTP API. Кожне значення має `confidence` і
@@ -27,7 +27,7 @@ make up
 `make up` збирає образ (Python 3.12, Chromium для Patchright, Camoufox), піднімає Postgres 16
 з pgvector і pg_trgm, Redis, SearXNG, застосовує міграції й запускає `api` (порт 8000),
 `worker` (каскад фетчерів через Redis-чергу) і `sitemaps` (щотижневий обхід sitemap/фідів).
-Хост-порти: Postgres 55432, Redis 56379, SearXNG 58888 (змінюються через `PDS_*_PORT`).
+Хост-порти: Postgres 55432, Redis 56379, SearXNG 58888 (змінюються через `PICKLENS_*_PORT`).
 
 Перевірка:
 
@@ -61,17 +61,17 @@ docker compose up -d postgres redis searxng && make migrate
 ```
 
 ```bash
-uv run pds-api
+uv run picklens-api
 ```
 
 ## Сервер
 
 `deploy/docker-compose.server.yml` доповнює основний compose для спільного сервера: Postgres, Redis і SearXNG
 не публікують портів назовні, кожен контейнер має ліміт пам'яті й ротацію логів, API слухає лише
-`127.0.0.1:8793` (змінюється через `PDS_API_BIND` і `PDS_API_PORT`).
+`127.0.0.1:8793` (змінюється через `PICKLENS_API_BIND` і `PICKLENS_API_PORT`).
 
 ```bash
-git archive --format=tar.gz -o /tmp/pds.tgz HEAD
+git archive --format=tar.gz -o /tmp/picklens.tgz HEAD
 docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d --build
 ```
 
@@ -112,7 +112,7 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d -
 | `LLM_PROVIDER` | `agent` | `anthropic` / `gemini` / `ollama` для автономних батчів |
 | `SERPER_API_KEY`, `BRAVE_API_KEY` | — | платні/лімітовані рівні пошуку; без ключів пропускаються |
 | `SEARXNG_URL` | `http://localhost:58888` | self-hosted SearXNG |
-| `FETCH_MODE` | `local` | `queue` — фетч через `pds-worker` (на домашньому ПК) |
+| `FETCH_MODE` | `local` | `queue` — фетч через `picklens-worker` (на домашньому ПК) |
 | `PROXY_MODE` | `direct` | `static` (`PROXY_URLS`) або `rotating` (`PROXY_ROTATING_TEMPLATE` з `{session}`) |
 | `UNBLOCKER_URL` | — | L4, шаблон з `{url}` і `{api_key}`; вимкнено без значення |
 | `BROWSER_ENABLED` | `true` | L2/L3 браузерні рівні |
@@ -126,27 +126,27 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d -
 
 ## Підключення MCP
 
-MCP-сервер `pds-mcp` — тонкий клієнт до HTTP API (за замовчуванням `http://localhost:8000`),
+MCP-сервер `picklens-mcp` — тонкий клієнт до HTTP API (за замовчуванням `http://localhost:8000`),
 тому спершу має працювати API (`make up`). Для MCP-сервера на хості потрібен лише `uv sync`.
 
 ### Сервер з ключем доступу
 
 Якщо в `.env` API задано `API_KEYS` (один або кілька ключів через кому), кожен запит, крім `/healthz`,
 потребує ключ: `Authorization: Bearer <ключ>` або `X-API-Key`; браузер покаже вікно входу, де пароль — ключ
-(ім'я будь-яке). MCP-сервер бере адресу й ключ із `PDS_API_URL` і `PDS_API_KEY` (або `--api-url`/`--api-key`):
+(ім'я будь-яке). MCP-сервер бере адресу й ключ із `PICKLENS_API_URL` і `PICKLENS_API_KEY` (або `--api-url`/`--api-key`):
 
 ```bash
-export PDS_API_URL=https://<публічна адреса>
-export PDS_API_KEY=<ключ>
+export PICKLENS_API_URL=https://<публічна адреса>
+export PICKLENS_API_KEY=<ключ>
 ```
 
 ### Claude Code
 
 У репозиторії вже є `.mcp.json` (область `project`). Відкрийте `claude` у корені репозиторію й
-підтвердьте сервер `product-data-search`. Або додайте вручну з будь-якого каталогу:
+підтвердьте сервер `picklens`. Або додайте вручну з будь-якого каталогу:
 
 ```bash
-claude mcp add product-data-search -- uv run --directory /шлях/до/SEARCH pds-mcp --api-url http://localhost:8000
+claude mcp add picklens -- uv run --directory /шлях/до/SEARCH picklens-mcp --api-url http://localhost:8000
 ```
 
 ### Claude Desktop
@@ -157,9 +157,9 @@ claude mcp add product-data-search -- uv run --directory /шлях/до/SEARCH p
 ```json
 {
   "mcpServers": {
-    "product-data-search": {
+    "picklens": {
       "command": "uv",
-      "args": ["run", "--directory", "/шлях/до/SEARCH", "pds-mcp", "--api-url", "http://localhost:8000"]
+      "args": ["run", "--directory", "/шлях/до/SEARCH", "picklens-mcp", "--api-url", "http://localhost:8000"]
     }
   }
 }
@@ -178,4 +178,4 @@ claude mcp add product-data-search -- uv run --directory /шлях/до/SEARCH p
 | `search_listings` | пошук будь-якого товару за словами (OLX, Rozetka, Allo), без перевірки моделі |
 
 Перевірка без Claude: `uv run python scripts/mcp_smoke.py Samsung RB38T600FSA/UA` запускає
-`pds-mcp` через stdio так само, як це робить Claude Code, і викликає `search_product`.
+`picklens-mcp` через stdio так само, як це робить Claude Code, і викликає `search_product`.

@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "product-data-search": {
+    "picklens": {
       "command": "uv",
-      "args": ["run", "--directory", ".", "pds-mcp", "--api-url", "${PDS_API_URL:-http://localhost:8000}"],
+      "args": ["run", "--directory", ".", "picklens-mcp", "--api-url", "${PICKLENS_API_URL:-http://localhost:8000}"],
       "env": {
-        "PDS_API_KEY": "${PDS_API_KEY:-}"
+        "PICKLENS_API_KEY": "${PICKLENS_API_KEY:-}"
       }
     }
   }

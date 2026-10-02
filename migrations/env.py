@@ -5,8 +5,8 @@ from alembic import context
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from pds.config import get_settings
-from pds.db.models import Base
+from picklens.config import get_settings
+from picklens.db.models import Base
 
 config = context.config
 if config.config_file_name is not None:

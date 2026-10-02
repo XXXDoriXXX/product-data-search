@@ -26,7 +26,7 @@ services:
 
   api:
     ports: !override
-      - "${PDS_API_BIND:-127.0.0.1}:${PDS_API_PORT:-8793}:8000"
+      - "${PICKLENS_API_BIND:-127.0.0.1}:${PICKLENS_API_PORT:-8793}:8000"
     logging: *logging
     mem_limit: 1g
 

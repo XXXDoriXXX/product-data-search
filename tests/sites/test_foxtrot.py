@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from pds.domain import Availability, Intent
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.foxtrot import ADAPTER, keyword_url, search_url
+from picklens.domain import Availability, Intent
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.foxtrot import ADAPTER, keyword_url, search_url
 from tests.sites.helpers import fixture_client
 
 DOMAIN = "foxtrot.com.ua"

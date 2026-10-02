@@ -1,11 +1,11 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pds.domain import FetchRequest, SearchHit
-from pds.eval.build import sibling_cores, slug_text
-from pds.eval.golden import GoldenModel, GoldenSpec, LabeledPage, load_golden, save_golden
-from pds.eval.recording import FetchStats, RecordingFetchClient, ReplayFetchClient
-from pds.eval.runner import (
+from picklens.domain import FetchRequest, SearchHit
+from picklens.eval.build import sibling_cores, slug_text
+from picklens.eval.golden import GoldenModel, GoldenSpec, LabeledPage, load_golden, save_golden
+from picklens.eval.recording import FetchStats, RecordingFetchClient, ReplayFetchClient
+from picklens.eval.runner import (
     ModelResult,
     PairOutcome,
     compare_specs,
@@ -14,11 +14,11 @@ from pds.eval.runner import (
     render_report,
     url_index_snapshot_path,
 )
-from pds.extract.attributes import get_attribute_catalog
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.registry import get_domain_registry
-from pds.service.schemas import Freshness, ProductAnswer, ProductQuery, SourceRef, SpecOut
+from picklens.extract.attributes import get_attribute_catalog
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.registry import get_domain_registry
+from picklens.service.schemas import Freshness, ProductAnswer, ProductQuery, SourceRef, SpecOut
 
 MODEL = normalize_model("RB38T600FSA/UA", "Samsung")
 

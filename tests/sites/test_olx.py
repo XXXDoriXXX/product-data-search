@@ -1,11 +1,11 @@
 import json
 from decimal import Decimal
 
-from pds.domain import Availability, Intent
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.olx import ADAPTER, mask_phones, offer_api_url, offer_id, search_url
+from picklens.domain import Availability, Intent
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.olx import ADAPTER, mask_phones, offer_api_url, offer_id, search_url
 from tests.sites.helpers import fixture_text
 
 DOMAIN = "olx.ua"

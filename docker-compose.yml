@@ -1,7 +1,7 @@
-name: pds
+name: picklens
 
 x-app: &app
-  image: pds-app:latest
+  image: picklens:latest
   build:
     context: .
     dockerfile: Dockerfile
@@ -27,7 +27,7 @@ services:
       POSTGRES_PASSWORD: pds
       POSTGRES_DB: pds
     ports:
-      - "${PDS_PG_PORT:-55432}:5432"
+      - "${PICKLENS_PG_PORT:-55432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -41,7 +41,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "${PDS_REDIS_PORT:-56379}:6379"
+      - "${PICKLENS_REDIS_PORT:-56379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -52,7 +52,7 @@ services:
   searxng:
     image: searxng/searxng:latest
     ports:
-      - "${PDS_SEARXNG_PORT:-58888}:8080"
+      - "${PICKLENS_SEARXNG_PORT:-58888}:8080"
     environment:
       SEARXNG_BASE_URL: http://localhost:58888/
     volumes:
@@ -66,9 +66,9 @@ services:
 
   api:
     <<: *app
-    command: ["pds-api"]
+    command: ["picklens-api"]
     ports:
-      - "${PDS_API_PORT:-8000}:8000"
+      - "${PICKLENS_API_PORT:-8000}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -82,7 +82,7 @@ services:
 
   worker:
     <<: *app
-    command: ["pds-worker"]
+    command: ["picklens-worker"]
     depends_on:
       redis:
         condition: service_healthy
@@ -93,7 +93,7 @@ services:
 
   sitemaps:
     <<: *app
-    command: ["pds-sitemaps", "--every-days", "7"]
+    command: ["picklens-sitemaps", "--every-days", "7"]
     depends_on:
       migrate:
         condition: service_completed_successfully

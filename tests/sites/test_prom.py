@@ -1,11 +1,11 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pds.domain import Availability, Intent, PriceKind
-from pds.identity.matcher import CandidateEvidence, decide_identity
-from pds.identity.normalizer import normalize_model
-from pds.mocks import FixtureFetchClient
-from pds.sites.adapters.prom import ADAPTER, apollo_cache, is_accessory, search_url, ssr_skipped
+from picklens.domain import Availability, Intent, PriceKind
+from picklens.identity.matcher import CandidateEvidence, decide_identity
+from picklens.identity.normalizer import normalize_model
+from picklens.mocks import FixtureFetchClient
+from picklens.sites.adapters.prom import ADAPTER, apollo_cache, is_accessory, search_url, ssr_skipped
 from tests.sites.helpers import fixture_text
 
 DOMAIN = "prom.ua"

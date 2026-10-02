@@ -1,12 +1,12 @@
 import fakeredis
 
-from pds.domain import SearchHit
-from pds.extract.markdown import page_markdown
-from pds.fetch.guard import AddressPolicy
-from pds.mocks import FixtureFetchClient, StaticSearchProvider
-from pds.service.guides import GuideService, GuidesRequest, article_text, guide_queries
-from pds.service.pages import PageService
-from pds.sites.registry import get_adapter_registry
+from picklens.domain import SearchHit
+from picklens.extract.markdown import page_markdown
+from picklens.fetch.guard import AddressPolicy
+from picklens.mocks import FixtureFetchClient, StaticSearchProvider
+from picklens.service.guides import GuideService, GuidesRequest, article_text, guide_queries
+from picklens.service.pages import PageService
+from picklens.sites.registry import get_adapter_registry
 
 ARTICLE = (
     "<!doctype html><html><head><title>Як вибрати офісне крісло: 7 порад</title></head><body>"

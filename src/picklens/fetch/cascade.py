@@ -1,0 +1,212 @@
+import asyncio
+import time
+from collections.abc import Mapping
+from datetime import UTC, datetime
+
+from picklens.config import Settings
+from picklens.domain import FetchRequest, FetchResult
+from picklens.fetch.base import LevelFetcher, ProxyProvider
+from picklens.fetch.robots import RobotsPolicy
+from picklens.fetch.state import CookieStore, FetchMetrics, RedisRateLimiter
+from picklens.observability import get_logger
+from picklens.registry import DomainRegistry, domain_of
+
+log = get_logger(__name__)
+
+TERMINAL_STATUSES = frozenset({404, 410})
+BROWSER_LEVEL = 2
+COOKIE_REUSE_LEVEL = 1
+UNBLOCKER_LEVEL = 4
+DEFAULT_RPS = 0.5
+DEFAULT_BURST = 2
+BLOCKED_DOMAIN_COOLDOWN_S = 3600
+GUARDED_LEVEL = 1
+CRAWL_RATE_SHARE = 0.3
+
+
+class CascadeFetchClient:
+    def __init__(
+        self,
+        settings: Settings,
+        registry: DomainRegistry,
+        fetchers: Mapping[int, LevelFetcher],
+        proxy: ProxyProvider,
+        limiter: RedisRateLimiter,
+        cookies: CookieStore,
+        metrics: FetchMetrics,
+        robots: RobotsPolicy | None = None,
+    ) -> None:
+        self._settings = settings
+        self._registry = registry
+        self._fetchers = dict(fetchers)
+        self._proxy = proxy
+        self._limiter = limiter
+        self._cookies = cookies
+        self._metrics = metrics
+        self._robots = robots
+
+    async def _plan_levels(self, request: FetchRequest, domain: str) -> list[int]:
+        config = self._registry.for_url(request.url)
+        start = config.start_level if config else 1
+        ceiling = min(config.max_level if config else 3, self._settings.fetch_max_level)
+        if UNBLOCKER_LEVEL in self._fetchers:
+            ceiling = UNBLOCKER_LEVEL
+        if request.min_level is not None:
+            start = request.min_level
+        if request.max_level is not None:
+            ceiling = min(ceiling, request.max_level)
+        remembered = await self._metrics.remembered_level(domain)
+        if remembered is not None and remembered > start and request.min_level is None:
+            start = min(remembered, ceiling)
+        levels = [lvl for lvl in range(start, max(start, ceiling) + 1) if lvl in self._fetchers]
+        if request.public_only and config is None:
+            levels = [GUARDED_LEVEL] if GUARDED_LEVEL in self._fetchers else []
+        if not request.allow_escalation:
+            levels = levels[:1]
+        return levels
+
+    async def fetch(self, request: FetchRequest) -> FetchResult:
+        if request.crawl and self._robots is not None and not await self._robots.allowed(request.url):
+            log.info("fetch_robots_disallowed", url=request.url)
+            return FetchResult(
+                url=request.url,
+                final_url=request.url,
+                status=0,
+                body="",
+                level=-1,
+                fetched_at=datetime.now(UTC),
+                error="robots_disallowed",
+            )
+        domain = domain_of(request.url)
+        if request.allow_escalation and await self._metrics.is_blocked(domain):
+            log.info("fetch_domain_cooling_down", domain=domain, url=request.url)
+            return FetchResult(
+                url=request.url,
+                final_url=request.url,
+                status=0,
+                body="",
+                level=-1,
+                fetched_at=datetime.now(UTC),
+                blocked=True,
+                error="domain_blocked_cooldown",
+            )
+        config = self._registry.for_url(request.url)
+        rps = config.rps if config else DEFAULT_RPS
+        burst = config.burst if config else DEFAULT_BURST
+        levels = await self._plan_levels(request, domain)
+        retries = config.block_retries if config and levels and request.allow_escalation else 0
+        levels = levels + [levels[-1]] * retries if retries else levels
+        proxy = self._proxy.session_for(domain)
+        cookies = await self._cookies.load(domain, proxy.session_id)
+        if (
+            cookies is not None
+            and request.allow_escalation
+            and levels
+            and levels[0] > COOKIE_REUSE_LEVEL
+            and COOKIE_REUSE_LEVEL in self._fetchers
+        ):
+            levels = [COOKIE_REUSE_LEVEL, *levels]
+
+        attempts: list[dict[str, object]] = []
+        last: FetchResult | None = None
+        total_cost = 0.0
+        for index, level in enumerate(levels):
+            if index and levels[index - 1] == level and config is not None:
+                await asyncio.sleep(config.block_retry_delay_s * index)
+            fetcher = self._fetchers[level]
+            use_cookies = cookies if level == COOKIE_REUSE_LEVEL else None
+            try:
+                if request.crawl:
+                    await self._limiter.acquire(f"crawl:{domain}", rps * CRAWL_RATE_SHARE, 1)
+                else:
+                    await self._limiter.acquire(domain, rps * (1 - CRAWL_RATE_SHARE), burst)
+            except TimeoutError as exc:
+                attempts.append({"level": level, "outcome": "rate_limited", "error": str(exc)})
+                break
+            started = time.monotonic()
+            try:
+                result, harvested = await asyncio.wait_for(
+                    fetcher.fetch(request, proxy, use_cookies, self._settings.fetch_timeout_s),
+                    timeout=self._settings.fetch_timeout_s + 30,
+                )
+            except TimeoutError:
+                attempts.append({"level": level, "fetcher": fetcher.name, "outcome": "timeout"})
+                await self._metrics.record(domain, level, "error", int((time.monotonic() - started) * 1000))
+                continue
+            total_cost += result.cost_usd + self._proxy_cost(proxy.url, result.bytes_downloaded)
+            outcome = _outcome(result)
+            await self._metrics.record(domain, level, outcome, result.elapsed_ms)
+            attempts.append(
+                {
+                    "level": level,
+                    "fetcher": fetcher.name,
+                    "outcome": outcome,
+                    "status": result.status,
+                    "block_reason": result.block_reason,
+                    "error": result.error,
+                    "cookies": use_cookies is not None,
+                }
+            )
+            log.info(
+                "fetch_attempt",
+                domain=domain,
+                level=level,
+                outcome=outcome,
+                status=result.status,
+                elapsed_ms=result.elapsed_ms,
+            )
+            last = result
+            if outcome == "ok" or result.status in TERMINAL_STATUSES:
+                if harvested is not None:
+                    await self._cookies.save(domain, harvested)
+                if outcome == "ok" and level >= BROWSER_LEVEL:
+                    await self._metrics.remember_level(domain, level)
+                break
+            if use_cookies is not None and result.blocked:
+                await self._cookies.invalidate(domain, proxy.session_id)
+            if result.blocked and proxy.url:
+                self._proxy.mark_bad(proxy)
+                proxy = self._proxy.session_for(domain)
+
+        tried_levels = {a.get("level") for a in attempts}
+        if (
+            request.allow_escalation
+            and len(tried_levels) > 1
+            and attempts
+            and all(a.get("outcome") == "blocked" for a in attempts)
+        ):
+            await self._metrics.mark_blocked(domain, BLOCKED_DOMAIN_COOLDOWN_S)
+        if last is None:
+            last = FetchResult(
+                url=request.url,
+                final_url=request.url,
+                status=0,
+                body="",
+                level=levels[0] if levels else -1,
+                fetched_at=datetime.now(UTC),
+                error=str(attempts[-1].get("outcome")) if attempts else "no_fetch_level_available",
+            )
+        last.attempts = attempts
+        last.cost_usd = total_cost
+        return last
+
+    def _proxy_cost(self, proxy_url: str | None, bytes_downloaded: int) -> float:
+        if not proxy_url or not self._settings.proxy_cost_per_gb_usd:
+            return 0.0
+        return bytes_downloaded / 1e9 * self._settings.proxy_cost_per_gb_usd
+
+    async def close(self) -> None:
+        for fetcher in self._fetchers.values():
+            close = getattr(fetcher, "close", None)
+            if close is not None:
+                await close()
+
+
+def _outcome(result: FetchResult) -> str:
+    if result.error:
+        return "error"
+    if result.blocked:
+        return "blocked"
+    if result.ok:
+        return "ok"
+    return "http_error"
