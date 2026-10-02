@@ -13,7 +13,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --extra browser --no-install-project
 
-RUN patchright install --with-deps chromium && python -m camoufox fetch
+RUN patchright install --with-deps chromium && patchright install-deps firefox && python -m camoufox fetch
 
 COPY src ./src
 COPY migrations ./migrations
