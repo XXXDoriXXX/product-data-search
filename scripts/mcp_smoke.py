@@ -1,12 +1,17 @@
 import argparse
 import asyncio
 import json
+import os
 
 from mcp import Client, StdioServerParameters
+from mcp.client.stdio import get_default_environment
 
 
 async def main(brand: str, model: str, api_url: str) -> None:
-    params = StdioServerParameters(command="uv", args=["run", "pds-mcp", "--api-url", api_url])
+    key = {"PDS_API_KEY": os.environ["PDS_API_KEY"]} if os.environ.get("PDS_API_KEY") else {}
+    params = StdioServerParameters(
+        command="uv", args=["run", "pds-mcp", "--api-url", api_url], env={**get_default_environment(), **key}
+    )
     async with Client(params, read_timeout_seconds=300) as client:
         tools = sorted(t.name for t in (await client.list_tools()).tools)
         print(json.dumps({"tools": tools}))
