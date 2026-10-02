@@ -86,7 +86,8 @@ watching buying guides, and answer in the user's language:
    fail a must-have; mark anything the page does not state as unknown, never guess.
 6. Prices. For the top 3-5 models call find_offers with brand and model to see every shop, including
    small ones, and pick the cheapest reliable offer that is in stock and ships to the user.
-7. Reviews. Call get_reviews for the finalists (or read review_samples) and look for recurring defects.
+7. Reviews. For appliances with a model code call get_reviews; for anything else call inspect_products
+   with reviews=20 on the finalists' pages in every shop that sells them. Look for recurring defects.
 8. Rank. Score each finalist 0-5 per criterion, apply the weights and present a table: rank, model,
    best price with a direct link and shop, how it meets each criterion, product rating with review count,
    pros, cons and risks. Explain the winner and what is still unverified. Keep product ratings apart from
@@ -250,9 +251,8 @@ def build_server(backend: ApiBackend) -> MCPServer:
                 description=(
                     "More wordings searched in the same call: synonyms, other names for the product, or one "
                     "brand per entry ('крісло Sihoo', 'крісло Steelcase'). Shops match all words of a query, "
-                    "so never put several brands into one query."
+                    "so never put several brands into one query. Up to 10; extra entries are ignored."
                 ),
-                max_length=6,
             ),
         ] = None,
     ) -> ListingsAnswer:
@@ -320,9 +320,20 @@ def build_server(backend: ApiBackend) -> MCPServer:
         focus: Annotated[
             list[str] | None, Field(description="Criteria words to look for on each page", max_length=10)
         ] = None,
+        reviews: Annotated[
+            int,
+            Field(
+                description="Full customer reviews to return per page (0-30); use it for products without a "
+                "model code, where get_reviews finds nothing",
+                ge=0,
+                le=30,
+            ),
+        ] = 0,
     ) -> InspectAnswer:
         return InspectAnswer.model_validate(
-            await backend.post("/v1/inspect_products", {"urls": urls, "focus": focus or []})
+            await backend.post(
+                "/v1/inspect_products", {"urls": urls, "focus": focus or [], "reviews": reviews}
+            )
         )
 
     @server.tool(

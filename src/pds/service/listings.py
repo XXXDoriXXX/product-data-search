@@ -9,7 +9,7 @@ from decimal import Decimal
 from typing import NamedTuple
 
 import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from redis.asyncio import Redis
 
 from pds.domain import Availability, FetchRequest, FetchResult, Listing, PriceKind, SearchHit
@@ -35,7 +35,10 @@ MIN_WORD_LENGTH = 3
 MIN_STEM_LENGTH = 4
 MATCH_SHARE = 0.5
 SPARSE_SITE_RESULTS = 10
-MAX_ALTERNATIVES = 6
+MAX_ALTERNATIVES = 10
+ALTERNATIVE_LIMIT = 15
+SITE_BUDGET_S = 60.0
+USED_GOODS_SITES = frozenset({"olx.ua", "prom.ua"})
 MAX_REQUIRED_TERMS = 2
 NEGATIONS = frozenset({"без", "крім", "окрім"})
 SIDE_ITEM_WEIGHT = 0.3
@@ -90,9 +93,13 @@ class ListingsQuery(BaseModel):
     max_price: Decimal | None = Field(default=None, ge=0, description="Highest price for one item, UAH")
     alternatives: list[str] = Field(
         default_factory=list,
-        max_length=MAX_ALTERNATIVES,
         description="More wordings searched together with the query: synonyms, one brand per entry",
     )
+
+    @field_validator("alternatives")
+    @classmethod
+    def keep_first_alternatives(cls, value: list[str]) -> list[str]:
+        return value[:MAX_ALTERNATIVES]
 
 
 class ListingsAnswer(BaseModel):
@@ -327,34 +334,51 @@ class ListingSearchService:
     def keyword_domains(self) -> set[str]:
         return set(self._sites())
 
-    def _sites(self) -> list[str]:
+    def _sites(self, used: bool = False) -> list[str]:
         sites = []
         for adapter in self._adapters.all():
             config = self._domains.get(adapter.domain)
-            if adapter.supports_keywords and config is not None and config.site_search:
-                sites.append(adapter.domain)
+            if not adapter.supports_keywords or config is None or not config.site_search:
+                continue
+            if used and adapter.domain not in USED_GOODS_SITES:
+                continue
+            sites.append(adapter.domain)
         return sites
 
-    async def _site_search(self, adapter: SiteAdapter, text: str) -> list[Listing]:
-        return await asyncio.wait_for(
-            adapter.keyword_search(text, self._fetch, PER_SITE_LIMIT), PER_SITE_TIMEOUT_S
-        )
+    async def _site_search(
+        self, adapter: SiteAdapter, text: str, limit: int, timeout_s: float
+    ) -> list[Listing]:
+        return await asyncio.wait_for(adapter.keyword_search(text, self._fetch, limit), timeout_s)
 
-    async def _one(self, domain: str, text: str) -> tuple[str, list[Listing], str | None]:
+    async def _site_all(self, domain: str, texts: list[str]) -> tuple[str, list[Listing], str | None]:
         adapter = self._adapters.for_domain(domain)
         if adapter is None:
             return domain, [], "no adapter"
+        deadline = time.monotonic() + SITE_BUDGET_S
+        found: list[Listing] = []
+        known: set[str] = set()
+        done = 0
         try:
-            found = await self._site_search(adapter, text)
-            shorter = broader_query(text)
-            if len(found) < SPARSE_SITE_RESULTS and shorter is not None:
-                known = {item.url for item in found}
-                found += [item for item in await self._site_search(adapter, shorter) if item.url not in known]
+            for index, text in enumerate(texts):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                limit = PER_SITE_LIMIT if index == 0 else ALTERNATIVE_LIMIT
+                batch = await self._site_search(adapter, text, limit, min(remaining, PER_SITE_TIMEOUT_S))
+                shorter = broader_query(text) if index == 0 else None
+                if len(batch) < SPARSE_SITE_RESULTS and shorter is not None:
+                    remaining = deadline - time.monotonic()
+                    batch += await self._site_search(
+                        adapter, shorter, limit, min(remaining, PER_SITE_TIMEOUT_S)
+                    )
+                found += [item for item in batch if item.url not in known]
+                known.update(item.url for item in batch)
+                done += 1
         except TimeoutError:
-            return domain, [], "timeout"
+            return domain, found, f"timeout after {done} of {len(texts)} queries"
         except Exception as exc:
             log.warning("keyword_search_failed", domain=domain, error=f"{type(exc).__name__}: {exc}")
-            return domain, [], type(exc).__name__
+            return domain, found, type(exc).__name__
         return domain, found, None
 
     async def search(self, query: ListingsQuery) -> ListingsAnswer:
@@ -369,9 +393,7 @@ class ListingSearchService:
             started = time.monotonic()
             texts = list(dict.fromkeys([query.query, *(a.strip() for a in query.alternatives if a.strip())]))
             term_sets = [query_terms(text) for text in texts]
-            site_task = asyncio.gather(
-                *(self._one(domain, text) for text in texts for domain in self._sites())
-            )
+            site_task = asyncio.gather(*(self._site_all(domain, texts) for domain in self._sites(query.used)))
             web_task = self._web.search(query.query) if self._web is not None else _no_web()
             results, (web_found, web_pages) = await asyncio.gather(site_task, web_task)
             results = [*results, ("web", web_found, None)] if self._web is not None else list(results)

@@ -1,13 +1,18 @@
+import asyncio
 import json
 from decimal import Decimal
 
 import fakeredis
+import pytest
 
 from pds.domain import Availability, Listing, PriceKind, SearchHit
 from pds.fetch.base import FetchClient
 from pds.mocks import FixtureFetchClient, StaticSearchProvider
 from pds.registry import get_domain_registry
 from pds.service.listings import (
+    ALTERNATIVE_LIMIT,
+    MAX_ALTERNATIVES,
+    PER_SITE_LIMIT,
     ListingSearchService,
     ListingsQuery,
     WebListings,
@@ -272,6 +277,64 @@ async def test_alternative_queries_are_searched_and_merged_without_duplicates() 
     ]
     assert answer.sites["moyo.ua"] == 3
     assert all(item.relevance == 1.0 for item in answer.listings)
+
+
+class SlowShop(SiteAdapter):
+    domain = "rozetka.com.ua"
+    supports_keywords = True
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        self.calls.append((text, limit))
+        if text == "крісло Sihoo":
+            await asyncio.sleep(10)
+        return [
+            Listing(
+                title=f"{text} model",
+                url=f"https://rozetka.com.ua/{len(self.calls)}",
+                domain=self.domain,
+                shop="R",
+            )
+        ]
+
+
+async def test_a_slow_alternative_keeps_what_the_site_already_returned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("pds.service.listings.SITE_BUDGET_S", 0.5)
+    shop = SlowShop()
+    service = ListingSearchService(
+        AdapterRegistry([shop]), get_domain_registry(), FixtureFetchClient({}), fakeredis.FakeAsyncRedis()
+    )
+    answer = await service.search(
+        ListingsQuery(query="крісло офісне", alternatives=["крісло Sihoo", "крісло AGN"])
+    )
+    assert shop.calls[0] == ("крісло офісне", PER_SITE_LIMIT)
+    assert shop.calls[1] == ("крісло Sihoo", ALTERNATIVE_LIMIT)
+    assert [item.title for item in answer.listings] == ["крісло офісне model"]
+    assert answer.errors["rozetka.com.ua"] == "timeout after 1 of 3 queries"
+
+
+async def test_used_search_only_asks_classified_sites() -> None:
+    shop = BrandShop()
+    olx = ShortQueryShop()
+    olx.domain = "olx.ua"
+    service = ListingSearchService(
+        AdapterRegistry([shop, olx]),
+        get_domain_registry(),
+        FixtureFetchClient({}),
+        fakeredis.FakeAsyncRedis(),
+    )
+    await service.search(ListingsQuery(query="крісло офісне", used=True))
+    assert shop.queries == []
+    assert olx.queries
+
+
+def test_extra_alternatives_are_dropped_instead_of_failing() -> None:
+    query = ListingsQuery(query="крісло", alternatives=[f"крісло {n}" for n in range(15)])
+    assert len(query.alternatives) == MAX_ALTERNATIVES
 
 
 CATEGORY_PAGE = (
