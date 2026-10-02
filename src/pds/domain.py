@@ -151,6 +151,7 @@ class Listing(BaseModel):
     rating_count: int | None = None
     seller_positive_percent: float | None = None
     seller_reviews: int | None = None
+    relevance: float | None = None
     availability: Availability = Availability.UNKNOWN
     condition: str = "new"
     city: str | None = None

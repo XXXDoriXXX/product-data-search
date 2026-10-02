@@ -212,7 +212,7 @@ def build_server(backend: ApiBackend) -> MCPServer:
         query: Annotated[str, Field(description="What to look for, e.g. 'крісло офісне'")],
         used: Annotated[bool, Field(description="Only second-hand listings")] = False,
         city: Annotated[str | None, Field(description="City, e.g. 'Київ'")] = None,
-        limit: Annotated[int, Field(description="Maximum listings", ge=1, le=100)] = 40,
+        limit: Annotated[int, Field(description="Maximum listings, best matches first", ge=1, le=200)] = 60,
         min_price: Annotated[float | None, Field(description="Lowest price for one item, UAH", ge=0)] = None,
         max_price: Annotated[float | None, Field(description="Highest price for one item, UAH", ge=0)] = None,
     ) -> ListingsAnswer:

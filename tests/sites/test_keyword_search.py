@@ -4,15 +4,16 @@ from decimal import Decimal
 import fakeredis
 
 from pds.domain import Availability, Listing, PriceKind, SearchHit
+from pds.fetch.base import FetchClient
 from pds.mocks import FixtureFetchClient, StaticSearchProvider
 from pds.registry import get_domain_registry
 from pds.service.listings import (
     ListingSearchService,
     ListingsQuery,
     WebListings,
-    is_relevant,
     price_matches,
-    query_stems,
+    query_terms,
+    relevance,
 )
 from pds.sites.adapters.allo import ADAPTER as ALLO
 from pds.sites.adapters.allo import search_url as allo_search_url
@@ -20,7 +21,8 @@ from pds.sites.adapters.olx import ADAPTER as OLX
 from pds.sites.adapters.olx import KEYWORD_PAGE_SIZE, keyword_url
 from pds.sites.adapters.rozetka import ADAPTER as ROZETKA
 from pds.sites.adapters.rozetka import MAIN_API, SEARCH_API, api_url
-from pds.sites.registry import get_adapter_registry
+from pds.sites.base import SiteAdapter
+from pds.sites.registry import AdapterRegistry, get_adapter_registry
 from tests.sites.helpers import fixture_text
 
 QUERY = "крісло офісне"
@@ -38,11 +40,54 @@ def fixtures() -> FixtureFetchClient:
 
 
 def test_stems_survive_ukrainian_inflection() -> None:
-    stems = query_stems(QUERY)
-    assert stems == ["кріс", "офіс"]
-    assert is_relevant(stems, "РОЗПРОДАЖ офісних крісел")
-    assert not is_relevant(stems, "Офісний стілець")
-    assert not is_relevant(stems, "Крісло геймерське Cougar Armor")
+    terms = query_terms(QUERY)
+    assert [t.stem for t in terms] == ["кріс", "офіс"]
+    assert [t.noun for t in terms] == [True, False]
+    assert relevance(terms, "РОЗПРОДАЖ офісних крісел") == 1.0
+    assert relevance(terms, "Офісний стілець") is None
+
+
+def test_the_product_noun_must_be_in_the_title_and_other_words_may_be_in_specs() -> None:
+    terms = query_terms("крісло офісне сітка підголовник")
+    full = relevance(terms, "Крісло офісне з підголовником, спинка сітка")
+    partial = relevance(terms, "Крісло офісне Special4You Alera")
+    from_specs = relevance(terms, "Крісло офісне AGN09-8", "Матеріал оббивки: Сітка; Підголовник: так")
+    assert full == 1.0
+    assert partial is not None
+    assert from_specs is not None
+    assert partial < from_specs < full
+    assert relevance(terms, "Сітка для крісла", "") is not None
+    assert relevance(terms, "Підголовник для автомобіля сітка") is None
+    assert relevance(terms, "Стілець офісний", "Сітка; підголовник") is None
+
+
+def test_accessories_and_broken_items_rank_below_the_product_itself() -> None:
+    terms = query_terms("пилосос безмішковий")
+    product = relevance(terms, "Пилосос безмішковий Philips FC9334/09")
+    accessory = relevance(terms, "Набір фільтрів для безмішкового пилососа Philips XV1210/01")
+    broken = relevance(terms, "Пилосос безмішковий LG (не працює)")
+    parts = relevance(terms, "Пилосос Samsung безмішковий під ремонт / запчастини")
+    assert product == 1.0
+    assert accessory is not None
+    assert broken is not None
+    assert parts is not None
+    assert max(accessory, broken, parts) < 0.5
+
+
+def test_long_descriptions_need_the_product_and_one_more_word() -> None:
+    terms = query_terms("ергономічне крісло сітчаста спинка регульований підголовник")
+    assert relevance(terms, "Крісло офісне Sihoo M18 ергономічне") is not None
+    assert relevance(terms, "Крісло офісне Sihoo M18") is None
+
+
+def test_spelling_variants_and_shop_wording_still_match() -> None:
+    terms = query_terms("кавоварка ріжкова")
+    assert relevance(terms, "Кавоварка рожкова SENCOR black SES4090SS") == 1.0
+    assert relevance(terms, "Кавоварка DELONGHI EC 685 W Dedica") is not None
+    assert relevance(terms, "Кавомашина PHILIPS EP5547/90") is None
+    bikes = query_terms("дитячий велосипед 16 дюймів")
+    assert relevance(bikes, "Двоколісний велосипед X-Treme STARGIRL", "Діаметр коліс: 16 дюймів") is not None
+    assert relevance(bikes, "Велосипед Ardis Lido 26 рама 16.5") is None
 
 
 async def test_olx_keyword_search_returns_priced_listings_without_personal_data() -> None:
@@ -91,9 +136,9 @@ async def test_listing_service_filters_by_words_condition_and_caches() -> None:
     assert {"olx.ua", "allo.ua", "rozetka.com.ua"} <= set(answer.sites)
     assert answer.sites["rozetka.com.ua"] == 0
     assert answer.sites["olx.ua"] == 24
-    assert all(is_relevant(query_stems(QUERY), item.title) for item in answer.listings)
-    prices = [item.price for item in answer.listings if item.price is not None]
-    assert prices == sorted(prices)
+    assert all(item.relevance is not None and item.relevance > 0 for item in answer.listings)
+    order = [(-(item.relevance or 0), item.price) for item in answer.listings if item.price is not None]
+    assert order == sorted(order)
     requests_before = len(fetch.requests)
     again = await service.search(ListingsQuery(query=QUERY))
     assert again.served_from_cache
@@ -125,6 +170,40 @@ def test_wholesale_and_unpriced_listings_fail_any_price_filter() -> None:
     assert not price_matches(bounded, wholesale)
     assert not price_matches(bounded, unpriced)
     assert price_matches(ListingsQuery(query=QUERY), unpriced)
+
+
+class ShortQueryShop(SiteAdapter):
+    domain = "eldorado.ua"
+    supports_keywords = True
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        self.queries.append(text)
+        if text != "крісло офісне":
+            return []
+        return [
+            Listing(
+                title="Крісло офісне AGN-1",
+                url="https://eldorado.ua/1",
+                domain=self.domain,
+                shop="E",
+                details="Матеріал: сітка; підголовник",
+            ),
+            Listing(title="Крісло офісне AGN-2", url="https://eldorado.ua/2", domain=self.domain, shop="E"),
+        ]
+
+
+async def test_sparse_sites_are_asked_again_with_a_shorter_query() -> None:
+    shop = ShortQueryShop()
+    service = ListingSearchService(
+        AdapterRegistry([shop]), get_domain_registry(), FixtureFetchClient({}), fakeredis.FakeAsyncRedis()
+    )
+    answer = await service.search(ListingsQuery(query="крісло офісне сітка підголовник"))
+    assert shop.queries == ["крісло офісне сітка підголовник", "крісло офісне"]
+    assert [item.url for item in answer.listings] == ["https://eldorado.ua/1", "https://eldorado.ua/2"]
+    assert answer.sites["eldorado.ua"] == 2
 
 
 CATEGORY_PAGE = (

@@ -5,6 +5,7 @@ import re
 import time
 from collections.abc import Sequence
 from decimal import Decimal
+from typing import NamedTuple
 
 import httpx
 from pydantic import BaseModel, Field
@@ -20,6 +21,7 @@ from pds.search.budget import BudgetLedger
 from pds.search.discovery import SKIPPED_EXTENSIONS, SKIPPED_HOSTS
 from pds.search.urls import canonical_url
 from pds.service.cards import ProductCard, group_listings
+from pds.sites.base import SiteAdapter
 from pds.sites.registry import AdapterRegistry
 
 log = get_logger(__name__)
@@ -30,11 +32,49 @@ PER_SITE_LIMIT = 40
 WEB_MAX_PAGES = 10
 MIN_WORD_LENGTH = 3
 MIN_STEM_LENGTH = 4
-MATCH_SHARE = 0.6
+MATCH_SHARE = 0.5
+SPARSE_SITE_RESULTS = 10
+MAX_REQUIRED_TERMS = 2
+SIDE_ITEM_WEIGHT = 0.3
+ACCESSORY_PREPOSITIONS = frozenset({"для", "до", "на", "під"})
+NOT_THE_PRODUCT_RE = re.compile(
+    r"не\s*працю|не\s*робоч|несправн|під\s*ремонт|под\s*ремонт|на\s*запчаст|запчастин|на\s*розбір|"
+    r"розбірка|for\s*parts",
+    re.I,
+)
+BROAD_QUERY_WORDS = 2
+DETAIL_WEIGHT = 0.5
+MIN_SKELETON_LENGTH = 3
+ADJECTIVE_ENDINGS = (
+    "ий",
+    "ій",
+    "ая",
+    "яя",
+    "ое",
+    "ее",
+    "е",
+    "є",
+    "ова",
+    "ева",
+    "ьова",
+    "льна",
+    "чна",
+    "зна",
+    "дна",
+    "ська",
+    "цька",
+    "зька",
+    "ні",
+    "ові",
+)
 _WORD_RE = re.compile(r"[0-9a-zа-яіїєґ]+", re.I)
+_VOWELS_RE = re.compile(r"[аеєиіїоуюяaeiouy'’ʼ]")
 UNVERIFIED_NOTE = (
-    "Keyword search without a model code: listings are matched by words in the title only, the service does "
-    "not verify that they are the same product and does not store them as facts."
+    "Keyword search without a model code: listings come from each shop's own search and are ranked by "
+    "`relevance` (share of your words found in the title, half weight when found only in `details`); the "
+    "service does not verify that they are the same product and does not store them as facts. "
+    "For a promising model, call find_offers with its brand and model to see every shop that sells it, "
+    "including small ones, and fetch_page to read its specs and reviews."
 )
 
 
@@ -61,21 +101,65 @@ class ListingsAnswer(BaseModel):
     trace_id: str
 
 
+class Term(NamedTuple):
+    stem: str
+    noun: bool
+
+
 def stem(word: str) -> str:
     word = word.lower()
     return word if len(word) <= MIN_STEM_LENGTH else word[: max(MIN_STEM_LENGTH, len(word) - 2)]
 
 
-def query_stems(text: str) -> list[str]:
-    return [stem(w) for w in _WORD_RE.findall(text) if len(w) >= MIN_WORD_LENGTH]
+def skeleton(text: str) -> str:
+    return _VOWELS_RE.sub("", text.lower())
 
 
-def is_relevant(stems: list[str], title: str) -> bool:
-    if not stems:
-        return False
-    lowered = title.lower()
-    matched = sum(1 for stem in stems if stem in lowered)
-    return matched >= math.ceil(len(stems) * MATCH_SHARE)
+def query_terms(text: str) -> list[Term]:
+    words = [w for w in _WORD_RE.findall(text) if len(w) >= MIN_WORD_LENGTH]
+    return [Term(stem(w), not w.lower().endswith(ADJECTIVE_ENDINGS) and not w.isdigit()) for w in words]
+
+
+def _word_matches(term: Term, word: str) -> bool:
+    shape = skeleton(term.stem)
+    return word.startswith(term.stem) or (
+        len(shape) >= MIN_SKELETON_LENGTH and skeleton(word).startswith(shape)
+    )
+
+
+def _matches(term: Term, words: list[str]) -> bool:
+    return any(_word_matches(term, word) for word in words)
+
+
+def is_side_item(primary: Term, title: str, words: list[str]) -> bool:
+    if NOT_THE_PRODUCT_RE.search(title):
+        return True
+    position = next(i for i, word in enumerate(words) if _word_matches(primary, word))
+    return any(word in ACCESSORY_PREPOSITIONS for word in words[max(0, position - 2) : position])
+
+
+def relevance(terms: list[Term], title: str, details: str = "") -> float | None:
+    if not terms:
+        return None
+    title_words = [w.lower() for w in _WORD_RE.findall(title)]
+    detail_words = [w.lower() for w in _WORD_RE.findall(details)]
+    primary = next((t for t in terms if t.noun), terms[0])
+    if not _matches(primary, title_words):
+        return None
+    in_title = [t for t in terms if _matches(t, title_words)]
+    in_details = [t for t in terms if t not in in_title and _matches(t, detail_words)]
+    required = min(math.ceil(len(terms) * MATCH_SHARE), MAX_REQUIRED_TERMS)
+    if len(in_title) + len(in_details) < required:
+        return None
+    score = (len(in_title) + DETAIL_WEIGHT * len(in_details)) / len(terms)
+    if is_side_item(primary, title, title_words):
+        score *= SIDE_ITEM_WEIGHT
+    return round(score, 3)
+
+
+def broader_query(text: str) -> str | None:
+    words = text.split()
+    return " ".join(words[:BROAD_QUERY_WORDS]) if len(words) > BROAD_QUERY_WORDS else None
 
 
 def price_matches(query: ListingsQuery, item: Listing) -> bool:
@@ -92,8 +176,9 @@ async def _no_web() -> tuple[list[Listing], int]:
     return [], 0
 
 
-def _sort_key(listing: Listing) -> tuple[bool, Decimal]:
+def _sort_key(listing: Listing) -> tuple[float, bool, Decimal]:
     return (
+        -(listing.relevance or 0.0),
         listing.availability == Availability.OUT_OF_STOCK,
         listing.price if listing.price is not None else Decimal("Infinity"),
     )
@@ -221,14 +306,21 @@ class ListingSearchService:
                 sites.append(adapter.domain)
         return sites
 
+    async def _site_search(self, adapter: SiteAdapter, text: str) -> list[Listing]:
+        return await asyncio.wait_for(
+            adapter.keyword_search(text, self._fetch, PER_SITE_LIMIT), PER_SITE_TIMEOUT_S
+        )
+
     async def _one(self, domain: str, text: str) -> tuple[str, list[Listing], str | None]:
         adapter = self._adapters.for_domain(domain)
         if adapter is None:
             return domain, [], "no adapter"
         try:
-            found = await asyncio.wait_for(
-                adapter.keyword_search(text, self._fetch, PER_SITE_LIMIT), PER_SITE_TIMEOUT_S
-            )
+            found = await self._site_search(adapter, text)
+            shorter = broader_query(text)
+            if len(found) < SPARSE_SITE_RESULTS and shorter is not None:
+                known = {item.url for item in found}
+                found += [item for item in await self._site_search(adapter, shorter) if item.url not in known]
         except TimeoutError:
             return domain, [], "timeout"
         except Exception as exc:
@@ -246,7 +338,7 @@ class ListingSearchService:
                     update={"served_from_cache": True, "total_cost_usd": 0.0, "trace_id": trace_id}
                 )
             started = time.monotonic()
-            stems = query_stems(query.query)
+            terms = query_terms(query.query)
             site_task = asyncio.gather(*(self._one(domain, query.query) for domain in self._sites()))
             web_task = self._web.search(query.query) if self._web is not None else _no_web()
             results, (web_found, web_pages) = await asyncio.gather(site_task, web_task)
@@ -254,17 +346,23 @@ class ListingSearchService:
             listings: list[Listing] = []
             sites: dict[str, int] = {}
             errors: dict[str, str] = {}
+            seen: set[str] = set()
             for domain, found, error in results:
                 if error:
                     errors[domain] = error
-                kept = [
-                    item
-                    for item in found
-                    if is_relevant(stems, item.title)
-                    and (not query.used or item.condition == "used")
-                    and (not query.city or not item.city or query.city.lower() in item.city.lower())
-                    and price_matches(query, item)
-                ]
+                kept: list[Listing] = []
+                for item in found:
+                    score = relevance(terms, item.title, item.details)
+                    if (
+                        score is None
+                        or item.url in seen
+                        or (query.used and item.condition != "used")
+                        or (query.city and item.city and query.city.lower() not in item.city.lower())
+                        or not price_matches(query, item)
+                    ):
+                        continue
+                    seen.add(item.url)
+                    kept.append(item.model_copy(update={"relevance": score}))
                 sites[domain] = len(kept)
                 listings.extend(kept)
             listings.sort(key=_sort_key)
