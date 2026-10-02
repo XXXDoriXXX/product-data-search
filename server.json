@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.picklens/picklens",
+  "title": "PickLens",
+  "description": "Product research for AI agents: every shop, verified models, specs, reviews and prices",
+  "repository": {
+    "url": "https://github.com/picklens/picklens",
+    "source": "github"
+  },
+  "websiteUrl": "https://picklens.ai",
+  "version": "0.1.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://picklens.ai/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer token with your PickLens API key, e.g. 'Bearer pl_...'",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
