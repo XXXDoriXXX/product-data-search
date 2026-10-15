@@ -234,3 +234,17 @@ def decide_identity(
             offers_allowed=offers_allowed,
         )
     return IdentityDecision(Verdict.NEEDS_JUDGMENT, "unknown_suffix", evidence, candidate_model)
+
+
+def confirm_with_gtins(
+    decision: IdentityDecision, candidate_gtins: list[str], requested_gtins: set[str]
+) -> IdentityDecision:
+    if decision.verdict != Verdict.NEEDS_JUDGMENT or decision.candidate_model is None:
+        return decision
+    shared = normalize_gtins(candidate_gtins) & normalize_gtins(list(requested_gtins))
+    if not shared:
+        return decision
+    evidence = [*decision.evidence, f"GTIN {sorted(shared)[0]} matches the requested barcode"]
+    return IdentityDecision(
+        Verdict.SAME, "requested_gtin_match", evidence, decision.candidate_model, offers_allowed=True
+    )
