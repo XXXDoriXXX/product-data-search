@@ -33,6 +33,13 @@ def test_canonical_url_strips_tracking_and_normalizes(url: str, expected: str) -
 
 def test_dedupe_treats_www_and_trailing_slash_as_same_page() -> None:
     assert dedupe_key("https://www.hotline.ua/x/") == dedupe_key("https://hotline.ua/x")
+    assert dedupe_key("https://epicentrk.ua/ua/shop/beko-rcna.html") == dedupe_key(
+        "https://epicentrk.ua/shop/beko-rcna.html"
+    )
+    assert dedupe_key("https://allo.ua/ru/holodilniki/x.html") == dedupe_key(
+        "https://allo.ua/ua/holodilniki/x.html"
+    )
+    assert dedupe_key("https://shop.ua/uakit/x") != dedupe_key("https://shop.ua/x")
 
 
 def test_parse_searxng_recorded_response(fixtures_dir: Path) -> None:

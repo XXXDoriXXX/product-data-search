@@ -137,6 +137,8 @@ async def test_full_answer_with_provenance_judgments_and_cache(
     assert all(s.sources and s.sources[0].fetched_at for s in answer.specs)
     domains = {o.domain for o in answer.offers}
     assert {"hotline.ua", "brain.com.ua", "rozetka.com.ua"} <= domains
+    assert {o.source_type for o in answer.offers if o.domain == "hotline.ua"} == {"aggregator"}
+    assert {o.source_type for o in answer.offers if o.domain == "rozetka.com.ua"} == {"top_retailer"}
     assert all(o.price is not None and o.checked_at for o in answer.offers)
     assert answer.reviews
     assert all("Мінін" not in r.text for r in answer.reviews)
