@@ -50,10 +50,6 @@ How to use:
 
 BrandArg = Annotated[str | None, Field(description="Brand, e.g. 'Samsung', 'Bosch', 'LG'")]
 ModelArg = Annotated[str, Field(description="Model code as written by the user, e.g. 'RB38T600FSA/UA'")]
-GtinArg = Annotated[
-    str | None,
-    Field(description="EAN/GTIN barcode if you know it; it confirms pages that show the same barcode"),
-]
 RefreshArg = Annotated[bool, Field(description="Ignore cached data and search the web again (slower)")]
 
 
@@ -165,7 +161,6 @@ def build_server(backend: ApiBackend) -> MCPServer:
         ] = "all",
         city: Annotated[str | None, Field(description="City for offers, e.g. 'Київ'")] = None,
         in_stock: Annotated[bool, Field(description="Only offers that are in stock")] = False,
-        gtin: GtinArg = None,
         refresh: RefreshArg = False,
     ) -> ProductAnswer:
         return await product(
@@ -173,7 +168,6 @@ def build_server(backend: ApiBackend) -> MCPServer:
             {
                 "brand": brand,
                 "model": model,
-                "gtin": gtin,
                 "query": query,
                 "intent": intent,
                 "city": city,
@@ -209,7 +203,6 @@ def build_server(backend: ApiBackend) -> MCPServer:
             bool, Field(description="Only offers in stock (data at most 1 hour old)")
         ] = False,
         used: Annotated[bool, Field(description="Second-hand offers instead of new")] = False,
-        gtin: GtinArg = None,
         refresh: RefreshArg = False,
     ) -> ProductAnswer:
         return await product(
@@ -217,7 +210,6 @@ def build_server(backend: ApiBackend) -> MCPServer:
             {
                 "brand": brand,
                 "model": model,
-                "gtin": gtin,
                 "city": city,
                 "in_stock": in_stock,
                 "intent": "used" if used else "offers",
