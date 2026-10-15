@@ -16,6 +16,10 @@ class ProductQuery(BaseModel):
         default=None, description="Free-text request; used only when brand/model are not given"
     )
     intent: Intent = Field(default=Intent.ALL)
+    gtin: str | None = Field(
+        default=None,
+        description="EAN/GTIN barcode, if known; confirms pages that show it and name the model",
+    )
     city: str | None = Field(default=None, description="City to prefer for offers, e.g. 'Київ'")
     in_stock: bool = Field(default=False, description="Only offers that are in stock now")
     refresh: bool = Field(default=False, description="Ignore cached data and search the web again")
@@ -74,6 +78,16 @@ class ReviewOut(BaseModel):
     confidence: float
 
 
+class UnverifiedOffer(BaseModel):
+    shop: str | None = None
+    url: str | None = None
+    price: Decimal | None = None
+    currency: str = "UAH"
+    availability: str = "unknown"
+    condition: str = "new"
+    city: str | None = None
+
+
 class JudgmentRequest(BaseModel):
     id: str
     kind: Literal["identity", "extraction"]
@@ -81,6 +95,10 @@ class JudgmentRequest(BaseModel):
     query: dict[str, Any]
     candidate: dict[str, Any] = Field(default_factory=dict)
     evidence: list[str] = Field(default_factory=list)
+    unverified_offers: list[UnverifiedOffer] = Field(
+        default_factory=list,
+        description="Prices on the candidate page, not used as offers until it is judged the same model",
+    )
     page_markdown: str | None = None
     json_schema: dict[str, Any] | None = None
 
