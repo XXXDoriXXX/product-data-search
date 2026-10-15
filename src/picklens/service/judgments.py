@@ -9,7 +9,7 @@ from picklens.db.models import IdentityJudgment, PendingTask, ReviewItem
 from picklens.db.session import Database
 from picklens.domain import Verdict
 from picklens.extract.generic import EXTRACTION_SCHEMA
-from picklens.service.schemas import JudgmentRequest
+from picklens.service.schemas import JudgmentRequest, UnverifiedOffer
 
 IDENTITY_INSTRUCTIONS = (
     "Decide whether the candidate page describes exactly the requested model. Different digits or letters in "
@@ -139,6 +139,7 @@ class JudgmentStore:
 
 def to_request(task: PendingTask) -> JudgmentRequest:
     payload = task.payload
+    record = payload.get("record") or {}
     if task.kind == "identity":
         return JudgmentRequest(
             id=str(task.id),
@@ -147,6 +148,11 @@ def to_request(task: PendingTask) -> JudgmentRequest:
             query=payload["query"],
             candidate=payload["candidate"],
             evidence=payload.get("evidence", []),
+            unverified_offers=[
+                UnverifiedOffer.model_validate({**offer, "url": offer.get("url") or record.get("url")})
+                for offer in record.get("offers") or []
+                if isinstance(offer, dict)
+            ],
         )
     return JudgmentRequest(
         id=str(task.id),
