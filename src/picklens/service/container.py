@@ -21,6 +21,7 @@ from picklens.search.base import SearchProvider
 from picklens.search.budget import BudgetLedger, SerpCacheStore, get_providers_config
 from picklens.search.discovery import DiscoveryService
 from picklens.search.providers import BraveProvider, SearxngProvider, SerperProvider, UrlIndexProvider
+from picklens.service.barcodes import BarcodeResolver
 from picklens.service.guides import GuideService
 from picklens.service.inspect import InspectService
 from picklens.service.judgments import JudgmentStore
@@ -44,6 +45,10 @@ class Container:
     serp_providers: list[SearchProvider]
     listings: ListingSearchService
     pages: PageService
+
+    @property
+    def barcodes(self) -> BarcodeResolver:
+        return BarcodeResolver(self.products, self.serp_providers, self.pages)
 
     @property
     def inspect(self) -> InspectService:

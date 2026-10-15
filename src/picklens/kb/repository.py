@@ -110,6 +110,12 @@ class KnowledgeBase:
             candidates = [p for p in candidates if p.brand.lower() == model.brand.lower()]
         return candidates[0] if len(candidates) == 1 else None
 
+    async def by_gtin(self, gtin: str) -> Product | None:
+        async with self._db.session() as session:
+            rows = await session.execute(select(Product).where(Product.gtins.contains([gtin])).limit(2))
+            products = list(rows.scalars())
+        return products[0] if len(products) == 1 else None
+
     async def get_or_create(self, model: ModelId, title: str | None = None) -> Product:
         search_text = " ".join(filter(None, [model.brand, model.full, model.raw, title]))
         values = {

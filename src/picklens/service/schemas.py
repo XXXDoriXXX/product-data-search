@@ -18,7 +18,7 @@ class ProductQuery(BaseModel):
     intent: Intent = Field(default=Intent.ALL)
     gtin: str | None = Field(
         default=None,
-        description="EAN/GTIN barcode, if known; confirms pages that show it and name the model",
+        description="EAN/GTIN barcode; when no model is given, the model is taken from pages carrying it",
     )
     city: str | None = Field(default=None, description="City to prefer for offers, e.g. 'Київ'")
     in_stock: bool = Field(default=False, description="Only offers that are in stock now")
@@ -26,8 +26,8 @@ class ProductQuery(BaseModel):
 
     @model_validator(mode="after")
     def needs_model_or_query(self) -> "ProductQuery":
-        if not self.model and not self.query:
-            raise ValueError("either model or query is required")
+        if not self.model and not self.query and not self.gtin:
+            raise ValueError("one of model, query or gtin is required")
         return self
 
 
@@ -63,7 +63,10 @@ class OfferOut(BaseModel):
     currency: str
     availability: str
     condition: str
-    city: str | None = None
+    city: str | None = Field(
+        default=None,
+        description="Seller location when the source states it (private ads); national shops have none",
+    )
     checked_at: datetime
     identity: str
     confidence: float

@@ -207,6 +207,10 @@ class ProductService:
             for wanted, refreshed, ttl in checks
         )
 
+    async def model_for_gtin(self, gtin: str) -> tuple[str | None, str] | None:
+        product = await self._kb.by_gtin(gtin)
+        return (product.brand, product.display_model) if product is not None else None
+
     async def answer(self, query: ProductQuery, operation: str = "search_product") -> ProductAnswer:
         started = time.monotonic()
         with request_scope() as (trace_id, ledger):
