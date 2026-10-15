@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 
 from pds.domain import Verdict
-from pds.identity.matcher import CandidateEvidence, confirm_with_gtins, decide_identity
+from pds.identity.matcher import CandidateEvidence, decide_identity
 from pds.identity.normalizer import normalize_model
 
 SAMSUNG = normalize_model("RB38T600FSA/UA", "Samsung")
@@ -231,28 +231,3 @@ def test_listing_page_mentioning_model_only_in_body_goes_to_judgment() -> None:
     )
     assert decision.verdict == Verdict.NEEDS_JUDGMENT
     assert decision.rule == "body_only_mention"
-
-
-def test_a_requested_barcode_confirms_a_page_that_names_the_model() -> None:
-    tefal = normalize_model("HB943838", "Tefal")
-    hotline = page(
-        brand="Tefal",
-        title="Tefal Infiny Force V2 3in1 HB943 (HB943838)",
-        structured_models=["Infiny Force V2 3in1 HB943"],
-        gtins=["3016661158339"],
-    )
-    undecided = decide_identity(tefal, hotline)
-    assert undecided.verdict == Verdict.NEEDS_JUDGMENT
-    confirmed = confirm_with_gtins(undecided, hotline.gtins, {"3016661158339"})
-    assert confirmed.verdict == Verdict.SAME
-    assert confirmed.rule == "requested_gtin_match"
-    assert confirmed.offers_allowed
-    assert confirm_with_gtins(undecided, hotline.gtins, {"4006381333931"}) is undecided
-
-
-def test_a_requested_barcode_never_admits_a_page_without_the_model() -> None:
-    tefal = normalize_model("HB943838", "Tefal")
-    other = page(brand="Tefal", title="Tefal Easy Fry XXL", gtins=["3016661158339"])
-    rejected = decide_identity(tefal, other)
-    assert rejected.verdict == Verdict.DIFFERENT
-    assert confirm_with_gtins(rejected, other.gtins, {"3016661158339"}) is rejected

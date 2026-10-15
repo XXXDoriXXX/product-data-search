@@ -1,7 +1,6 @@
 import asyncio
 import re
 import time
-from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -25,7 +24,7 @@ from pds.extract.generic import EXTRACTION_SCHEMA, extraction_task, is_sufficien
 from pds.extract.values import availability_from, currency_from, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.gtin import normalize_gtins
-from pds.identity.matcher import CandidateEvidence, IdentityDecision, confirm_with_gtins, decide_identity
+from pds.identity.matcher import CandidateEvidence, IdentityDecision, decide_identity
 from pds.identity.normalizer import ModelId, compact, normalize_model
 from pds.kb.repository import KnowledgeBase, ProductData
 from pds.llm.base import IdentityQuestion, LLMProvider
@@ -49,7 +48,6 @@ from pds.service.schemas import (
 from pds.sites.registry import AdapterRegistry
 
 log = get_logger(__name__)
-_requested_gtins: ContextVar[frozenset[str]] = ContextVar("requested_gtins", default=frozenset())
 
 WANTS: dict[Intent, tuple[bool, bool, bool]] = {
     Intent.SPECS: (True, False, False),
@@ -209,14 +207,6 @@ class ProductService:
         )
 
     async def answer(self, query: ProductQuery, operation: str = "search_product") -> ProductAnswer:
-        requested = frozenset({query.gtin.strip()}) if query.gtin and query.gtin.strip() else frozenset()
-        token = _requested_gtins.set(requested)
-        try:
-            return await self._answer(query, operation)
-        finally:
-            _requested_gtins.reset(token)
-
-    async def _answer(self, query: ProductQuery, operation: str) -> ProductAnswer:
         started = time.monotonic()
         with request_scope() as (trace_id, ledger):
             understood = understand(query)
@@ -333,7 +323,6 @@ class ProductService:
 
     async def _decide(self, product: Product, model: ModelId, record: ExtractedRecord) -> IdentityDecision:
         decision = decide_identity(model, evidence_for(record, self._catalog), set(product.gtins))
-        decision = confirm_with_gtins(decision, record.gtins, set(_requested_gtins.get()))
         if decision.verdict != Verdict.NEEDS_JUDGMENT:
             return decision
         cached = await self._judgments.cached_verdict(model.canonical_id, record.url)
