@@ -1,3 +1,6 @@
+import asyncio
+import contextlib
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
@@ -19,6 +22,14 @@ from pds.domain import Intent
 from pds.mcp_server import ApiBackend, build_server
 from pds.observability import configure_logging
 from pds.review.routes import build_review_router
+from pds.service.batches import (
+    BatchForbidden,
+    BatchNotFound,
+    BatchRequest,
+    BatchResults,
+    BatchService,
+    BatchStatus,
+)
 from pds.service.container import Container, build_container
 from pds.service.guides import GuidesAnswer, GuidesRequest
 from pds.service.inspect import InspectAnswer, InspectRequest
@@ -37,6 +48,7 @@ from pds.ui.routes import build_ui_router
 def create_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:
     settings = settings or get_settings()
     state: dict[str, Container] = {}
+    runners: dict[str, BatchService] = {}
 
     keys = parse_keys(settings.api_keys)
     mcp_server = build_server(
@@ -65,8 +77,16 @@ def create_app(settings: Settings | None = None, container: Container | None = N
                 state["container"].products, state["container"].listings, state["container"].pages
             )
         )
-        async with mcp_server.session_manager.run():
-            yield
+        batches = BatchService(state["container"].db, run, concurrency=settings.batch_concurrency)
+        runners["batches"] = batches
+        runner = asyncio.create_task(batches.run_forever())
+        try:
+            async with mcp_server.session_manager.run():
+                yield
+        finally:
+            runner.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await runner
         if container is None:
             await state["container"].close()
 
@@ -187,6 +207,36 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @app.get("/v1/metrics/fetch")
     async def fetch_metrics() -> dict[str, dict[str, dict[str, int]]]:
         return await services().metrics.snapshot()
+
+    def batch_service() -> BatchService:
+        return runners["batches"]
+
+    def caller(request: Request) -> tuple[str | None, bool]:
+        return getattr(request.state, "client_key", None), getattr(request.state, "role", "admin") == "admin"
+
+    @app.post("/v1/batches", response_model=BatchStatus, status_code=202)
+    async def create_batch(body: BatchRequest, request: Request) -> BatchStatus:
+        return await batch_service().create(body, caller(request)[0])
+
+    @app.get("/v1/batches/{batch_id}", response_model=BatchStatus)
+    async def batch_status(batch_id: uuid.UUID, request: Request) -> BatchStatus:
+        key, admin = caller(request)
+        return await batch_service().status(batch_id, key, admin)
+
+    @app.get("/v1/batches/{batch_id}/results", response_model=BatchResults)
+    async def batch_results(
+        batch_id: uuid.UUID, request: Request, offset: int = 0, limit: int = 50
+    ) -> BatchResults:
+        key, admin = caller(request)
+        return await batch_service().results(batch_id, key, admin, offset, limit)
+
+    @app.exception_handler(BatchNotFound)
+    async def batch_not_found(request: Request, exc: BatchNotFound) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": "batch not found"})
+
+    @app.exception_handler(BatchForbidden)
+    async def batch_forbidden(request: Request, exc: BatchForbidden) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": "this batch belongs to another key"})
 
     @app.exception_handler(ValueError)
     async def value_error(request: Request, exc: ValueError) -> JSONResponse:

@@ -7,7 +7,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from pds.api.keys import KeyStore
+from pds.api.keys import KeyStore, fingerprint
 
 OPEN_PATHS = frozenset({"/healthz"})
 MCP_PATH = "/mcp"
@@ -74,12 +74,14 @@ class ApiKeyMiddleware:
             await self._app(scope, receive, send)
             return
         in_path = split_mcp_key(scope["path"])
-        role = await self._role(in_path[0]) if in_path is not None else None
+        key = in_path[0] if in_path is not None else None
+        role = await self._role(key) if key is not None else None
         if role is not None and in_path is not None:
             path = in_path[1]
             scope = {**scope, "path": path, "raw_path": path.encode("utf-8")}
         else:
-            role = await self._role(presented_key(Headers(scope=scope)))
+            key = presented_key(Headers(scope=scope))
+            role = await self._role(key)
         if role is None:
             response = JSONResponse(
                 {"detail": "missing or invalid API key"}, status_code=401, headers=CHALLENGE
@@ -94,4 +96,5 @@ class ApiKeyMiddleware:
         if scope["path"].startswith(ADMIN_PATH) and not same_origin(scope):
             await JSONResponse({"detail": "cross-site admin request"}, status_code=403)(scope, receive, send)
             return
-        await self._app(scope, receive, send)
+        state = {**scope.get("state", {}), "role": role, "client_key": fingerprint(key or "")}
+        await self._app({**scope, "state": state}, receive, send)

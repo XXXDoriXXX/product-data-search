@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     in_stock_offers_ttl_hours: float = 1
     reviews_ttl_hours: float = 24 * 7
     request_timeout_s: float = 150
+    batch_concurrency: int = 6
     serp_cache_days: float = 7
 
     min_valid_sources: int = 3
