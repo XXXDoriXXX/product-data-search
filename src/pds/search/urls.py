@@ -10,6 +10,8 @@ _TRACKING_PARAMS = re.compile(
     re.I,
 )
 
+_LANGUAGE_SEGMENT = re.compile(r"^/(?:ua|uk|ru|en)(?=/)")
+
 
 def canonical_url(url: str) -> str:
     parts = urlsplit(url.strip())
@@ -29,7 +31,8 @@ def dedupe_key(url: str) -> str:
     canonical = canonical_url(url)
     parts = urlsplit(canonical)
     host = parts.netloc.removeprefix("www.")
-    return f"{host}{parts.path.rstrip('/')}?{parts.query}"
+    path = _LANGUAGE_SEGMENT.sub("", parts.path)
+    return f"{host}{path.rstrip('/')}?{parts.query}"
 
 
 def dedupe_hits(hits: Iterable[SearchHit]) -> list[SearchHit]:

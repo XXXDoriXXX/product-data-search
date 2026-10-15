@@ -54,6 +54,10 @@ class SpecOut(BaseModel):
 class OfferOut(BaseModel):
     shop: str
     domain: str
+    source_type: str = Field(
+        default="small_shop",
+        description="manufacturer, top_retailer, aggregator, small_shop or classifieds (private ads)",
+    )
     url: str
     price: Decimal | None
     currency: str

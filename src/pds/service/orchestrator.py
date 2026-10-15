@@ -33,6 +33,7 @@ from pds.query.parser import parse_query
 from pds.resolve.service import ResolutionService
 from pds.resolve.trust import TrustPriors
 from pds.search.discovery import Candidate, DiscoveryService
+from pds.search.urls import dedupe_key
 from pds.service.judgments import JudgmentStore, to_request
 from pds.service.schemas import (
     Freshness,
@@ -620,7 +621,7 @@ class ProductService:
     def _offers(self, data: ProductData, understood: Understood) -> list[OfferOut]:
         latest: dict[tuple[str, str], Offer] = {}
         for offer in data.offers:
-            key = (offer.url, offer.shop)
+            key = (dedupe_key(offer.url), offer.shop)
             current = latest.get(key)
             if current is None or offer.checked_at > current.checked_at:
                 latest[key] = offer
@@ -645,6 +646,7 @@ class ProductService:
             OfferOut(
                 shop=o.shop,
                 domain=o.domain,
+                source_type=self._trust.source_type(o.domain).value,
                 url=o.url,
                 price=o.price,
                 currency=o.currency,
