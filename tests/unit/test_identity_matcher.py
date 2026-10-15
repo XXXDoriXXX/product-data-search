@@ -231,3 +231,30 @@ def test_listing_page_mentioning_model_only_in_body_goes_to_judgment() -> None:
     )
     assert decision.verdict == Verdict.NEEDS_JUDGMENT
     assert decision.rule == "body_only_mention"
+
+
+def test_a_series_prefix_on_the_page_that_the_request_lacks_needs_judgment() -> None:
+    partial = normalize_model("366K 40 WN", "Beko")
+    rcsa = decide_identity(partial, page(brand="Beko", title="Холодильник BEKO RCSA 366K40WN"))
+    rcna = decide_identity(partial, page(brand="Beko", title="Холодильник Beko RCNA 366K40WN"))
+    assert rcsa.verdict == Verdict.NEEDS_JUDGMENT
+    assert rcsa.rule == "model_prefix_on_page"
+    assert rcna.verdict == Verdict.NEEDS_JUDGMENT
+    assert any("RCSA" in e for e in rcsa.evidence)
+
+
+def test_the_brand_or_a_full_code_before_the_model_is_not_a_prefix() -> None:
+    partial = normalize_model("366K 40 WN", "Beko")
+    assert (
+        decide_identity(partial, page(brand="Beko", title="Холодильник BEKO 366K40WN")).verdict
+        == Verdict.SAME
+    )
+    full = normalize_model("RCNA366K40WN", "Beko")
+    assert (
+        decide_identity(full, page(brand="Beko", title="Холодильник Beko RCNA 366K40WN")).verdict
+        == Verdict.SAME
+    )
+    assert (
+        decide_identity(full, page(brand="Beko", title="Холодильник Beko RCSA 366K40WN")).verdict
+        != Verdict.SAME
+    )

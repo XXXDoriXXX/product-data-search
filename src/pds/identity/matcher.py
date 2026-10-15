@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 
 from pds.domain import Verdict
@@ -12,6 +13,8 @@ from pds.identity.normalizer import (
 from pds.identity.rules import BrandCatalog, BrandRules, get_brand_catalog
 from pds.query.parser import extract_model_string
 
+SERIES_PREFIX_RE = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6})[\s-]+$")
+NOT_SERIES_PREFIXES = frozenset({"NEW", "LED", "PRO", "MAX", "UA", "EU", "WIFI", "HD", "TV"})
 OFFER_SAFE_SUFFIX_KINDS = frozenset({"none", "market", "revision"})
 KNOWN_SUFFIX_KINDS = frozenset({"none", "market", "color", "revision"})
 LOCAL_MARKET_SUFFIXES = frozenset({"UA"})
@@ -114,6 +117,17 @@ def _looks_like_sibling(core: str, query_core: str) -> bool:
     return prefix >= 2
 
 
+def _series_prefix(query: ModelId, title: str, rules: BrandRules, catalog: BrandCatalog) -> str | None:
+    for match in find_model_in_text(query, title, rules):
+        found = SERIES_PREFIX_RE.search(title[: match.start])
+        if found is None or found.group(1) in NOT_SERIES_PREFIXES:
+            continue
+        if query.brand and catalog.mentioned(query.brand, [found.group(1)]):
+            continue
+        return found.group(1)
+    return None
+
+
 def decide_identity(
     query: ModelId,
     candidate: CandidateEvidence,
@@ -205,6 +219,13 @@ def decide_identity(
         if title_siblings:
             evidence.append(f"title names {query.core} together with {', '.join(title_siblings)}")
             return IdentityDecision(Verdict.NEEDS_JUDGMENT, "multiple_models_in_title", evidence, query.core)
+
+    prefix = _series_prefix(query, candidate.title or "", rules, catalog)
+    if prefix is not None:
+        evidence.append(f"page names {prefix} {query.core}; the request has no {prefix} prefix")
+        return IdentityDecision(
+            Verdict.NEEDS_JUDGMENT, "model_prefix_on_page", evidence, f"{prefix}{query.core}"
+        )
 
     best = observations[0]
     candidate_model = f"{query.core}/{best.suffix}" if best.suffix else query.core
