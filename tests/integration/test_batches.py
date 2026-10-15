@@ -61,7 +61,7 @@ async def test_a_batch_runs_in_the_background_and_returns_answers_in_order(conta
     assert first.answer.product.canonical_id == "samsung:RB38T600FSA"
     assert first.answer.offers
     assert results.items[1].status == "failed"
-    assert "upstream exploded" in (results.items[1].error or "")
+    assert results.items[1].error == "internal error (RuntimeError); see the call journal"
     assert results.next_offset is None
 
 
@@ -141,5 +141,5 @@ async def test_batches_over_http_run_in_the_background_and_stay_private(containe
         ).json()
         assert any("no page carrying barcode" in w for w in rest["items"][0]["answer"]["warnings"])
         foreign = {"Authorization": f"Bearer {other.group()}"}
-        assert (await client.get(f"/v1/batches/{batch_id}", headers=foreign)).status_code == 403
+        assert (await client.get(f"/v1/batches/{batch_id}", headers=foreign)).status_code == 404
         assert (await client.post("/v1/batches", json={"items": []}, headers=AUTH)).status_code == 422

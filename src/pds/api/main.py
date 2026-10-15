@@ -236,7 +236,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
 
     @app.exception_handler(BatchForbidden)
     async def batch_forbidden(request: Request, exc: BatchForbidden) -> JSONResponse:
-        return JSONResponse(status_code=403, content={"detail": "this batch belongs to another key"})
+        return JSONResponse(status_code=404, content={"detail": "batch not found"})
 
     @app.exception_handler(ValueError)
     async def value_error(request: Request, exc: ValueError) -> JSONResponse:

@@ -66,6 +66,14 @@ class BatchResults(BaseModel):
     next_offset: int | None
 
 
+def public_error(exc: Exception) -> str:
+    if isinstance(exc, TimeoutError):
+        return "timed out"
+    if isinstance(exc, ValueError):
+        return f"invalid request: {exc}"[:MAX_ERROR_CHARS]
+    return f"internal error ({type(exc).__name__}); see the call journal"
+
+
 def intent_for(operation: str, query: ProductQuery) -> Intent | None:
     if operation == "find_offers":
         return Intent.USED if query.intent == Intent.USED else Intent.OFFERS
@@ -230,7 +238,7 @@ class BatchService:
             answer = await self._answer(query, intent_for(operation, query), f"batch_{operation}")
         except Exception as exc:
             log.warning("batch_item_failed", item=item.id, error=f"{type(exc).__name__}: {exc}")
-            await self._finish(item, None, f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS])
+            await self._finish(item, None, public_error(exc))
         else:
             await self._finish(item, answer, None)
         finally:
