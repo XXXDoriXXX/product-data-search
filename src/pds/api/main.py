@@ -104,7 +104,18 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     async def run(query: ProductQuery, intent: Intent | None, operation: str) -> ProductAnswer:
         if intent is not None:
             query = query.model_copy(update={"intent": intent})
-        return await services().products.answer(query, operation)
+        note: str | None = None
+        if query.gtin and not query.model and not query.query:
+            match = await services().barcodes.resolve(query.gtin)
+            if match is None:
+                note = f"no page carrying barcode {query.gtin} was found; pass brand and model instead"
+            else:
+                query = query.model_copy(update={"brand": match.brand, "model": match.model})
+                note = f"model {match.model} taken from barcode {match.gtin} ({match.source})"
+        answer = await services().products.answer(query, operation)
+        if note is not None:
+            answer.warnings.append(note)
+        return answer
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

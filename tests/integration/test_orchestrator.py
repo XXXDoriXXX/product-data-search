@@ -241,3 +241,23 @@ async def test_http_api_exposes_operations(container: Container) -> None:
         metrics = await client.get("/v1/metrics/fetch")
         assert metrics.status_code == 200
     assert json.loads(response.text)["trace_id"]
+
+
+async def test_barcode_alone_finds_a_known_model_and_explains_an_unknown_one(container: Container) -> None:
+    await container.products.answer(ProductQuery(brand="Samsung", model="RB38T600FSA/UA"))
+    app = create_app(container.settings, container)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test", timeout=60
+        ) as client,
+    ):
+        known = (await client.post("/v1/find_offers", json={"gtin": "8806090962172"})).json()
+        unknown = (await client.post("/v1/find_offers", json={"gtin": "4006381333931"})).json()
+        invalid = await client.post("/v1/find_offers", json={})
+    assert known["product"]["canonical_id"] == "samsung:RB38T600FSA"
+    assert known["offers"]
+    assert any("taken from barcode" in w for w in known["warnings"])
+    assert unknown["product"] is None
+    assert any("no page carrying barcode 4006381333931" in w for w in unknown["warnings"])
+    assert invalid.status_code == 422
