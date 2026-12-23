@@ -13,6 +13,16 @@ from pds.identity.normalizer import ModelId, find_model_in_text
 from pds.registry import domain_of
 
 
+class UnreadablePage(Exception):
+    pass
+
+
+def readable[T](state: T | None, page: FetchResult) -> T | None:
+    if page.ok and not state:
+        raise UnreadablePage(f"{page.url} answered without the data its search pages carry")
+    return state
+
+
 class SiteAdapter:
     domain: ClassVar[str] = ""
     searchable_for: ClassVar[frozenset[Intent]] = frozenset()

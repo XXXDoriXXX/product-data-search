@@ -26,9 +26,17 @@ DEFAULT_HEADERS = {
     "Accept-Language": "uk-UA,uk;q=0.9,ru;q=0.6,en;q=0.5",
 }
 MAX_GUARDED_REDIRECTS = 5
+NETWORK_IDLE_MS = 8000
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 BLOCKED_RESOURCE_TYPES = frozenset({"image", "font", "media"})
 MAX_CAPTURED_JSON_BYTES = 2_000_000
+SCRIPT_RESOURCE_TYPES = frozenset({"document", "script", "xhr", "fetch"})
+BROWSER_OWNED_HEADERS = frozenset({"host", "user-agent", "accept-encoding", "connection", "content-length"})
+TRANSPORT_HEADERS = frozenset({"content-encoding", "content-length", "transfer-encoding", "set-cookie"})
+
+
+class TooManyRedirects(Exception):
+    pass
 
 
 def _body(request: FetchRequest, content: bytes, text: str) -> str:
@@ -135,6 +143,44 @@ class CurlCffiFetcher:
         self._impersonate = impersonate
         self._policy = policy or AddressPolicy()
 
+    async def respond(
+        self,
+        request: FetchRequest,
+        proxy: ProxySession,
+        cookies: HarvestedCookies | None,
+        timeout_s: float,
+    ) -> Any:
+        from curl_cffi import CurlOpt
+        from curl_cffi.requests import AsyncSession
+
+        headers = {"Accept-Language": DEFAULT_HEADERS["Accept-Language"], **request.headers}
+        if cookies:
+            headers["User-Agent"] = cookies.user_agent
+            headers.update(cookies.headers)
+        url = request.url
+        pin_to_address = request.public_only and proxy.url is None
+        for _ in range(MAX_GUARDED_REDIRECTS + 1):
+            options: dict[CurlOpt, object] = {}
+            if pin_to_address:
+                target = await self._policy.pin(url)
+                options[CurlOpt.RESOLVE] = target.curl_resolve()
+            async with AsyncSession(
+                impersonate=self._impersonate, proxy=proxy.url, timeout=timeout_s, curl_options=options
+            ) as session:
+                response = await session.request(
+                    request.method,
+                    url,
+                    headers=headers,
+                    cookies=cookies.cookies if cookies else None,
+                    data=request.body,
+                    allow_redirects=not request.public_only,
+                )
+            location = response.headers.get("location")
+            if not request.public_only or response.status_code not in REDIRECT_STATUSES or not location:
+                return response
+            url = urljoin(url, location)
+        raise TooManyRedirects
+
     async def fetch(
         self,
         request: FetchRequest,
@@ -142,42 +188,15 @@ class CurlCffiFetcher:
         cookies: HarvestedCookies | None,
         timeout_s: float,
     ) -> tuple[FetchResult, HarvestedCookies | None]:
-        from curl_cffi import CurlOpt
-        from curl_cffi.requests import AsyncSession
         from curl_cffi.requests.exceptions import RequestException
 
         started = time.monotonic()
-        headers = {"Accept-Language": DEFAULT_HEADERS["Accept-Language"], **request.headers}
-        if cookies:
-            headers["User-Agent"] = cookies.user_agent
-            headers.update(cookies.headers)
-        url = request.url
-        pin_to_address = request.public_only and proxy.url is None
         try:
-            for _ in range(MAX_GUARDED_REDIRECTS + 1):
-                options: dict[CurlOpt, object] = {}
-                if pin_to_address:
-                    target = await self._policy.pin(url)
-                    options[CurlOpt.RESOLVE] = target.curl_resolve()
-                async with AsyncSession(
-                    impersonate=self._impersonate, proxy=proxy.url, timeout=timeout_s, curl_options=options
-                ) as session:
-                    response = await session.request(
-                        request.method,
-                        url,
-                        headers=headers,
-                        cookies=cookies.cookies if cookies else None,
-                        data=request.body,
-                        allow_redirects=not request.public_only,
-                    )
-                location = response.headers.get("location")
-                if not request.public_only or response.status_code not in REDIRECT_STATUSES or not location:
-                    break
-                url = urljoin(url, location)
-            else:
-                return _result(request, self.level, started, error="too_many_redirects"), None
+            response = await self.respond(request, proxy, cookies, timeout_s)
+        except TooManyRedirects:
+            return _result(request, self.level, started, error="too_many_redirects"), None
         except UnsafeUrl as exc:
-            return _result(request, self.level, started, final_url=url, error=f"unsafe_url: {exc}"), None
+            return _result(request, self.level, started, error=f"unsafe_url: {exc}"), None
         except RequestException as exc:
             return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}"), None
         return (
@@ -202,8 +221,9 @@ class BrowserFetcher(ABC):
     name = "browser"
     challenge_wait_s = 20.0
 
-    def __init__(self, headless: bool = True) -> None:
+    def __init__(self, headless: bool = True, loader: CurlCffiFetcher | None = None) -> None:
         self._headless = headless
+        self._loader = loader or CurlCffiFetcher()
         self._browser: Any = None
         self._lock = asyncio.Lock()
 
@@ -287,6 +307,74 @@ class BrowserFetcher(ABC):
         finally:
             await context.close()
 
+    async def render_guarded(self, page: FetchResult, proxy: ProxySession, timeout_s: float) -> FetchResult:
+        started = time.monotonic()
+        request = FetchRequest(url=page.final_url, public_only=True)
+
+        async def serve(route: Any) -> None:
+            await self._serve_guarded(route, proxy, timeout_s)
+
+        try:
+            browser = await self._ensure_browser()
+            context = await browser.new_context(
+                locale="uk-UA", timezone_id="Europe/Kyiv", service_workers="block"
+            )
+        except Exception as exc:
+            return _result(request, self.level, started, error=f"launch_failed: {exc}")
+        try:
+            await context.route("**/*", serve)
+            await context.route_web_socket("**/*", _refuse_web_socket)
+            tab = await context.new_page()
+            response = await tab.goto(request.url, wait_until="domcontentloaded", timeout=timeout_s * 1000)
+            try:
+                await tab.wait_for_load_state("networkidle", timeout=NETWORK_IDLE_MS)
+            except Exception as exc:
+                log.debug("networkidle_timeout", url=request.url, error=str(exc))
+            return _result(
+                request,
+                self.level,
+                started,
+                status=response.status if response is not None else 0,
+                body=await tab.content(),
+                content_type="text/html",
+                final_url=tab.url,
+            ).model_copy(update={"url": page.url})
+        except Exception as exc:
+            return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}")
+        finally:
+            await context.unroute_all(behavior="ignoreErrors")
+            await context.close()
+
+    async def _serve_guarded(self, route: Any, proxy: ProxySession, timeout_s: float) -> None:
+        asked = route.request
+        if asked.resource_type not in SCRIPT_RESOURCE_TYPES:
+            await route.abort()
+            return
+        try:
+            response = await self._loader.respond(
+                FetchRequest(
+                    url=asked.url,
+                    method=asked.method,
+                    headers={
+                        k: v for k, v in asked.headers.items() if k.lower() not in BROWSER_OWNED_HEADERS
+                    },
+                    body=asked.post_data,
+                    public_only=True,
+                ),
+                proxy,
+                None,
+                timeout_s,
+            )
+        except Exception as exc:
+            log.debug("page_resource_failed", url=asked.url, error=f"{type(exc).__name__}: {exc}")
+            await route.abort()
+            return
+        await route.fulfill(
+            status=response.status_code,
+            headers={k: v for k, v in response.headers.items() if k.lower() not in TRANSPORT_HEADERS and v},
+            body=response.content,
+        )
+
     async def close(self) -> None:
         if self._browser is not None:
             await self._browser.close()
@@ -306,6 +394,10 @@ def _playwright_proxy(url: str) -> dict[str, str]:
     if parts.password:
         proxy["password"] = parts.password
     return proxy
+
+
+async def _refuse_web_socket(socket: Any) -> None:
+    await socket.close()
 
 
 async def _block_heavy_resources(route: Any) -> None:
@@ -340,8 +432,8 @@ class PatchrightFetcher(BrowserFetcher):
     level = 2
     name = "patchright"
 
-    def __init__(self, headless: bool = True) -> None:
-        super().__init__(headless)
+    def __init__(self, headless: bool = True, loader: CurlCffiFetcher | None = None) -> None:
+        super().__init__(headless, loader)
         self._playwright: Any = None
 
     async def _launch(self) -> Any:

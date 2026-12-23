@@ -1,16 +1,18 @@
 import asyncio
 import json
 from decimal import Decimal
+from typing import Any
 
 import fakeredis
 import pytest
 
-from pds.domain import Availability, Listing, PriceKind, SearchHit
+from pds.domain import Availability, FetchRequest, FetchResult, Listing, PriceKind, SearchHit
 from pds.fetch.base import FetchClient
 from pds.mocks import FixtureFetchClient, StaticSearchProvider
 from pds.registry import get_domain_registry
 from pds.service.listings import (
     ALTERNATIVE_LIMIT,
+    INCOMPLETE_CACHE_TTL_S,
     MAX_ALTERNATIVES,
     PER_SITE_LIMIT,
     ListingSearchService,
@@ -23,15 +25,19 @@ from pds.service.listings import (
 )
 from pds.sites.adapters.allo import ADAPTER as ALLO
 from pds.sites.adapters.allo import search_url as allo_search_url
+from pds.sites.adapters.hotline import ADAPTER as HOTLINE
+from pds.sites.adapters.hotline import search_url as hotline_search_url
 from pds.sites.adapters.olx import ADAPTER as OLX
 from pds.sites.adapters.olx import KEYWORD_PAGE_SIZE, keyword_url
 from pds.sites.adapters.rozetka import ADAPTER as ROZETKA
-from pds.sites.adapters.rozetka import MAIN_API, SEARCH_API, api_url
+from pds.sites.adapters.rozetka import DETAILS_API, SEARCH_API, api_url, goods_id
 from pds.sites.base import SiteAdapter
 from pds.sites.registry import AdapterRegistry, get_adapter_registry
 from tests.sites.helpers import fixture_text
 
 QUERY = "крісло офісне"
+ROZETKA_IDS = [448428488, 448428485, 448428494]
+ROZETKA_DETAILS_URL = api_url(DETAILS_API, ids=",".join(map(str, ROZETKA_IDS)))
 
 
 def fixtures() -> FixtureFetchClient:
@@ -39,8 +45,10 @@ def fixtures() -> FixtureFetchClient:
         {
             keyword_url(QUERY, 0, KEYWORD_PAGE_SIZE): fixture_text("olx.ua", "search_office_chair.json.gz"),
             allo_search_url(QUERY): fixture_text("allo.ua", "search_office_chair.html.gz"),
-            api_url(SEARCH_API, text=QUERY): json.dumps({"data": {"goods": [{"id": 330272713}]}}),
-            api_url(MAIN_API, goodsId="330272713"): fixture_text("rozetka.com.ua", "main_330272713.json.gz"),
+            api_url(SEARCH_API, text=QUERY): json.dumps(
+                {"data": {"goods": [{"id": n} for n in ROZETKA_IDS]}}
+            ),
+            ROZETKA_DETAILS_URL: fixture_text("rozetka.com.ua", "details_iphone_16.json.gz"),
         }
     )
 
@@ -151,11 +159,83 @@ async def test_allo_keyword_search_reads_listing_state() -> None:
     assert all(item.url.startswith("https://allo.ua/") for item in listings)
 
 
-async def test_rozetka_keyword_search_resolves_ids_to_titles_and_prices() -> None:
-    listings = await ROZETKA.keyword_search(QUERY, fixtures(), 20)
-    assert [item.title for item in listings] == ["Двокамерний холодильник Samsung RB38T600FSA/UA"]
-    assert listings[0].price is not None
-    assert listings[0].availability == Availability.OUT_OF_STOCK
+async def test_rozetka_keyword_search_reads_all_found_products_in_one_request() -> None:
+    fetch = fixtures()
+    listings = await ROZETKA.keyword_search(QUERY, fetch, 20)
+    assert len(fetch.requests) == 2
+    assert len(listings) == 3
+    assert listings[0].title == "Мобільний телефон Apple iPhone 16 128GB White (MYE93SX/A)"
+    assert listings[0].price == Decimal(39999)
+    assert listings[0].rating == 4.8
+    assert listings[0].availability == Availability.IN_STOCK
+
+
+async def test_rozetka_reads_product_links_when_a_category_page_has_no_product_data() -> None:
+    category = "/ua/mobile-phones/c80003/producer=apple;series=iphone-16,iphone-16-pro/"
+    links = "".join(f'<a href="https://rozetka.com.ua/ua/phone/p{n}/">phone</a>' for n in ROZETKA_IDS)
+    fetch = FixtureFetchClient(
+        {
+            api_url(SEARCH_API, text="iPhone 16"): json.dumps(
+                {"data": {"goods": [], "meta": {"navigateTo": {"path": category}}}}
+            ),
+            f"https://rozetka.com.ua{category}": f"<html><body>{links}{links}</body></html>",
+            ROZETKA_DETAILS_URL: fixture_text("rozetka.com.ua", "details_iphone_16.json.gz"),
+        }
+    )
+    listings = await ROZETKA.keyword_search("iPhone 16", fetch, 40)
+    assert [goods_id(item.url) for item in listings] == [str(n) for n in ROZETKA_IDS]
+
+
+class FailingShop(SiteAdapter):
+    domain = "hotline.ua"
+    supports_keywords = True
+
+    async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
+        await fetch.fetch(FetchRequest(url=f"https://hotline.ua/{text}"))
+        return []
+
+
+class StatusFetch(FixtureFetchClient):
+    def __init__(self, **outcome: Any) -> None:
+        super().__init__({})
+        self._outcome = outcome
+
+    async def fetch(self, request: FetchRequest) -> FetchResult:
+        return (await super().fetch(request)).model_copy(update={"error": None} | self._outcome)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reported"),
+    [
+        ({"status": 200, "blocked": True}, "blocked"),
+        ({"status": 0, "error": "rate_limited"}, "rate_limited"),
+        ({"status": 0, "error": "ConnectError: refused"}, "ConnectError"),
+        ({"status": 504}, "http_504"),
+        ({"status": 404}, None),
+        ({"status": 200, "body": "{}"}, None),
+    ],
+)
+async def test_zero_results_come_with_the_reason_when_the_shop_did_not_answer(
+    outcome: dict[str, Any], reported: str | None
+) -> None:
+    redis = fakeredis.FakeAsyncRedis()
+    service = ListingSearchService(
+        AdapterRegistry([FailingShop()]), get_domain_registry(), StatusFetch(**outcome), redis
+    )
+    answer = await service.search(ListingsQuery(query="чайник"))
+    assert answer.sites == {"hotline.ua": 0}
+    assert answer.errors.get("hotline.ua") == reported
+    (key,) = await redis.keys("listings:*")
+    assert (await redis.ttl(key) <= INCOMPLETE_CACHE_TTL_S) == (reported is not None)
+
+
+async def test_a_search_page_without_its_data_is_an_error_and_not_an_empty_shop() -> None:
+    fetch = FixtureFetchClient({hotline_search_url("чайник"): "<html><body>new layout</body></html>"})
+    service = ListingSearchService(
+        AdapterRegistry([HOTLINE]), get_domain_registry(), fetch, fakeredis.FakeAsyncRedis()
+    )
+    answer = await service.search(ListingsQuery(query="чайник"))
+    assert answer.errors == {"hotline.ua": "UnreadablePage"}
 
 
 async def test_listing_service_filters_by_words_condition_and_caches() -> None:

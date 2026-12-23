@@ -3,13 +3,14 @@ import ipaddress
 import json
 import shutil
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import fakeredis
 import pytest
 from tests.local_server import HITS, local_server
 
-from pds.domain import FetchRequest
+from pds.domain import FetchRequest, FetchResult
 from pds.fetch.base import HarvestedCookies, ProxySession
 from pds.fetch.guard import AddressPolicy
 from pds.fetch.levels import CurlCffiFetcher, HttpxFetcher, PatchrightFetcher
@@ -152,3 +153,27 @@ async def test_public_only_rejects_private_targets_without_connecting(server: st
     assert result.error is not None
     assert result.error.startswith("unsafe_url")
     assert HITS == []
+
+
+@pytest.mark.skipif(not _chromium_installed(), reason="Patchright Chromium is not installed")
+async def test_page_scripts_run_but_every_request_goes_through_the_address_check(server: str) -> None:
+    port = server.rsplit(":", 1)[1]
+    page = FetchResult(
+        url=f"http://public.test:{port}/scripted",
+        final_url=f"http://public.test:{port}/scripted",
+        status=200,
+        body="",
+        level=1,
+        fetched_at=datetime.now(UTC),
+    )
+    internal = page.model_copy(update={"final_url": f"http://internal.test:{port}/product"})
+    browser = PatchrightFetcher(loader=guarded_fetcher())
+    try:
+        rendered, refused = await asyncio.gather(
+            browser.render_guarded(page, DIRECT, 20), browser.render_guarded(internal, DIRECT, 20)
+        )
+    finally:
+        await browser.close()
+    assert rendered.ok, rendered.error
+    assert "RB38T600FSA/UA" in rendered.body
+    assert not refused.ok

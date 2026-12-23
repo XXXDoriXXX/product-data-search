@@ -19,7 +19,7 @@ from pds.domain import (
 from pds.extract.values import parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId, find_model_in_text
-from pds.sites.base import SiteAdapter
+from pds.sites.base import SiteAdapter, readable
 
 BASE_URL = "https://prom.ua"
 SEARCH_URL = "https://prom.ua/ua/search"
@@ -321,7 +321,7 @@ class PromAdapter(SiteAdapter):
 
     async def search(self, model: ModelId, intent: Intent, fetch: FetchClient) -> list[SearchHit]:
         result = await self._rendered(await fetch.fetch(FetchRequest(url=search_url(model.core))), fetch)
-        cache = apollo_cache(result.body) if result.ok else None
+        cache = readable(apollo_cache(result.body) if result.ok else None, result)
         hits: list[SearchHit] = []
         for rank, product in enumerate(listing_products(cache or {}), start=1):
             title = _clean(product.get("name"))
@@ -341,7 +341,7 @@ class PromAdapter(SiteAdapter):
 
     async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
         result = await self._rendered(await fetch.fetch(FetchRequest(url=search_url(text))), fetch)
-        cache = apollo_cache(result.body) if result.ok else None
+        cache = readable(apollo_cache(result.body) if result.ok else None, result)
         listings: list[Listing] = []
         for product in listing_products(cache or {}):
             title = _clean(product.get("name"))

@@ -18,6 +18,7 @@ from pds.search.budget import BudgetLedger, ProvidersConfig, SerpCacheStore
 from pds.search.queries import build_queries
 from pds.search.sitemap_crawler import slug_of
 from pds.search.urls import canonical_url, dedupe_key
+from pds.sites.site_search import SiteHits
 
 log = get_logger(__name__)
 
@@ -35,7 +36,7 @@ CHANNEL_PRIORITY = {"feed": 0, "url_index": 1, "site_search": 2, "searxng": 3, "
 
 
 class SiteSearch(Protocol):
-    async def search(self, model: ModelId, intent: Intent) -> list[SearchHit]: ...
+    async def search(self, model: ModelId, intent: Intent) -> SiteHits: ...
 
 
 class CoreIndex(Protocol):
@@ -64,6 +65,7 @@ class DiscoveryResult:
     candidates: list[Candidate]
     channels_used: list[str] = field(default_factory=list)
     channels_skipped: dict[str, str] = field(default_factory=dict)
+    failed_sites: dict[str, str] = field(default_factory=dict)
 
     @property
     def valid(self) -> list[Candidate]:
@@ -188,7 +190,9 @@ class DiscoveryService:
             and (needs_fresh_offers or not self._sufficient(pool))
         ):
             try:
-                hits = await asyncio.wait_for(self._site_search.search(model, intent), timeout=90)
+                hits, result.failed_sites = await asyncio.wait_for(
+                    self._site_search.search(model, intent), timeout=90
+                )
             except TimeoutError:
                 hits = []
                 result.channels_skipped["site_search"] = "timeout"
@@ -220,6 +224,7 @@ class DiscoveryService:
             candidates=len(result.candidates),
             valid=len(result.valid),
             channels=result.channels_used,
+            failed_sites=result.failed_sites,
         )
         return result
 

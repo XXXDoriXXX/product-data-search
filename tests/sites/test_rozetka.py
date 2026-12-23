@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 from pds.domain import Availability, Intent
@@ -8,6 +9,7 @@ from pds.sites.adapters.rozetka import (
     ADAPTER,
     CHARACTERISTIC_API,
     COMMENTS_API,
+    DETAILS_API,
     MAIN_API,
     SEARCH_API,
     api_url,
@@ -70,9 +72,25 @@ async def test_extract_reads_main_characteristics_and_comments() -> None:
 
 
 async def test_search_resolves_ids_and_keeps_only_matching_titles() -> None:
-    fetch = client()
+    found = {"data": {"goods": [{"id": 330272713}, {"id": 330272714}, {"id": 330272715}]}}
+    details = {
+        "data": [
+            {
+                "id": 330272713,
+                "title": "Холодильник Samsung RB38T600FSA/UA",
+                "href": PRODUCT_URL,
+                "price": 25999,
+            },
+            {"id": 330272714, "title": "Холодильник Samsung RB38T603FSA/UA", "href": f"{PRODUCT_URL}?b"},
+            {"id": 330272715, "title": None, "href": None},
+        ]
+    }
+    fetch = FixtureFetchClient(
+        {
+            api_url(SEARCH_API, text="RB38T600FSA"): json.dumps(found),
+            api_url(DETAILS_API, ids="330272713,330272714,330272715"): json.dumps(details),
+        }
+    )
     hits = await ADAPTER.search(MODEL, Intent.SPECS, fetch)
-    requested = [r.url for r in fetch.requests]
-    assert requested[0] == api_url(SEARCH_API, text="RB38T600FSA")
-    assert len(requested) <= 7
-    assert all("RB38T600FSA" in h.title for h in hits)
+    assert [(h.url, h.rank) for h in hits] == [(PRODUCT_URL, 1)]
+    assert len(fetch.requests) == 2

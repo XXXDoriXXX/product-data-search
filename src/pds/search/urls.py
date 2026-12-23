@@ -17,7 +17,7 @@ def canonical_url(url: str) -> str:
     parts = urlsplit(url.strip())
     scheme = "https" if parts.scheme in ("http", "https", "") else parts.scheme
     host = (parts.hostname or "").lower().rstrip(".")
-    if host.startswith("m."):
+    if host.startswith("m.") and "." in host[2:]:
         host = host[2:]
     port = f":{parts.port}" if parts.port and parts.port not in (80, 443) else ""
     path = re.sub(r"/{2,}", "/", parts.path or "/")

@@ -14,7 +14,7 @@ from redis.asyncio import Redis
 
 from pds.domain import Availability, FetchRequest, FetchResult, Listing, PriceKind, SearchHit
 from pds.extract.structured import parse_html, product_listings
-from pds.fetch.base import FetchClient
+from pds.fetch.base import FailureNotingFetch, FetchClient
 from pds.observability import get_logger, record_cost, request_scope
 from pds.registry import DomainRegistry, domain_of
 from pds.search.base import ProviderUnavailable, SearchProvider
@@ -28,6 +28,7 @@ from pds.sites.registry import AdapterRegistry
 log = get_logger(__name__)
 
 CACHE_TTL_S = 1800
+INCOMPLETE_CACHE_TTL_S = 120
 PER_SITE_TIMEOUT_S = 45
 PER_SITE_LIMIT = 40
 WEB_MAX_PAGES = 10
@@ -346,9 +347,13 @@ class ListingSearchService:
         return sites
 
     async def _site_search(
-        self, adapter: SiteAdapter, text: str, limit: int, timeout_s: float
+        self, adapter: SiteAdapter, text: str, limit: int, timeout_s: float, failures: list[str]
     ) -> list[Listing]:
-        return await asyncio.wait_for(adapter.keyword_search(text, self._fetch, limit), timeout_s)
+        fetch = FailureNotingFetch(self._fetch)
+        found = await asyncio.wait_for(adapter.keyword_search(text, fetch, limit), timeout_s)
+        if not found and fetch.failure:
+            failures.append(fetch.failure)
+        return found
 
     async def _site_all(self, domain: str, texts: list[str]) -> tuple[str, list[Listing], str | None]:
         adapter = self._adapters.for_domain(domain)
@@ -357,6 +362,7 @@ class ListingSearchService:
         deadline = time.monotonic() + SITE_BUDGET_S
         found: list[Listing] = []
         known: set[str] = set()
+        failures: list[str] = []
         done = 0
         try:
             for index, text in enumerate(texts):
@@ -364,12 +370,14 @@ class ListingSearchService:
                 if remaining <= 0:
                     raise TimeoutError
                 limit = PER_SITE_LIMIT if index == 0 else ALTERNATIVE_LIMIT
-                batch = await self._site_search(adapter, text, limit, min(remaining, PER_SITE_TIMEOUT_S))
+                batch = await self._site_search(
+                    adapter, text, limit, min(remaining, PER_SITE_TIMEOUT_S), failures
+                )
                 shorter = broader_query(text) if index == 0 else None
                 if len(batch) < SPARSE_SITE_RESULTS and shorter is not None:
                     remaining = deadline - time.monotonic()
                     batch += await self._site_search(
-                        adapter, shorter, limit, min(remaining, PER_SITE_TIMEOUT_S)
+                        adapter, shorter, limit, min(remaining, PER_SITE_TIMEOUT_S), failures
                     )
                 found += [item for item in batch if item.url not in known]
                 known.update(item.url for item in batch)
@@ -379,7 +387,7 @@ class ListingSearchService:
         except Exception as exc:
             log.warning("keyword_search_failed", domain=domain, error=f"{type(exc).__name__}: {exc}")
             return domain, found, type(exc).__name__
-        return domain, found, None
+        return domain, found, failures[0] if failures else None
 
     async def search(self, query: ListingsQuery) -> ListingsAnswer:
         with request_scope() as (trace_id, ledger):
@@ -433,13 +441,16 @@ class ListingSearchService:
                 total_cost_usd=float(ledger.total),
                 trace_id=trace_id,
             )
-            await self._redis.set(key, answer.model_dump_json(), ex=CACHE_TTL_S)
+            await self._redis.set(
+                key, answer.model_dump_json(), ex=INCOMPLETE_CACHE_TTL_S if errors else CACHE_TTL_S
+            )
             log.info(
                 "listings_search_done",
                 query=query.query,
                 listings=len(answer.listings),
                 products=len(answer.products),
                 sites=sites,
+                errors=errors,
                 latency_ms=int((time.monotonic() - started) * 1000),
             )
             return answer

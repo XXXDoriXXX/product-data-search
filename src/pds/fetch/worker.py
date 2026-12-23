@@ -17,6 +17,7 @@ from pds.registry import get_domain_registry
 
 log = get_logger(__name__)
 HEARTBEAT_TTL_S = 30
+JOBS_PER_FETCH_SLOT = 8
 
 
 class FetchWorker:
@@ -79,7 +80,9 @@ async def main() -> None:
     configure_logging(settings.log_level)
     redis = connect(settings.redis_url)
     worker = FetchWorker(
-        redis, build_cascade(settings, redis, get_domain_registry()), settings.fetch_concurrency
+        redis,
+        build_cascade(settings, redis, get_domain_registry()),
+        settings.fetch_concurrency * JOBS_PER_FETCH_SLOT,
     )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

@@ -26,6 +26,7 @@ from pds.search.providers import (
     UrlIndexProvider,
 )
 from pds.search.sitemap_crawler import SitemapCrawler
+from pds.sites.site_search import SiteHits
 
 pytestmark = pytest.mark.db
 
@@ -62,11 +63,12 @@ FREE_HITS = [
 
 
 class StaticSiteSearch:
-    def __init__(self, hits: list[SearchHit]) -> None:
+    def __init__(self, hits: list[SearchHit], failures: dict[str, str] | None = None) -> None:
         self._hits = hits
+        self._failures = failures or {}
 
-    async def search(self, model: ModelId, intent: Intent) -> list[SearchHit]:
-        return self._hits
+    async def search(self, model: ModelId, intent: Intent) -> SiteHits:
+        return SiteHits(self._hits, self._failures)
 
 
 def service(
@@ -74,6 +76,7 @@ def service(
     providers_config: ProvidersConfig,
     serp: list[StaticSearchProvider],
     site_hits: list[SearchHit] | None = None,
+    failures: dict[str, str] | None = None,
 ) -> DiscoveryService:
     return DiscoveryService(
         settings=Settings(min_valid_sources=3),
@@ -82,7 +85,7 @@ def service(
         budget=BudgetLedger(db, providers_config),
         cache=SerpCacheStore(db, timedelta(days=7)),
         url_index=UrlIndexProvider(db),
-        site_search=StaticSiteSearch(site_hits or []),
+        site_search=StaticSiteSearch(site_hits or [], failures),
         serp_providers=serp,
     )
 
@@ -257,3 +260,9 @@ def test_provider_config_file_loads() -> None:
     loaded = ProvidersConfig.load(get_settings().providers_file)
     assert loaded.limits("serper").cost_per_query_usd == 0.001
     assert loaded.limits("brave").monthly_requests == 2000
+
+
+async def test_shops_that_could_not_be_searched_are_named(db: Database) -> None:
+    failures = {"hotline.ua": "blocked"}
+    result = await service(db, config(), [], failures=failures).discover(MODEL, Intent.OFFERS)
+    assert result.failed_sites == failures

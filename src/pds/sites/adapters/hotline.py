@@ -19,7 +19,7 @@ from pds.extract.structured import merge_records, parse_html, record_from_json_l
 from pds.extract.values import parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
-from pds.sites.base import SiteAdapter
+from pds.sites.base import SiteAdapter, readable
 from pds.sites.js_state import nuxt_state
 
 HOST = "https://hotline.ua"
@@ -211,7 +211,7 @@ class HotlineAdapter(SiteAdapter):
 
     async def search(self, model: ModelId, intent: Intent, fetch: FetchClient) -> list[SearchHit]:
         page = await fetch.fetch(FetchRequest(url=search_url(model.core)))
-        state = nuxt_state(page.body) if page.ok else None
+        state = readable(nuxt_state(page.body) if page.ok else None, page)
         found = _dict(_dict((state or {}).get("state")).get("sr")).get("productsSearch") or []
         hits: list[SearchHit] = []
         for rank, item in enumerate(found, start=1):
@@ -237,7 +237,7 @@ class HotlineAdapter(SiteAdapter):
 
     async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
         page = await fetch.fetch(FetchRequest(url=search_url(text)))
-        state = nuxt_state(page.body) if page.ok else None
+        state = readable(nuxt_state(page.body) if page.ok else None, page)
         found = _dict(_dict((state or {}).get("state")).get("sr")).get("productsSearch") or []
         listings: list[Listing] = []
         for item in found:

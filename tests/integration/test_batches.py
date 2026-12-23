@@ -1,14 +1,17 @@
 import asyncio
 import re
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import update
 from tests.integration.test_call_log import AUTH, app_client
 from tests.integration.test_orchestrator import fetch_fixtures, make_container
 
+from pds.db.models import Batch
 from pds.db.session import Database
 from pds.domain import Intent
-from pds.service.batches import BatchForbidden, BatchRequest, BatchService
+from pds.service.batches import RETENTION, BatchForbidden, BatchNotFound, BatchRequest, BatchService
 from pds.service.container import Container
 from pds.service.schemas import Freshness, ProductAnswer, ProductQuery
 
@@ -143,3 +146,34 @@ async def test_batches_over_http_run_in_the_background_and_stay_private(containe
         foreign = {"Authorization": f"Bearer {other.group()}"}
         assert (await client.get(f"/v1/batches/{batch_id}", headers=foreign)).status_code == 404
         assert (await client.post("/v1/batches", json={"items": []}, headers=AUTH)).status_code == 422
+
+
+async def test_old_finished_batches_are_deleted_and_unfinished_ones_stay(container: Container) -> None:
+    batches = service(container)
+    request = BatchRequest(items=[ProductQuery(brand="Acme", model="BROKEN")])
+    old, fresh = await batches.create(request, OWNER), await batches.create(request, OWNER)
+    await batches.drain()
+    stuck = await batches.create(request, OWNER)
+    async with container.db.session() as session:
+        await session.execute(
+            update(Batch)
+            .where(Batch.id.in_([old.id, stuck.id]))
+            .values(created_at=datetime.now(UTC) - RETENTION - timedelta(hours=1))
+        )
+    assert await batches.delete_expired() == 1
+    with pytest.raises(BatchNotFound):
+        await batches.status(old.id, OWNER, admin=False)
+    assert (await batches.status(fresh.id, OWNER, admin=False)).finished_at is not None
+    assert (await batches.status(stuck.id, OWNER, admin=False)).pending == 1
+
+
+async def test_a_batch_is_closed_when_its_last_items_finish_together(container: Container) -> None:
+    async def answer(query: ProductQuery, intent: Intent | None, operation: str) -> ProductAnswer:
+        raise ValueError("stop")
+
+    batches = BatchService(container.db, answer, concurrency=8)
+    request = BatchRequest(items=[ProductQuery(brand="Acme", model=f"M{n}") for n in range(8)])
+    created = [await batches.create(request, OWNER) for _ in range(6)]
+    await batches.drain()
+    for batch in created:
+        assert (await batches.status(batch.id, OWNER, admin=False)).finished_at is not None

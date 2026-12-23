@@ -2,7 +2,8 @@ domain: hotline.ua
 source_type: aggregator
 display_name: Hotline
 start_level: 0
-max_level: 2
+max_level: 0
+block_pause_s: 600
 rps: 0.5
 burst: 2
 sitemaps:

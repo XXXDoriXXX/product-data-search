@@ -230,7 +230,8 @@ class ProductService:
                     async with lock:
                         try:
                             await asyncio.wait_for(
-                                self._refresh(product, understood, wants), self._settings.request_timeout_s
+                                self._refresh(product, understood, wants, warnings),
+                                self._settings.request_timeout_s,
                             )
                         except TimeoutError:
                             warnings.append("refresh hit the request time limit; data may be incomplete")
@@ -244,11 +245,16 @@ class ProductService:
             )
         return answer
 
-    async def _refresh(self, product: Product, understood: Understood, wants: Wants) -> None:
+    async def _refresh(
+        self, product: Product, understood: Understood, wants: Wants, warnings: list[str]
+    ) -> None:
         model = understood.model
         if model is None:
             return
         discovery = await self._discovery.discover(model, understood.intent)
+        warnings.extend(
+            f"{domain} could not be searched: {reason}" for domain, reason in discovery.failed_sites.items()
+        )
         tasks = [self._process(candidate, product, model, wants) for candidate in discovery.candidates]
         await asyncio.gather(*tasks)
         await self._resolution.resolve_product(product.id)

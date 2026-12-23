@@ -1,7 +1,8 @@
 import asyncio
+from typing import NamedTuple
 
 from pds.domain import Intent, SearchHit, SourceType
-from pds.fetch.base import FetchClient
+from pds.fetch.base import FailureNotingFetch, FetchClient
 from pds.identity.normalizer import ModelId
 from pds.observability import get_logger
 from pds.registry import DomainRegistry
@@ -10,6 +11,11 @@ from pds.sites.registry import AdapterRegistry
 
 log = get_logger(__name__)
 PER_SITE_TIMEOUT_S = 60
+
+
+class SiteHits(NamedTuple):
+    hits: list[SearchHit]
+    failures: dict[str, str]
 
 
 class SiteSearchService:
@@ -39,15 +45,24 @@ class SiteSearchService:
             selected.append(adapter)
         return selected
 
-    async def _one(self, adapter: SiteAdapter, model: ModelId, intent: Intent) -> list[SearchHit]:
+    async def _one(
+        self, adapter: SiteAdapter, model: ModelId, intent: Intent
+    ) -> tuple[list[SearchHit], str | None]:
         async with self._semaphore:
+            fetch = FailureNotingFetch(self._fetch)
             try:
-                return await asyncio.wait_for(adapter.search(model, intent, self._fetch), PER_SITE_TIMEOUT_S)
+                hits = await asyncio.wait_for(adapter.search(model, intent, fetch), PER_SITE_TIMEOUT_S)
             except Exception as exc:
                 log.warning("site_search_failed", domain=adapter.domain, error=f"{type(exc).__name__}: {exc}")
-                return []
+                return [], type(exc).__name__
+            return hits, None if hits else fetch.failure
 
-    async def search(self, model: ModelId, intent: Intent) -> list[SearchHit]:
+    async def search(self, model: ModelId, intent: Intent) -> SiteHits:
         adapters = self.select(model, intent)
         results = await asyncio.gather(*(self._one(a, model, intent) for a in adapters))
-        return [hit for hits in results for hit in hits]
+        failures = {
+            a.domain: failure
+            for a, (_, failure) in zip(adapters, results, strict=True)
+            if failure is not None
+        }
+        return SiteHits([hit for hits, _ in results for hit in hits], failures)

@@ -12,6 +12,7 @@ local key = KEYS[1]
 local rate = tonumber(ARGV[1])
 local burst = tonumber(ARGV[2])
 local now = tonumber(ARGV[3])
+local max_wait = tonumber(ARGV[4])
 local state = redis.call('HMGET', key, 'tokens', 'ts')
 local tokens = tonumber(state[1])
 local ts = tonumber(state[2])
@@ -20,14 +21,13 @@ if tokens == nil then
   ts = now
 end
 tokens = math.min(burst, tokens + (now - ts) * rate)
-local wait = 0
-if tokens >= 1 then
-  tokens = tokens - 1
-else
-  wait = (1 - tokens) / rate
+tokens = tokens - 1
+local wait = math.max(0, -tokens / rate)
+if wait > max_wait then
+  return '-1'
 end
 redis.call('HSET', key, 'tokens', tokens, 'ts', now)
-redis.call('EXPIRE', key, math.ceil(burst / rate) + 60)
+redis.call('EXPIRE', key, math.ceil(burst / rate + wait) + 60)
 return tostring(wait)
 """
 
@@ -38,22 +38,19 @@ class RedisRateLimiter:
         self._prefix = prefix
         self._script = redis.register_script(_TOKEN_BUCKET_LUA)
 
-    async def reserve(self, key: str, rate_per_s: float, burst: int) -> float:
+    async def reserve(self, key: str, rate_per_s: float, burst: int, max_wait_s: float = 60) -> float | None:
         result = await self._script(
-            keys=[f"{self._prefix}:{key}"], args=[rate_per_s, max(burst, 1), time.time()]
+            keys=[f"{self._prefix}:{key}"], args=[rate_per_s, max(burst, 1), time.time(), max_wait_s]
         )
-        return float(result.decode() if isinstance(result, bytes) else result)
+        wait = float(result.decode() if isinstance(result, bytes) else result)
+        return wait if wait >= 0 else None
 
     async def acquire(self, key: str, rate_per_s: float, burst: int, max_wait_s: float = 60) -> float:
-        waited = 0.0
-        while True:
-            wait = await self.reserve(key, rate_per_s, burst)
-            if wait <= 0:
-                return waited
-            if waited + wait > max_wait_s:
-                raise TimeoutError(f"rate limit wait for {key} exceeds {max_wait_s}s")
-            await asyncio.sleep(wait)
-            waited += wait
+        wait = await self.reserve(key, rate_per_s, burst, max_wait_s)
+        if wait is None:
+            raise TimeoutError(f"rate limit wait for {key} exceeds {max_wait_s}s")
+        await asyncio.sleep(wait)
+        return wait
 
 
 class CookieStore:

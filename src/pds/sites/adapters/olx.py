@@ -1,6 +1,5 @@
 import html
 import re
-import string
 from typing import Any, ClassVar
 from urllib.parse import quote, urlsplit
 
@@ -26,8 +25,7 @@ KEYWORD_PAGE_SIZE = 50
 KEYWORD_MAX_ITEMS = 100
 MAX_HITS = 20
 SHOP_NAME = "OLX"
-BASE62 = string.digits + string.ascii_lowercase + string.ascii_uppercase
-SKU_RE = re.compile(r'"sku"\s*:\s*"(\d{6,})"')
+PAGE_STATE_RE = re.compile(r'window\.__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")')
 OFFER_PATH_RE = re.compile(r"^/d/(?:uk/)?obyavlenie/[^/]*-ID([0-9A-Za-z]+)\.html$")
 TAG_RE = re.compile(r"<[^>]+>")
 PHONE_RE = re.compile(r"\+?\(?\d[\d\s\-()]{7,}\d")
@@ -48,10 +46,6 @@ def keyword_url(query: str, offset: int, limit: int) -> str:
     return f"{API_BASE}/?offset={offset}&limit={limit}&query={quote(query, safe='')}"
 
 
-def offer_api_url(offer_id: int) -> str:
-    return f"{API_BASE}/{offer_id}/"
-
-
 def ad_code(url: str) -> str | None:
     match = OFFER_PATH_RE.match(urlsplit(url).path)
     return match.group(1) if match else None
@@ -60,16 +54,6 @@ def ad_code(url: str) -> str | None:
 def same_ad(requested: str, returned: str) -> bool:
     code = ad_code(requested)
     return code is not None and code == ad_code(returned)
-
-
-def offer_id(url: str) -> int | None:
-    match = OFFER_PATH_RE.match(urlsplit(url).path)
-    if not match:
-        return None
-    value = 0
-    for char in match.group(1):
-        value = value * len(BASE62) + BASE62.index(char)
-    return value
 
 
 def _clean(value: object) -> str:
@@ -151,6 +135,39 @@ def offer(item: dict[str, Any]) -> OfferData:
     )
 
 
+def page_ad(body: str) -> dict[str, Any] | None:
+    match = PAGE_STATE_RE.search(body)
+    text = load_json(match.group(1)) if match else None
+    state = load_json(text) if isinstance(text, str) else None
+    holder = state.get("ad") if isinstance(state, dict) else None
+    ad = holder.get("ad") if isinstance(holder, dict) else None
+    return as_api_item(ad) if isinstance(ad, dict) and ad.get("title") else None
+
+
+def as_api_item(ad: dict[str, Any]) -> dict[str, Any]:
+    regular = (ad.get("price") or {}).get("regularPrice") or {}
+    price = {
+        "value": regular.get("value"),
+        "currency": regular.get("currencyCode"),
+        "label": (ad.get("price") or {}).get("displayValue"),
+        "negotiable": regular.get("negotiable"),
+    }
+    params = [
+        {**param, "value": {"label": param.get("value"), "key": param.get("normalizedValue")}}
+        for param in ad.get("params") or []
+        if isinstance(param, dict)
+    ]
+    return {
+        "url": ad.get("url"),
+        "title": ad.get("title"),
+        "description": ad.get("description"),
+        "status": ad.get("status"),
+        "business": ad.get("isBusiness"),
+        "location": {"city": {"name": (ad.get("location") or {}).get("cityName")}},
+        "params": [*params, {"key": "price", "value": price}],
+    }
+
+
 def parse_offer(url: str, item: dict[str, Any]) -> ExtractedRecord:
     title = _clean(item.get("title"))
     description = plain_description(item.get("description"))
@@ -182,13 +199,10 @@ class OlxAdapter(SiteAdapter):
     supports_keywords: ClassVar[bool] = True
 
     def is_product_url(self, url: str) -> bool:
-        return offer_id(url) is not None
+        return ad_code(url) is not None
 
     def product_request(self, url: str) -> FetchRequest:
-        oid = offer_id(url)
-        if oid is None:
-            return FetchRequest(url=url)
-        return FetchRequest(url=offer_api_url(oid), headers=JSON_HEADERS, max_level=1)
+        return FetchRequest(url=url, max_level=1)
 
     def relevant(self, model: ModelId, item: dict[str, Any]) -> bool:
         title = _clean(item.get("title"))
@@ -268,24 +282,11 @@ class OlxAdapter(SiteAdapter):
             )
         return listings[:limit]
 
-    async def _offer(self, offer: int, fetch: FetchClient) -> dict[str, Any] | None:
-        result = await fetch.fetch(FetchRequest(url=offer_api_url(offer), headers=JSON_HEADERS, max_level=1))
-        payload = load_json(result.body) if result.ok else None
-        item = payload.get("data") if isinstance(payload, dict) else None
-        return item if isinstance(item, dict) and item.get("title") else None
-
     async def extract(self, url: str, page: FetchResult, fetch: FetchClient) -> ExtractedRecord | None:
-        payload = load_json(page.body) if page.ok else None
-        item = payload.get("data") if isinstance(payload, dict) else None
-        if isinstance(item, dict) and item.get("title") and same_ad(url, str(item.get("url") or "")):
-            return parse_offer(url, item)
-        html = await fetch.fetch(FetchRequest(url=url))
-        sku = SKU_RE.search(html.body) if html.ok else None
-        if sku is not None:
-            item = await self._offer(int(sku.group(1)), fetch)
-            if item is not None and same_ad(url, str(item.get("url") or "")):
-                return parse_offer(url, item)
-        return await super().extract(url, html, fetch) if html.ok else None
+        ad = page_ad(page.body) if page.ok else None
+        if ad is None:
+            return await super().extract(url, page, fetch) if page.ok else None
+        return parse_offer(url, ad) if same_ad(url, str(ad.get("url") or "")) else None
 
 
 ADAPTER = OlxAdapter()

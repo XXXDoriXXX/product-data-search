@@ -18,7 +18,7 @@ from pds.extract.structured import merge_records, parse_html, record_from_json_l
 from pds.extract.values import parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
-from pds.sites.base import SiteAdapter
+from pds.sites.base import SiteAdapter, readable
 from pds.sites.js_state import nuxt_state
 
 HOST = "https://allo.ua"
@@ -176,7 +176,8 @@ class AlloAdapter(SiteAdapter):
 
     async def search(self, model: ModelId, intent: Intent, fetch: FetchClient) -> list[SearchHit]:
         page = await fetch.fetch(FetchRequest(url=search_url(model.core)))
-        listing = _dict(_state(page.body).get("catalog/category/product-list")) if page.ok else {}
+        state = readable(_state(page.body) if page.ok else None, page) or {}
+        listing = _dict(state.get("catalog/category/product-list"))
         hits: list[SearchHit] = []
         for rank, item in enumerate(listing.get("products") or [], start=1):
             if not isinstance(item, dict) or not item.get("url"):
@@ -204,7 +205,8 @@ class AlloAdapter(SiteAdapter):
 
     async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
         page = await fetch.fetch(FetchRequest(url=search_url(text)))
-        listing = _dict(_state(page.body).get("catalog/category/product-list")) if page.ok else {}
+        state = readable(_state(page.body) if page.ok else None, page) or {}
+        listing = _dict(state.get("catalog/category/product-list"))
         listings: list[Listing] = []
         for item in listing.get("products") or []:
             if not isinstance(item, dict) or not item.get("url") or not item.get("name"):

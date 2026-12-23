@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime
 
 import fakeredis
@@ -55,6 +56,8 @@ def make_client(
     start_level: int = 1,
     robots: RobotsPolicy | None = None,
     block_retries: int = 0,
+    max_level: int = 3,
+    block_pause_s: int = 0,
 ) -> CascadeFetchClient:
     registry = DomainRegistry(
         [
@@ -66,6 +69,8 @@ def make_client(
                 burst=100,
                 block_retries=block_retries,
                 block_retry_delay_s=0.01,
+                max_level=max_level,
+                block_pause_s=block_pause_s,
             )
         ]
     )
@@ -170,8 +175,21 @@ async def test_cascade_records_metrics_per_domain_and_level(redis: fakeredis.Fak
 async def test_rate_limiter_spaces_requests(redis: fakeredis.FakeAsyncRedis) -> None:
     limiter = RedisRateLimiter(redis)
     assert await limiter.reserve("d", rate_per_s=1, burst=1) == 0
-    wait = await limiter.reserve("d", rate_per_s=1, burst=1)
-    assert 0.5 < wait <= 1.0
+    second = await limiter.reserve("d", rate_per_s=1, burst=1)
+    third = await limiter.reserve("d", rate_per_s=1, burst=1)
+    assert second is not None
+    assert third is not None
+    assert 0.5 < second <= 1.0
+    assert 1.5 < third <= 2.0
+
+
+async def test_a_refused_request_does_not_take_a_place_in_the_queue(redis: fakeredis.FakeAsyncRedis) -> None:
+    limiter = RedisRateLimiter(redis)
+    assert await limiter.reserve("d", rate_per_s=0.1, burst=1) == 0
+    assert await limiter.reserve("d", rate_per_s=0.1, burst=1, max_wait_s=1) is None
+    wait = await limiter.reserve("d", rate_per_s=0.1, burst=1, max_wait_s=60)
+    assert wait is not None
+    assert wait <= 10
 
 
 async def test_rate_limiter_times_out_when_wait_is_too_long(redis: fakeredis.FakeAsyncRedis) -> None:
@@ -320,3 +338,64 @@ async def test_crawl_and_interactive_budgets_together_stay_within_the_domain_rat
     rates = {key: rate for key, rate, _ in calls}
     assert set(rates) == {"crawl:shop.ua", "shop.ua"}
     assert sum(rates.values()) <= domain_rps + 1e-9
+
+
+async def test_a_bot_check_pauses_only_the_section_that_showed_it(redis: fakeredis.FakeAsyncRedis) -> None:
+    fetcher = ScriptedFetcher(1, [(200, CHALLENGE_HTML), (200, GOOD_HTML)])
+    client = make_client(redis, {1: fetcher}, max_level=1, block_pause_s=600)
+    assert (await client.fetch(FetchRequest(url="https://shop.ua/ua/sr/?q=a"))).blocked
+    paused = await client.fetch(FetchRequest(url="https://shop.ua/ua/sr/?q=b"))
+    assert paused.blocked
+    assert paused.error == "domain_blocked_cooldown"
+    assert len(fetcher.calls) == 1
+    assert (await client.fetch(FetchRequest(url="https://shop.ua/ua/kettles/bosch/"))).ok
+
+
+async def test_requests_waiting_for_a_busy_shop_do_not_hold_the_others(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    client = make_client(redis, {1: ScriptedFetcher(1, [(200, GOOD_HTML)])})
+    await RedisRateLimiter(redis).reserve("slow.ua", rate_per_s=0.35, burst=2)
+    waiting = [
+        asyncio.create_task(client.fetch(FetchRequest(url=f"https://slow.ua/{n}", allow_escalation=False)))
+        for n in range(20)
+    ]
+    await asyncio.sleep(0.05)
+    quick = await asyncio.wait_for(client.fetch(FetchRequest(url="https://shop.ua/p/1")), timeout=1)
+    for task in waiting:
+        task.cancel()
+    await asyncio.gather(*waiting, return_exceptions=True)
+    assert quick.ok
+
+
+SHELL_HTML = "<html><body><div id=app></div><script>" + "x();" * 500 + "</script></body></html>"
+
+
+class ScriptedBrowser(ScriptedFetcher):
+    def __init__(self, rendered: str) -> None:
+        super().__init__(2, [(200, GOOD_HTML)])
+        self._rendered = rendered
+        self.rendered_urls: list[str] = []
+
+    async def render_guarded(self, page: FetchResult, proxy: ProxySession, timeout_s: float) -> FetchResult:
+        self.rendered_urls.append(page.final_url)
+        return page.model_copy(update={"body": self._rendered, "level": 2})
+
+
+@pytest.mark.parametrize(
+    ("body", "rendered", "expected", "renders"),
+    [
+        (SHELL_HTML, GOOD_HTML, GOOD_HTML, 1),
+        (SHELL_HTML, SHELL_HTML, SHELL_HTML, 1),
+        (GOOD_HTML, SHELL_HTML, GOOD_HTML, 0),
+    ],
+)
+async def test_a_page_drawn_by_scripts_is_read_after_they_run(
+    redis: fakeredis.FakeAsyncRedis, body: str, rendered: str, expected: str, renders: int
+) -> None:
+    browser = ScriptedBrowser(rendered)
+    client = make_client(redis, {1: ScriptedFetcher(1, [(200, body)]), 2: browser})
+    result = await client.fetch(FetchRequest(url="https://small-shop.test/p/1", public_only=True))
+    assert result.body == expected
+    assert len(browser.rendered_urls) == renders
+    assert browser.calls == []

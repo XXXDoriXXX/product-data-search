@@ -1,11 +1,14 @@
 from datetime import datetime
 from decimal import Decimal
 
+import pytest
+
 from pds.domain import Availability, Intent, PriceKind
 from pds.identity.matcher import CandidateEvidence, decide_identity
 from pds.identity.normalizer import normalize_model
 from pds.mocks import FixtureFetchClient
 from pds.sites.adapters.prom import ADAPTER, apollo_cache, is_accessory, search_url, ssr_skipped
+from pds.sites.base import UnreadablePage
 from tests.sites.helpers import fixture_text
 
 DOMAIN = "prom.ua"
@@ -132,8 +135,8 @@ async def test_search_rejects_neighbour_models() -> None:
 
 async def test_search_escalates_when_ssr_is_skipped() -> None:
     fetch = client()
-    hits = await ADAPTER.search(normalize_model("SMS4HVI33E", "Bosch"), Intent.OFFERS, fetch)
-    assert hits == []
+    with pytest.raises(UnreadablePage):
+        await ADAPTER.search(normalize_model("SMS4HVI33E", "Bosch"), Intent.OFFERS, fetch)
     assert [r.min_level for r in fetch.requests] == [None, 2]
     assert ssr_skipped(fixture_text(DOMAIN, "search_ssr_skipped.html.gz"))
     assert not ssr_skipped(fixture_text(DOMAIN, "search_f2j3ws2w.html.gz"))

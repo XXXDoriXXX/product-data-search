@@ -18,6 +18,7 @@ _STRONG_MARKERS = _compile(
     r"request unsuccessful\. incapsula",
     r"geo\.captcha-delivery\.com",
     r"window\._SSR_SKIPPED\s*=\s*true",
+    r"автоматична перевірка проти небажаних ботів|automatic checking against unwanted bots",
 )
 _WEAK_MARKERS = _compile(
     r"challenges\.cloudflare\.com",
@@ -30,6 +31,25 @@ _WEAK_MARKERS = _compile(
 )
 _MIN_HTML_CHARS = 600
 _SMALL_PAGE_CHARS = 40000
+_MAX_CHALLENGE_TEXT_CHARS = 1500
+_MAX_SHELL_TEXT_CHARS = 400
+_NOT_TEXT_RE = re.compile(r"<(script|style|noscript|template)\b.*?</\1\s*>|<!--.*?-->|<[^>]+>", re.I | re.S)
+
+
+def _is_html(body: str, content_type: str) -> bool:
+    return "html" in content_type.lower() or body[:200].lstrip().lower().startswith(("<!doctype", "<html"))
+
+
+def visible_text(html: str) -> str:
+    return " ".join(_NOT_TEXT_RE.sub(" ", html).split())
+
+
+def needs_javascript(body: str, content_type: str = "") -> bool:
+    return (
+        _is_html(body, content_type)
+        and "<script" in body.lower()
+        and len(visible_text(body)) < _MAX_SHELL_TEXT_CHARS
+    )
 
 
 def detect_block(status: int, body: str, content_type: str = "") -> str | None:
@@ -39,11 +59,10 @@ def detect_block(status: int, body: str, content_type: str = "") -> str | None:
             return f"challenge:{marker.pattern}"
     if status in BLOCK_STATUSES:
         return f"status:{status}"
-    if len(body) < _SMALL_PAGE_CHARS:
+    if len(body) < _SMALL_PAGE_CHARS and len(visible_text(body)) < _MAX_CHALLENGE_TEXT_CHARS:
         for marker in _WEAK_MARKERS:
             if marker.search(head):
                 return f"challenge:{marker.pattern}"
-    is_html = "html" in content_type.lower() or head.lstrip().lower().startswith(("<!doctype", "<html"))
-    if 200 <= status < 300 and is_html and len(body) < _MIN_HTML_CHARS:
+    if 200 <= status < 300 and _is_html(body, content_type) and len(body) < _MIN_HTML_CHARS:
         return "empty_html"
     return None

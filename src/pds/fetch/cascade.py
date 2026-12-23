@@ -2,10 +2,12 @@ import asyncio
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from pds.config import Settings
 from pds.domain import FetchRequest, FetchResult
-from pds.fetch.base import LevelFetcher, ProxyProvider
+from pds.fetch.base import MISSING_STATUSES, LevelFetcher, ProxyProvider, ProxySession, ScriptRenderer
+from pds.fetch.blocking import needs_javascript, visible_text
 from pds.fetch.robots import RobotsPolicy
 from pds.fetch.state import CookieStore, FetchMetrics, RedisRateLimiter
 from pds.observability import get_logger
@@ -13,7 +15,6 @@ from pds.registry import DomainRegistry, domain_of
 
 log = get_logger(__name__)
 
-TERMINAL_STATUSES = frozenset({404, 410})
 BROWSER_LEVEL = 2
 COOKIE_REUSE_LEVEL = 1
 UNBLOCKER_LEVEL = 4
@@ -44,6 +45,7 @@ class CascadeFetchClient:
         self._cookies = cookies
         self._metrics = metrics
         self._robots = robots
+        self._slots = asyncio.Semaphore(settings.fetch_concurrency)
 
     async def _plan_levels(self, request: FetchRequest, domain: str) -> list[int]:
         config = self._registry.for_url(request.url)
@@ -78,7 +80,10 @@ class CascadeFetchClient:
                 error="robots_disallowed",
             )
         domain = domain_of(request.url)
-        if request.allow_escalation and await self._metrics.is_blocked(domain):
+        section = _section(request.url)
+        if request.allow_escalation and (
+            await self._metrics.is_blocked(domain) or await self._metrics.is_blocked(section)
+        ):
             log.info("fetch_domain_cooling_down", domain=domain, url=request.url)
             return FetchResult(
                 url=request.url,
@@ -121,14 +126,17 @@ class CascadeFetchClient:
                 else:
                     await self._limiter.acquire(domain, rps * (1 - CRAWL_RATE_SHARE), burst)
             except TimeoutError as exc:
+                log.warning("fetch_rate_limited", domain=domain, url=request.url)
                 attempts.append({"level": level, "outcome": "rate_limited", "error": str(exc)})
                 break
             started = time.monotonic()
             try:
-                result, harvested = await asyncio.wait_for(
-                    fetcher.fetch(request, proxy, use_cookies, self._settings.fetch_timeout_s),
-                    timeout=self._settings.fetch_timeout_s + 30,
-                )
+                async with self._slots:
+                    started = time.monotonic()
+                    result, harvested = await asyncio.wait_for(
+                        fetcher.fetch(request, proxy, use_cookies, self._settings.fetch_timeout_s),
+                        timeout=self._settings.fetch_timeout_s + 30,
+                    )
             except TimeoutError:
                 attempts.append({"level": level, "fetcher": fetcher.name, "outcome": "timeout"})
                 await self._metrics.record(domain, level, "error", int((time.monotonic() - started) * 1000))
@@ -156,7 +164,7 @@ class CascadeFetchClient:
                 elapsed_ms=result.elapsed_ms,
             )
             last = result
-            if outcome == "ok" or result.status in TERMINAL_STATUSES:
+            if outcome == "ok" or result.status in MISSING_STATUSES:
                 if harvested is not None:
                     await self._cookies.save(domain, harvested)
                 if outcome == "ok" and level >= BROWSER_LEVEL:
@@ -176,6 +184,10 @@ class CascadeFetchClient:
             and all(a.get("outcome") == "blocked" for a in attempts)
         ):
             await self._metrics.mark_blocked(domain, BLOCKED_DOMAIN_COOLDOWN_S)
+        if last is not None and last.blocked and config is not None and config.block_pause_s:
+            await self._metrics.mark_blocked(section, config.block_pause_s)
+        if last is not None and last.ok and request.public_only:
+            last = await self._with_scripts_run(request, last, proxy)
         if last is None:
             last = FetchResult(
                 url=request.url,
@@ -190,6 +202,20 @@ class CascadeFetchClient:
         last.cost_usd = total_cost
         return last
 
+    async def _with_scripts_run(
+        self, request: FetchRequest, page: FetchResult, proxy: ProxySession
+    ) -> FetchResult:
+        renderer = self._fetchers.get(BROWSER_LEVEL)
+        if not isinstance(renderer, ScriptRenderer) or page.status != 200:
+            return page
+        if not needs_javascript(page.body, page.content_type):
+            return page
+        async with self._slots:
+            rendered = await renderer.render_guarded(page, proxy, self._settings.fetch_timeout_s)
+        log.info("page_scripts_run", url=request.url, ok=rendered.ok, error=rendered.error)
+        gained_text = len(visible_text(rendered.body)) > len(visible_text(page.body))
+        return rendered if rendered.ok and gained_text else page
+
     def _proxy_cost(self, proxy_url: str | None, bytes_downloaded: int) -> float:
         if not proxy_url or not self._settings.proxy_cost_per_gb_usd:
             return 0.0
@@ -200,6 +226,11 @@ class CascadeFetchClient:
             close = getattr(fetcher, "close", None)
             if close is not None:
                 await close()
+
+
+def _section(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.hostname}/{'/'.join(parts.path.strip('/').split('/')[:2])}"
 
 
 def _outcome(result: FetchResult) -> str:

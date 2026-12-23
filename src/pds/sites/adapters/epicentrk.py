@@ -18,7 +18,7 @@ from pds.domain import (
 from pds.extract.values import availability_from, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
-from pds.sites.base import SiteAdapter
+from pds.sites.base import SiteAdapter, readable
 
 BASE_URL = "https://epicentrk.ua"
 SEARCH_URL = "https://epicentrk.ua/ua/search/"
@@ -434,7 +434,7 @@ class EpicentrkAdapter(SiteAdapter):
 
     async def search(self, model: ModelId, intent: Intent, fetch: FetchClient) -> list[SearchHit]:
         result = await fetch.fetch(FetchRequest(url=search_url(model.core), max_level=1))
-        state = nuxt_state(result.body) if result.ok else None
+        state = readable(nuxt_state(result.body) if result.ok else None, result)
         if state is None:
             return []
         params = product_params(state)
@@ -459,7 +459,7 @@ class EpicentrkAdapter(SiteAdapter):
 
     async def keyword_search(self, text: str, fetch: FetchClient, limit: int) -> list[Listing]:
         result = await fetch.fetch(FetchRequest(url=search_url(text), max_level=1))
-        state = nuxt_state(result.body) if result.ok else None
+        state = readable(nuxt_state(result.body) if result.ok else None, result)
         if state is None:
             return []
         params = product_params(state)
