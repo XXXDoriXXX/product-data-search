@@ -195,8 +195,8 @@ async def test_the_guarded_browser_has_no_network_of_its_own(server: str) -> Non
     listener.bind(("127.0.0.1", 0))
     listener.setblocking(False)
     fetcher = PatchrightFetcher()
+    browser = await fetcher._launch_guarded()
     try:
-        browser = await fetcher._ensure_guarded_browser()
         tab = await browser.new_page()
         with pytest.raises(Exception, match="ERR_PROXY_CONNECTION_FAILED"):
             await tab.goto(f"{server}/product")
@@ -214,13 +214,13 @@ async def test_the_guarded_browser_has_no_network_of_its_own(server: str) -> Non
             listener.recv(1)
     finally:
         listener.close()
+        await browser.close()
         await fetcher.close()
 
 
 @pytest.mark.skipif(not _chromium_installed(), reason="Patchright Chromium is not installed")
 async def test_a_page_that_never_stops_is_given_up(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("pds.fetch.levels.NETWORK_IDLE_MS", 1000)
-    monkeypatch.setattr("pds.fetch.levels.CONTEXT_CLOSE_S", 2)
     page = FetchResult(
         url="http://public.test/",
         final_url="http://public.test/",
@@ -230,12 +230,18 @@ async def test_a_page_that_never_stops_is_given_up(monkeypatch: pytest.MonkeyPat
         fetched_at=datetime.now(UTC),
     )
     browser = PatchrightFetcher(loader=EndlessPage())
+    launched: list[Any] = []
+    launch = browser._launch_guarded
+
+    async def remember() -> Any:
+        launched.append(await launch())
+        return launched[-1]
+
+    monkeypatch.setattr(browser, "_launch_guarded", remember)
     started = time.monotonic()
     try:
         result = await browser.render_guarded(page, DIRECT, 1)
-        stuck = browser._guarded_browser
-        assert not stuck.is_connected()
-        assert (await browser._ensure_guarded_browser()).is_connected()
+        assert not launched[0].is_connected()
     finally:
         await browser.close()
     assert not result.ok

@@ -27,7 +27,7 @@ DEFAULT_HEADERS = {
 }
 MAX_GUARDED_REDIRECTS = 5
 NETWORK_IDLE_MS = 8000
-CONTEXT_CLOSE_S = 10
+BROWSER_CLOSE_S = 10
 NO_DIRECT_NETWORK = {"server": "http://127.0.0.1:9", "bypass": "<-loopback>"}
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 BLOCKED_RESOURCE_TYPES = frozenset({"image", "font", "media"})
@@ -329,14 +329,12 @@ def _playwright_proxy(url: str) -> dict[str, str]:
     return proxy
 
 
-async def _close_or_kill(context: Any, browser: Any) -> None:
+async def _close_browser(browser: Any) -> None:
     try:
-        async with asyncio.timeout(CONTEXT_CLOSE_S):
-            await context.unroute_all(behavior="ignoreErrors")
-            await context.close()
+        async with asyncio.timeout(BROWSER_CLOSE_S):
+            await browser.close()
     except Exception as exc:
-        log.warning("browser_restarted_after_stuck_page", error=f"{type(exc).__name__}: {exc}")
-        await browser.close()
+        log.warning("guarded_browser_close_failed", error=f"{type(exc).__name__}: {exc}")
 
 
 async def _refuse_web_socket(socket: Any) -> None:
@@ -379,8 +377,7 @@ class PatchrightFetcher(BrowserFetcher):
         super().__init__(headless)
         self._loader = loader or CurlCffiFetcher()
         self._playwright: Any = None
-        self._guarded_browser: Any = None
-        self._guarded_lock = asyncio.Lock()
+        self._playwright_lock = asyncio.Lock()
 
     async def _launch(self) -> Any:
         return await (await self._chromium()).launch(headless=self._headless)
@@ -388,22 +385,18 @@ class PatchrightFetcher(BrowserFetcher):
     async def _chromium(self) -> Any:
         from patchright.async_api import async_playwright
 
-        async with self._guarded_lock:
+        async with self._playwright_lock:
             if self._playwright is None:
                 self._playwright = await async_playwright().start()
         return self._playwright.chromium
 
-    async def _ensure_guarded_browser(self) -> Any:
-        chromium = await self._chromium()
-        async with self._guarded_lock:
-            if self._guarded_browser is None or not self._guarded_browser.is_connected():
-                self._guarded_browser = await chromium.launch(
-                    headless=self._headless,
-                    chromium_sandbox=True,
-                    proxy=NO_DIRECT_NETWORK,
-                    args=["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
-                )
-        return self._guarded_browser
+    async def _launch_guarded(self) -> Any:
+        return await (await self._chromium()).launch(
+            headless=self._headless,
+            chromium_sandbox=True,
+            proxy=NO_DIRECT_NETWORK,
+            args=["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+        )
 
     async def render_guarded(self, page: FetchResult, proxy: ProxySession, timeout_s: float) -> FetchResult:
         started = time.monotonic()
@@ -413,14 +406,14 @@ class PatchrightFetcher(BrowserFetcher):
             await self._serve_guarded(route, proxy, timeout_s)
 
         try:
-            browser = await self._ensure_guarded_browser()
-            context = await browser.new_context(
-                locale="uk-UA", timezone_id="Europe/Kyiv", service_workers="block"
-            )
+            browser = await self._launch_guarded()
         except Exception as exc:
             return _result(request, self.level, started, error=f"launch_failed: {exc}")
         try:
             async with asyncio.timeout(timeout_s + NETWORK_IDLE_MS / 1000):
+                context = await browser.new_context(
+                    locale="uk-UA", timezone_id="Europe/Kyiv", service_workers="block"
+                )
                 await context.route("**/*", serve)
                 await context.route_web_socket("**/*", _refuse_web_socket)
                 tab = await context.new_page()
@@ -443,7 +436,7 @@ class PatchrightFetcher(BrowserFetcher):
         except Exception as exc:
             return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}")
         finally:
-            await _close_or_kill(context, browser)
+            await _close_browser(browser)
 
     async def _serve_guarded(self, route: Any, proxy: ProxySession, timeout_s: float) -> None:
         asked = route.request
@@ -477,9 +470,6 @@ class PatchrightFetcher(BrowserFetcher):
 
     async def close(self) -> None:
         await super().close()
-        if self._guarded_browser is not None:
-            await self._guarded_browser.close()
-            self._guarded_browser = None
         if self._playwright is not None:
             await self._playwright.stop()
             self._playwright = None
