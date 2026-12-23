@@ -2,9 +2,13 @@ import asyncio
 import ipaddress
 import json
 import shutil
+import socket
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import fakeredis
 import pytest
@@ -177,3 +181,59 @@ async def test_page_scripts_run_but_every_request_goes_through_the_address_check
     assert rendered.ok, rendered.error
     assert "RB38T600FSA/UA" in rendered.body
     assert not refused.ok
+
+
+class EndlessPage(CurlCffiFetcher):
+    async def respond(self, *args: Any, **kwargs: Any) -> Any:
+        content = b"<html><body><script>while (true) {}</script></body></html>"
+        return SimpleNamespace(status_code=200, headers={"content-type": "text/html"}, content=content)
+
+
+@pytest.mark.skipif(not _chromium_installed(), reason="Patchright Chromium is not installed")
+async def test_the_guarded_browser_has_no_network_of_its_own(server: str) -> None:
+    listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.setblocking(False)
+    fetcher = PatchrightFetcher()
+    try:
+        browser = await fetcher._ensure_guarded_browser()
+        tab = await browser.new_page()
+        with pytest.raises(Exception, match="ERR_PROXY_CONNECTION_FAILED"):
+            await tab.goto(f"{server}/product")
+        tab = await browser.new_page()
+        await tab.evaluate(
+            """async (port) => {
+                const peer = new RTCPeerConnection({iceServers: [{urls: `stun:127.0.0.1:${port}`}]});
+                peer.createDataChannel("x");
+                await peer.setLocalDescription(await peer.createOffer());
+                await new Promise((done) => setTimeout(done, 1500));
+            }""",
+            listener.getsockname()[1],
+        )
+        with pytest.raises(BlockingIOError):
+            listener.recv(1)
+    finally:
+        listener.close()
+        await fetcher.close()
+
+
+@pytest.mark.skipif(not _chromium_installed(), reason="Patchright Chromium is not installed")
+async def test_a_page_that_never_stops_is_given_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("pds.fetch.levels.NETWORK_IDLE_MS", 1000)
+    monkeypatch.setattr("pds.fetch.levels.CONTEXT_CLOSE_S", 2)
+    page = FetchResult(
+        url="http://public.test/",
+        final_url="http://public.test/",
+        status=200,
+        body="",
+        level=1,
+        fetched_at=datetime.now(UTC),
+    )
+    browser = PatchrightFetcher(loader=EndlessPage())
+    started = time.monotonic()
+    try:
+        result = await browser.render_guarded(page, DIRECT, 1)
+    finally:
+        await browser.close()
+    assert not result.ok
+    assert time.monotonic() - started < 15

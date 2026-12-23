@@ -1,5 +1,8 @@
 import re
 
+from lxml import etree
+from lxml import html as lxml_html
+
 BLOCK_STATUSES = frozenset({401, 403, 407, 429, 503, 520, 521, 522, 523, 524, 525, 526})
 
 
@@ -33,7 +36,8 @@ _MIN_HTML_CHARS = 600
 _SMALL_PAGE_CHARS = 40000
 _MAX_CHALLENGE_TEXT_CHARS = 1500
 _MAX_SHELL_TEXT_CHARS = 400
-_NOT_TEXT_RE = re.compile(r"<(script|style|noscript|template)\b.*?</\1\s*>|<!--.*?-->|<[^>]+>", re.I | re.S)
+_UTF8_PARSER = lxml_html.HTMLParser(encoding="utf-8")
+_NOT_TEXT = (etree.Comment, etree.ProcessingInstruction, "script", "style", "noscript", "template")
 
 
 def _is_html(body: str, content_type: str) -> bool:
@@ -41,7 +45,12 @@ def _is_html(body: str, content_type: str) -> bool:
 
 
 def visible_text(html: str) -> str:
-    return " ".join(_NOT_TEXT_RE.sub(" ", html).split())
+    try:
+        tree = lxml_html.document_fromstring(html.encode("utf-8", "replace"), parser=_UTF8_PARSER)
+    except etree.ParserError:
+        return ""
+    etree.strip_elements(tree, *_NOT_TEXT, with_tail=False)
+    return " ".join(" ".join(map(str, tree.itertext())).split())
 
 
 def needs_javascript(body: str, content_type: str = "") -> bool:

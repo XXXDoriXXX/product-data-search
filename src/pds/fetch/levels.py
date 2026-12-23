@@ -27,6 +27,8 @@ DEFAULT_HEADERS = {
 }
 MAX_GUARDED_REDIRECTS = 5
 NETWORK_IDLE_MS = 8000
+CONTEXT_CLOSE_S = 10
+NO_DIRECT_NETWORK = {"server": "http://127.0.0.1:9", "bypass": "<-loopback>"}
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 BLOCKED_RESOURCE_TYPES = frozenset({"image", "font", "media"})
 MAX_CAPTURED_JSON_BYTES = 2_000_000
@@ -221,9 +223,8 @@ class BrowserFetcher(ABC):
     name = "browser"
     challenge_wait_s = 20.0
 
-    def __init__(self, headless: bool = True, loader: CurlCffiFetcher | None = None) -> None:
+    def __init__(self, headless: bool = True) -> None:
         self._headless = headless
-        self._loader = loader or CurlCffiFetcher()
         self._browser: Any = None
         self._lock = asyncio.Lock()
 
@@ -307,74 +308,6 @@ class BrowserFetcher(ABC):
         finally:
             await context.close()
 
-    async def render_guarded(self, page: FetchResult, proxy: ProxySession, timeout_s: float) -> FetchResult:
-        started = time.monotonic()
-        request = FetchRequest(url=page.final_url, public_only=True)
-
-        async def serve(route: Any) -> None:
-            await self._serve_guarded(route, proxy, timeout_s)
-
-        try:
-            browser = await self._ensure_browser()
-            context = await browser.new_context(
-                locale="uk-UA", timezone_id="Europe/Kyiv", service_workers="block"
-            )
-        except Exception as exc:
-            return _result(request, self.level, started, error=f"launch_failed: {exc}")
-        try:
-            await context.route("**/*", serve)
-            await context.route_web_socket("**/*", _refuse_web_socket)
-            tab = await context.new_page()
-            response = await tab.goto(request.url, wait_until="domcontentloaded", timeout=timeout_s * 1000)
-            try:
-                await tab.wait_for_load_state("networkidle", timeout=NETWORK_IDLE_MS)
-            except Exception as exc:
-                log.debug("networkidle_timeout", url=request.url, error=str(exc))
-            return _result(
-                request,
-                self.level,
-                started,
-                status=response.status if response is not None else 0,
-                body=await tab.content(),
-                content_type="text/html",
-                final_url=tab.url,
-            ).model_copy(update={"url": page.url})
-        except Exception as exc:
-            return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}")
-        finally:
-            await context.unroute_all(behavior="ignoreErrors")
-            await context.close()
-
-    async def _serve_guarded(self, route: Any, proxy: ProxySession, timeout_s: float) -> None:
-        asked = route.request
-        if asked.resource_type not in SCRIPT_RESOURCE_TYPES:
-            await route.abort()
-            return
-        try:
-            response = await self._loader.respond(
-                FetchRequest(
-                    url=asked.url,
-                    method=asked.method,
-                    headers={
-                        k: v for k, v in asked.headers.items() if k.lower() not in BROWSER_OWNED_HEADERS
-                    },
-                    body=asked.post_data,
-                    public_only=True,
-                ),
-                proxy,
-                None,
-                timeout_s,
-            )
-        except Exception as exc:
-            log.debug("page_resource_failed", url=asked.url, error=f"{type(exc).__name__}: {exc}")
-            await route.abort()
-            return
-        await route.fulfill(
-            status=response.status_code,
-            headers={k: v for k, v in response.headers.items() if k.lower() not in TRANSPORT_HEADERS and v},
-            body=response.content,
-        )
-
     async def close(self) -> None:
         if self._browser is not None:
             await self._browser.close()
@@ -394,6 +327,15 @@ def _playwright_proxy(url: str) -> dict[str, str]:
     if parts.password:
         proxy["password"] = parts.password
     return proxy
+
+
+async def _close_quietly(context: Any) -> None:
+    try:
+        async with asyncio.timeout(CONTEXT_CLOSE_S):
+            await context.unroute_all(behavior="ignoreErrors")
+            await context.close()
+    except Exception as exc:
+        log.warning("browser_context_close_failed", error=f"{type(exc).__name__}: {exc}")
 
 
 async def _refuse_web_socket(socket: Any) -> None:
@@ -433,18 +375,110 @@ class PatchrightFetcher(BrowserFetcher):
     name = "patchright"
 
     def __init__(self, headless: bool = True, loader: CurlCffiFetcher | None = None) -> None:
-        super().__init__(headless, loader)
+        super().__init__(headless)
+        self._loader = loader or CurlCffiFetcher()
         self._playwright: Any = None
+        self._guarded_browser: Any = None
+        self._guarded_lock = asyncio.Lock()
 
     async def _launch(self) -> Any:
+        return await (await self._chromium()).launch(headless=self._headless)
+
+    async def _chromium(self) -> Any:
         from patchright.async_api import async_playwright
 
-        if self._playwright is None:
-            self._playwright = await async_playwright().start()
-        return await self._playwright.chromium.launch(headless=self._headless)
+        async with self._guarded_lock:
+            if self._playwright is None:
+                self._playwright = await async_playwright().start()
+        return self._playwright.chromium
+
+    async def _ensure_guarded_browser(self) -> Any:
+        chromium = await self._chromium()
+        async with self._guarded_lock:
+            if self._guarded_browser is None or not self._guarded_browser.is_connected():
+                self._guarded_browser = await chromium.launch(
+                    headless=self._headless,
+                    chromium_sandbox=True,
+                    proxy=NO_DIRECT_NETWORK,
+                    args=["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+                )
+        return self._guarded_browser
+
+    async def render_guarded(self, page: FetchResult, proxy: ProxySession, timeout_s: float) -> FetchResult:
+        started = time.monotonic()
+        request = FetchRequest(url=page.final_url, public_only=True)
+
+        async def serve(route: Any) -> None:
+            await self._serve_guarded(route, proxy, timeout_s)
+
+        try:
+            browser = await self._ensure_guarded_browser()
+            context = await browser.new_context(
+                locale="uk-UA", timezone_id="Europe/Kyiv", service_workers="block"
+            )
+        except Exception as exc:
+            return _result(request, self.level, started, error=f"launch_failed: {exc}")
+        try:
+            async with asyncio.timeout(timeout_s + NETWORK_IDLE_MS / 1000):
+                await context.route("**/*", serve)
+                await context.route_web_socket("**/*", _refuse_web_socket)
+                tab = await context.new_page()
+                response = await tab.goto(
+                    request.url, wait_until="domcontentloaded", timeout=timeout_s * 1000
+                )
+                try:
+                    await tab.wait_for_load_state("networkidle", timeout=NETWORK_IDLE_MS)
+                except Exception as exc:
+                    log.debug("networkidle_timeout", url=request.url, error=str(exc))
+                return _result(
+                    request,
+                    self.level,
+                    started,
+                    status=response.status if response is not None else 0,
+                    body=await tab.content(),
+                    content_type="text/html",
+                    final_url=tab.url,
+                ).model_copy(update={"url": page.url})
+        except Exception as exc:
+            return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}")
+        finally:
+            await _close_quietly(context)
+
+    async def _serve_guarded(self, route: Any, proxy: ProxySession, timeout_s: float) -> None:
+        asked = route.request
+        if asked.resource_type not in SCRIPT_RESOURCE_TYPES:
+            await route.abort()
+            return
+        try:
+            response = await self._loader.respond(
+                FetchRequest(
+                    url=asked.url,
+                    method=asked.method,
+                    headers={
+                        k: v for k, v in asked.headers.items() if k.lower() not in BROWSER_OWNED_HEADERS
+                    },
+                    body=asked.post_data,
+                    public_only=True,
+                ),
+                proxy,
+                None,
+                timeout_s,
+            )
+        except Exception as exc:
+            log.debug("page_resource_failed", url=asked.url, error=f"{type(exc).__name__}: {exc}")
+            await route.abort()
+            return
+        await route.fulfill(
+            status=response.status_code,
+            headers={k: v for k, v in response.headers.items() if k.lower() not in TRANSPORT_HEADERS and v},
+            body=response.content,
+        )
 
     async def close(self) -> None:
         await super().close()
+        if self._guarded_browser is not None:
+            await self._guarded_browser.close()
+            self._guarded_browser = None
         if self._playwright is not None:
             await self._playwright.stop()
             self._playwright = None

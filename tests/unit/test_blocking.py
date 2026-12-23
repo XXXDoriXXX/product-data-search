@@ -1,6 +1,8 @@
+import time
+
 import pytest
 
-from pds.fetch.blocking import detect_block, needs_javascript
+from pds.fetch.blocking import detect_block, needs_javascript, visible_text
 
 HOTLINE_CHECK = (
     "<!doctype html><html><head><title>Hotline</title><script>" + "var a=1;" * 200 + "</script></head><body>"
@@ -37,3 +39,15 @@ def test_a_page_that_is_only_a_captcha_is_a_block() -> None:
 )
 def test_needs_javascript(body: str, expected: bool) -> None:
     assert needs_javascript(body) is expected
+
+
+@pytest.mark.parametrize("piece", ["<script", "<script>", "<!--", "<", "<template><p>"])
+def test_a_hostile_page_is_read_in_linear_time(piece: str) -> None:
+    started = time.monotonic()
+    visible_text("<html><body>" + piece * (1_000_000 // len(piece)))
+    assert time.monotonic() - started < 2
+
+
+def test_visible_text_leaves_out_code_and_comments() -> None:
+    page = "<html><body><p>Ціна</p><script>x()</script>999<!-- note --><style>p{}</style> грн</body></html>"
+    assert visible_text(page) == "Ціна 999 грн"

@@ -208,13 +208,15 @@ class CascadeFetchClient:
         renderer = self._fetchers.get(BROWSER_LEVEL)
         if not isinstance(renderer, ScriptRenderer) or page.status != 200:
             return page
-        if not needs_javascript(page.body, page.content_type):
+        if not await asyncio.to_thread(needs_javascript, page.body, page.content_type):
             return page
         async with self._slots:
             rendered = await renderer.render_guarded(page, proxy, self._settings.fetch_timeout_s)
         log.info("page_scripts_run", url=request.url, ok=rendered.ok, error=rendered.error)
-        gained_text = len(visible_text(rendered.body)) > len(visible_text(page.body))
-        return rendered if rendered.ok and gained_text else page
+        text, rendered_text = await asyncio.gather(
+            asyncio.to_thread(visible_text, page.body), asyncio.to_thread(visible_text, rendered.body)
+        )
+        return rendered if rendered.ok and len(rendered_text) > len(text) else page
 
     def _proxy_cost(self, proxy_url: str | None, bytes_downloaded: int) -> float:
         if not proxy_url or not self._settings.proxy_cost_per_gb_usd:
