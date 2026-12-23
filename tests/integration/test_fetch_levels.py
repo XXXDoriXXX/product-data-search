@@ -233,6 +233,9 @@ async def test_a_page_that_never_stops_is_given_up(monkeypatch: pytest.MonkeyPat
     started = time.monotonic()
     try:
         result = await browser.render_guarded(page, DIRECT, 1)
+        stuck = browser._guarded_browser
+        assert not stuck.is_connected()
+        assert (await browser._ensure_guarded_browser()).is_connected()
     finally:
         await browser.close()
     assert not result.ok

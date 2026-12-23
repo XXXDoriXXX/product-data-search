@@ -329,13 +329,14 @@ def _playwright_proxy(url: str) -> dict[str, str]:
     return proxy
 
 
-async def _close_quietly(context: Any) -> None:
+async def _close_or_kill(context: Any, browser: Any) -> None:
     try:
         async with asyncio.timeout(CONTEXT_CLOSE_S):
             await context.unroute_all(behavior="ignoreErrors")
             await context.close()
     except Exception as exc:
-        log.warning("browser_context_close_failed", error=f"{type(exc).__name__}: {exc}")
+        log.warning("browser_restarted_after_stuck_page", error=f"{type(exc).__name__}: {exc}")
+        await browser.close()
 
 
 async def _refuse_web_socket(socket: Any) -> None:
@@ -442,7 +443,7 @@ class PatchrightFetcher(BrowserFetcher):
         except Exception as exc:
             return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}")
         finally:
-            await _close_quietly(context)
+            await _close_or_kill(context, browser)
 
     async def _serve_guarded(self, route: Any, proxy: ProxySession, timeout_s: float) -> None:
         asked = route.request
