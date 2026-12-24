@@ -15,7 +15,7 @@ from pds.domain import (
     SearchHit,
     SpecItem,
 )
-from pds.extract.values import availability_from, parse_date, parse_price
+from pds.extract.values import availability_from, image_address, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, readable
@@ -364,6 +364,7 @@ def search_listing(item: dict[str, Any]) -> Listing | None:
         availability=availability(item.get("availabilityStatus")),
         condition=listing_condition(title),
         details=listing_details(item),
+        image_url=image_address(item.get("images")) or image_address(item.get("img")),
     )
 
 
@@ -382,6 +383,7 @@ def product_listing(url: str, params: dict[str, Any]) -> Listing:
         availability=offer.availability,
         condition=listing_condition(title),
         details=listing_details(params),
+        image_url=image_address(params.get("images")) or image_address(params.get("img")),
     )
 
 

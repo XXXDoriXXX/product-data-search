@@ -27,6 +27,7 @@ class ProductCard(BaseModel):
     shops: int
     rating: float | None = None
     rating_count: int | None = None
+    image_url: str | None = None
     offers: list[Listing] = Field(default_factory=list)
 
 
@@ -98,6 +99,7 @@ def _card(key: str, brand: str, model: str, offers: list[Listing]) -> ProductCar
         shops=len({o.shop for o in offers}),
         rating=rated.rating if rated else None,
         rating_count=rated.rating_count if rated else None,
+        image_url=next((o.image_url for o in offers if o.image_url), None),
         offers=offers,
     )
 

@@ -13,7 +13,13 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --extra browser --no-install-project
 
-RUN patchright install --with-deps chromium && patchright install-deps firefox && python -m camoufox fetch
+RUN patchright install-deps chromium firefox && useradd --create-home pds
+
+USER pds
+RUN patchright install chromium \
+    && python -m camoufox fetch official/156.0.1-beta.36 \
+    && python -c "from camoufox.pkgman import launch_path; print(launch_path())"
+USER root
 
 COPY src ./src
 COPY migrations ./migrations
@@ -22,5 +28,6 @@ COPY config ./config
 COPY data ./data
 RUN uv sync --frozen --no-dev --extra browser
 
+USER pds
 EXPOSE 8000
 CMD ["pds-api"]

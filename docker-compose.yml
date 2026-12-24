@@ -90,6 +90,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       SEARXNG_URL: http://searxng:8080
     shm_size: "1gb"
+    security_opt:
+      - seccomp=./docker/worker/seccomp.json
 
   sitemaps:
     <<: *app

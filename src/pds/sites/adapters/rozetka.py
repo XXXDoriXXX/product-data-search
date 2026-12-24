@@ -16,7 +16,7 @@ from pds.domain import (
     SpecItem,
 )
 from pds.extract.structured import parse_html, product_listings
-from pds.extract.values import parse_price
+from pds.extract.values import image_address, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, load_json
@@ -193,6 +193,7 @@ class RozetkaAdapter(SiteAdapter):
                     availability=offer.availability if offer else Availability.UNKNOWN,
                     condition=offer.condition if offer else "new",
                     details=str(item.get("docket") or ""),
+                    image_url=image_address((item.get("images") or {}).get("main")),
                 )
             )
         return listings
@@ -215,6 +216,7 @@ class RozetkaAdapter(SiteAdapter):
                     rating_count=item.rating_count,
                     availability=item.offer.availability if item.offer else Availability.UNKNOWN,
                     details=item.brand,
+                    image_url=item.image_url,
                 )
             )
         if not listings:

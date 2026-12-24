@@ -16,7 +16,7 @@ from pds.domain import (
     SpecItem,
 )
 from pds.extract.structured import merge_records, parse_html, record_from_json_ld
-from pds.extract.values import parse_date, parse_price
+from pds.extract.values import image_address, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, readable
@@ -193,6 +193,7 @@ def search_listing(item: dict[str, Any]) -> Listing | None:
         availability=Availability.IN_STOCK if item.get("offerCount") else Availability.UNKNOWN,
         condition="used" if USED_RE.search(title) else "new",
         details=listing_details(item),
+        image_url=image_address(_dict(next(iter(item.get("imageLinks") or []), None)).get("big"), HOST),
     )
 
 

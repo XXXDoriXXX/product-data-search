@@ -6,6 +6,7 @@ from pds.domain import ExtractedRecord, OfferData, ReviewData, SpecItem
 from pds.extract.markdown import relevant_markdown
 from pds.extract.structured import (
     merge_records,
+    page_image,
     page_title,
     parse_html,
     record_from_json_ld,
@@ -63,6 +64,7 @@ def extract_structured(url: str, html: str) -> ExtractedRecord | None:
         title=page_title(tree),
         specs=spec_tables(tree),
         page_text=visible_text(tree),
+        image_url=page_image(tree, url),
     )
     json_ld = record_from_json_ld(tree, url)
     microdata = record_from_microdata(tree, url)

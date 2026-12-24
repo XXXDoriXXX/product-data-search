@@ -15,7 +15,7 @@ from pds.domain import (
     SpecItem,
 )
 from pds.extract.structured import merge_records, parse_html, record_from_json_ld
-from pds.extract.values import parse_date, parse_price
+from pds.extract.values import image_address, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, readable
@@ -38,6 +38,11 @@ def product_path(url: str) -> tuple[str, str] | None:
 def canonical_url(url: str) -> str:
     path = product_path(url)
     return f"{HOST}/ua/{path[0]}/{path[1]}" if path else url
+
+
+def photo_url(item: dict[str, Any]) -> str | None:
+    photos = _dict(item.get("gallery")).get("gallery") or [None]
+    return image_address(_dict(photos[0]).get("image_xl"))
 
 
 def search_url(query: str) -> str:
@@ -224,6 +229,7 @@ class AlloAdapter(SiteAdapter):
                     shop=ALLO_SHOP,
                     price=parse_price(_dict(item.get("price")).get("price")),
                     details="; ".join(attributes[:4]),
+                    image_url=photo_url(item),
                 )
             )
             if len(listings) >= limit:

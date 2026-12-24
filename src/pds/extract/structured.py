@@ -1,7 +1,7 @@
 import html
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any, NamedTuple
 from urllib.parse import urljoin
 
@@ -9,7 +9,7 @@ from lxml import html as lxml_html
 from lxml.html import HtmlElement
 
 from pds.domain import ExtractedRecord, OfferData, ReviewData, SpecItem
-from pds.extract.values import availability_from, currency_from, parse_date, parse_price
+from pds.extract.values import availability_from, currency_from, image_address, parse_date, parse_price
 from pds.registry import domain_of
 
 PRODUCT_TYPES = frozenset({"product", "productmodel", "individualproduct", "productgroup"})
@@ -192,6 +192,7 @@ def record_from_json_ld(tree: HtmlElement, url: str) -> ExtractedRecord | None:
         rating_value=_float(rating.get("ratingValue")),
         rating_count=int(_float(rating.get("reviewCount") or rating.get("ratingCount")) or 0) or None,
         description=_text_of(product.get("description")),
+        image_url=image_address(product.get("image"), url),
     )
 
 
@@ -282,6 +283,7 @@ def record_from_microdata(tree: HtmlElement, url: str) -> ExtractedRecord | None
         specs=specs,
         offers=offers,
         description=first("description"),
+        image_url=image_address(first("image"), url),
     )
 
 
@@ -296,11 +298,29 @@ def page_title(tree: HtmlElement) -> str | None:
     return None
 
 
+def drop_boilerplate(tree: HtmlElement, tags: Iterable[str]) -> None:
+    content = {
+        ancestor
+        for heading in tree.xpath("//h1|//main")
+        for ancestor in heading.iterancestors()
+        if len(" ".join(heading.text_content().split())) > 0
+    }
+    for tag in tags:
+        for element in tree.xpath(f"//{tag}"):
+            if element not in content:
+                element.drop_tree()
+
+
+def page_image(tree: HtmlElement, url: str) -> str | None:
+    return image_address(tree.xpath('//meta[@property="og:image"]/@content'), url)
+
+
 def visible_text(tree: HtmlElement, limit: int = MAX_PAGE_TEXT) -> str:
     clone: HtmlElement = lxml_html.fromstring(lxml_html.tostring(tree))
-    for tag in (*_REMOVED_TAGS, "header", "footer", "nav"):
+    for tag in _REMOVED_TAGS:
         for element in clone.xpath(f"//{tag}"):
             element.drop_tree()
+    drop_boilerplate(clone, ("header", "footer", "nav"))
     return " ".join(clone.text_content().split())[:limit]
 
 
@@ -361,6 +381,7 @@ def merge_records(primary: ExtractedRecord, *others: ExtractedRecord | None) -> 
         merged.rating_value = merged.rating_value or other.rating_value
         merged.rating_count = merged.rating_count or other.rating_count
         merged.description = merged.description or other.description
+        merged.image_url = merged.image_url or other.image_url
         merged.page_text = merged.page_text or other.page_text
     return merged
 
@@ -372,6 +393,7 @@ class ListedProduct(NamedTuple):
     rating: float | None = None
     rating_count: int | None = None
     brand: str = ""
+    image_url: str | None = None
 
 
 def product_listings(tree: HtmlElement, url: str) -> list[ListedProduct]:
@@ -406,12 +428,18 @@ def product_listings(tree: HtmlElement, url: str) -> list[ListedProduct]:
                 rating=_float(rating.get("ratingValue")),
                 rating_count=int(count) if count else None,
                 brand=_text_of(node.get("brand")) or "",
+                image_url=image_address(node.get("image"), url),
             )
         )
     if not found:
         microdata = record_from_microdata(tree, url)
         if microdata is not None and microdata.title:
             found.append(
-                ListedProduct(microdata.title, url, microdata.offers[0] if microdata.offers else None)
+                ListedProduct(
+                    microdata.title,
+                    url,
+                    microdata.offers[0] if microdata.offers else None,
+                    image_url=microdata.image_url,
+                )
             )
     return found

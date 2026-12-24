@@ -9,10 +9,12 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 
 from pds.domain import FetchRequest, FetchResult
+from pds.extract.pdf import PDF_MAGIC, pdf_text
 from pds.fetch.base import HarvestedCookies, ProxySession
 from pds.fetch.blocking import detect_block
 from pds.fetch.guard import AddressPolicy, UnsafeUrl
 from pds.observability import get_logger
+from pds.registry import domain_of
 
 log = get_logger(__name__)
 
@@ -26,6 +28,8 @@ DEFAULT_HEADERS = {
     "Accept-Language": "uk-UA,uk;q=0.9,ru;q=0.6,en;q=0.5",
 }
 MAX_GUARDED_REDIRECTS = 5
+BINARY_PROBE_BYTES = 1024
+UTF16_MARKS = (b"\xff\xfe", b"\xfe\xff")
 NETWORK_IDLE_MS = 8000
 BROWSER_CLOSE_S = 10
 NO_DIRECT_NETWORK = {"server": "http://127.0.0.1:9", "bypass": "<-loopback>"}
@@ -41,10 +45,28 @@ class TooManyRedirects(Exception):
     pass
 
 
-def _body(request: FetchRequest, content: bytes, text: str) -> str:
+async def _loaded(
+    request: FetchRequest, level: int, started: float, content: bytes, text: str, response: Any
+) -> FetchResult:
+    error = None
+    body = text
     if request.binary:
-        return base64.b64encode(content).decode("ascii")
-    return text
+        body = base64.b64encode(content).decode("ascii")
+    elif content.startswith(PDF_MAGIC):
+        body = await asyncio.to_thread(pdf_text, content)
+        error = None if body else "pdf_without_text"
+    elif b"\x00" in content[:BINARY_PROBE_BYTES] and not content.startswith(UTF16_MARKS):
+        body, error = "", "not_a_text_page"
+    return _result(
+        request,
+        level,
+        started,
+        status=response.status_code,
+        body=body,
+        content_type=response.headers.get("content-type", ""),
+        final_url=str(response.url),
+        error=error,
+    )
 
 
 def _result(
@@ -118,18 +140,7 @@ class HttpxFetcher:
             )
         except httpx.HTTPError as exc:
             return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}"), None
-        return (
-            _result(
-                request,
-                self.level,
-                started,
-                status=response.status_code,
-                body=_body(request, response.content, response.text),
-                content_type=response.headers.get("content-type", ""),
-                final_url=str(response.url),
-            ),
-            None,
-        )
+        return await _loaded(request, self.level, started, response.content, response.text, response), None
 
     async def close(self) -> None:
         for client in self._clients.values():
@@ -161,6 +172,7 @@ class CurlCffiFetcher:
             headers.update(cookies.headers)
         url = request.url
         pin_to_address = request.public_only and proxy.url is None
+        given: dict[str, dict[str, str]] = {}
         for _ in range(MAX_GUARDED_REDIRECTS + 1):
             options: dict[CurlOpt, object] = {}
             if pin_to_address:
@@ -173,13 +185,14 @@ class CurlCffiFetcher:
                     request.method,
                     url,
                     headers=headers,
-                    cookies=cookies.cookies if cookies else None,
+                    cookies={**(cookies.cookies if cookies else {}), **given.get(domain_of(url), {})},
                     data=request.body,
                     allow_redirects=not request.public_only,
                 )
             location = response.headers.get("location")
             if not request.public_only or response.status_code not in REDIRECT_STATUSES or not location:
                 return response
+            given.setdefault(domain_of(url), {}).update(response.cookies.get_dict())
             url = urljoin(url, location)
         raise TooManyRedirects
 
@@ -201,18 +214,7 @@ class CurlCffiFetcher:
             return _result(request, self.level, started, error=f"unsafe_url: {exc}"), None
         except RequestException as exc:
             return _result(request, self.level, started, error=f"{type(exc).__name__}: {exc}"), None
-        return (
-            _result(
-                request,
-                self.level,
-                started,
-                status=response.status_code,
-                body=_body(request, response.content, response.text),
-                content_type=response.headers.get("content-type", ""),
-                final_url=str(response.url),
-            ),
-            None,
-        )
+        return await _loaded(request, self.level, started, response.content, response.text, response), None
 
     async def close(self) -> None:
         return None

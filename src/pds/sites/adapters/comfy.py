@@ -16,12 +16,13 @@ from pds.domain import (
     SearchHit,
     SpecItem,
 )
-from pds.extract.values import availability_from, parse_date, parse_price
+from pds.extract.values import availability_from, image_address, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, load_json
 
 BASE_URL = "https://comfy.ua"
+IMAGE_HOST = "https://cdn.comfy.ua"
 SEARCH_API = "https://comfy.ua/api/searcher/v2/autosuggest"
 STORE_ID = 5
 CITY_ID = 506
@@ -203,6 +204,7 @@ def parse_listing(item: dict[str, Any]) -> Listing | None:
         availability=offer.availability if offer else Availability.UNKNOWN,
         condition="used" if is_not_new(name) else "new",
         details=listing_details(item),
+        image_url=image_address(item.get("thumbnail"), IMAGE_HOST),
     )
 
 

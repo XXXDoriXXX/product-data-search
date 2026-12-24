@@ -32,6 +32,13 @@ _WEAK_MARKERS = _compile(
     r"verify you are human",
     r"підтвердіть, що ви не робот|вы не робот",
 )
+_SCRIPT_CHECK_MARKERS = _compile(
+    r"challenge_passed",
+    r"awsWafCookieDomainList",
+    r"ddos protection",
+    r"перевірку вашого браузера|checking your browser",
+    r'http-equiv="refresh" content="55"',
+)
 _MIN_HTML_CHARS = 600
 _SMALL_PAGE_CHARS = 40000
 _MAX_CHALLENGE_TEXT_CHARS = 1500
@@ -59,6 +66,13 @@ def needs_javascript(body: str, content_type: str = "") -> bool:
         and "<script" in body.lower()
         and len(visible_text(body)) < _MAX_SHELL_TEXT_CHARS
     )
+
+
+def script_check(body: str, content_type: str = "") -> str | None:
+    if not needs_javascript(body, content_type):
+        return None
+    marker = next((m for m in _SCRIPT_CHECK_MARKERS if m.search(body)), None)
+    return f"script_check:{marker.pattern}" if marker else None
 
 
 def detect_block(status: int, body: str, content_type: str = "") -> str | None:

@@ -1,6 +1,7 @@
 import re
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urljoin
 
 from pds.domain import Availability
 
@@ -38,6 +39,18 @@ _TEXT_AVAILABILITY: list[tuple[re.Pattern[str], Availability]] = [
     ),
 ]
 _PRICE_RE = re.compile(r"(\d{1,3}(?:[\s  ]\d{3})+|\d+)(?:[.,](\d{1,2}))?")
+
+
+def image_address(value: object, base: str = "") -> str | None:
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if isinstance(value, dict):
+        return image_address(value.get("contentUrl") or value.get("url"), base)
+    text = str(value or "").strip()
+    if not text or text.startswith("data:") or "placeholder" in text:
+        return None
+    address = urljoin(base, text)
+    return address if address.startswith(("https://", "http://")) else None
 
 
 def availability_from(value: object) -> Availability:

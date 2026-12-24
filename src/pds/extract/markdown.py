@@ -4,7 +4,7 @@ from lxml import html as lxml_html
 from lxml.html import HtmlElement
 from markdownify import markdownify
 
-from pds.extract.structured import parse_html
+from pds.extract.structured import drop_boilerplate, parse_html
 
 _DROP_TAGS = (
     "script",
@@ -13,7 +13,6 @@ _DROP_TAGS = (
     "svg",
     "template",
     "iframe",
-    "form",
     "button",
     "select",
     "input",
@@ -34,9 +33,10 @@ DEFAULT_LIMIT = 12000
 
 def clean_tree(tree: HtmlElement) -> HtmlElement:
     clone: HtmlElement = lxml_html.fromstring(lxml_html.tostring(tree))
-    for tag in (*_DROP_TAGS, *_BOILERPLATE_TAGS):
+    for tag in _DROP_TAGS:
         for element in clone.xpath(f"//{tag}"):
             element.drop_tree()
+    drop_boilerplate(clone, _BOILERPLATE_TAGS)
     for element in clone.xpath("//comment()"):
         parent = element.getparent()
         if parent is not None:

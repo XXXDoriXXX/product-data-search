@@ -44,6 +44,13 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(302, "", "text/html", {"Location": f"http://internal.test:{port}/product"})
         elif self.path == "/redirect-public":
             self._send(302, "", "text/html", {"Location": f"http://public.test:{port}/product"})
+        elif self.path == "/language":
+            if "lang=ua" in (self.headers.get("Cookie") or ""):
+                self._send(200, PRODUCT_HTML, "text/html")
+            else:
+                self._send(302, "", "text/html", {"Location": "/language", "Set-Cookie": "lang=ua"})
+        elif self.path == "/photo.png":
+            self._send(200, "\x89PNG\x00\x00", "image/png")
         elif self.path == "/product":
             self._send(200, PRODUCT_HTML, "text/html; charset=utf-8")
         elif self.path == "/challenge":

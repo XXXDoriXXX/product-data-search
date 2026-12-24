@@ -16,7 +16,7 @@ from pds.domain import (
     SearchHit,
     SpecItem,
 )
-from pds.extract.values import parse_date, parse_price
+from pds.extract.values import image_address, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId, find_model_in_text
 from pds.sites.base import SiteAdapter, readable
@@ -256,6 +256,9 @@ def listing(product: dict[str, Any], title: str, url: str, fallback_shop: str) -
         condition=condition(title, []),
         city=_clean(company.get("regionName")) or None,
         details=listing_details(product),
+        image_url=image_address(
+            product.get("image640") or product.get("image400x400") or product.get("image")
+        ),
     )
 
 

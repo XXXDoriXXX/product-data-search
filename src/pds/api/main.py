@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from mcp.server.transport_security import TransportSecuritySettings
 
 from pds.api.auth import ApiKeyMiddleware, parse_keys
+from pds.api.disconnect import ClientGone, while_connected
 from pds.api.keys import KeyStore
 from pds.calls.admin import build_admin_router
 from pds.calls.recorder import CallRecorder
@@ -164,6 +165,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
 
     @app.get("/v1/search_listings", response_model=ListingsAnswer)
     async def search_listings(
+        request: Request,
         q: str,
         used: bool = False,
         city: str | None = None,
@@ -172,25 +174,24 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         max_price: Decimal | None = None,
         alternatives: Annotated[list[str] | None, Query()] = None,
     ) -> ListingsAnswer:
-        return await services().listings.search(
-            ListingsQuery(
-                query=q,
-                used=used,
-                city=city,
-                limit=limit,
-                min_price=min_price,
-                max_price=max_price,
-                alternatives=alternatives or [],
-            )
+        query = ListingsQuery(
+            query=q,
+            used=used,
+            city=city,
+            limit=limit,
+            min_price=min_price,
+            max_price=max_price,
+            alternatives=alternatives or [],
         )
+        return await while_connected(request, services().listings.search(query))
 
     @app.post("/v1/research_guides", response_model=GuidesAnswer)
     async def research_guides(body: GuidesRequest) -> GuidesAnswer:
         return await services().guides.research(body)
 
     @app.post("/v1/inspect_products", response_model=InspectAnswer)
-    async def inspect_products(body: InspectRequest) -> InspectAnswer:
-        return await services().inspect.inspect(body)
+    async def inspect_products(body: InspectRequest, request: Request) -> InspectAnswer:
+        return await while_connected(request, services().inspect.inspect(body))
 
     @app.post("/v1/fetch_page", response_model=PageContent)
     async def fetch_page(body: PageRequest) -> PageContent:
@@ -237,6 +238,10 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @app.exception_handler(BatchForbidden)
     async def batch_forbidden(request: Request, exc: BatchForbidden) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": "batch not found"})
+
+    @app.exception_handler(ClientGone)
+    async def client_gone(request: Request, exc: ClientGone) -> JSONResponse:
+        return JSONResponse(status_code=499, content={"detail": "the client closed the connection"})
 
     @app.exception_handler(ValueError)
     async def value_error(request: Request, exc: ValueError) -> JSONResponse:

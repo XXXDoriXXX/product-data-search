@@ -49,7 +49,11 @@ class RedisRateLimiter:
         wait = await self.reserve(key, rate_per_s, burst, max_wait_s)
         if wait is None:
             raise TimeoutError(f"rate limit wait for {key} exceeds {max_wait_s}s")
-        await asyncio.sleep(wait)
+        try:
+            await asyncio.sleep(wait)
+        except asyncio.CancelledError:
+            await self._redis.hincrbyfloat(f"{self._prefix}:{key}", "tokens", 1)
+            raise
         return wait
 
 

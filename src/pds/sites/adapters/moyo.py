@@ -15,7 +15,7 @@ from pds.domain import (
     SearchHit,
 )
 from pds.extract.structured import parse_html
-from pds.extract.values import availability_from, parse_price
+from pds.extract.values import availability_from, image_address, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, css_specs, html_record, with_specs
@@ -183,6 +183,7 @@ def card_listing(card: HtmlElement) -> Listing | None:
         availability=availability_from(card.get("data-status-product")),
         condition="used" if USED_RE.search(title) else "new",
         details=card_details(card),
+        image_url=image_address(card.get("data-img")),
     )
 
 

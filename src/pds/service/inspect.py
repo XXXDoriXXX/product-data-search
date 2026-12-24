@@ -71,6 +71,7 @@ class ProductSummary(BaseModel):
     specs: list[str] = Field(default_factory=list)
     focus_snippets: list[str] = Field(default_factory=list)
     description: str = ""
+    image_url: str | None = None
 
 
 class InspectAnswer(BaseModel):
@@ -158,6 +159,7 @@ def summarize(page: PageContent, focus: list[str], reviews: int = 0) -> ProductS
         specs=specs[:MAX_SPECS],
         focus_snippets=snippets,
         description="" if page.specs else " ".join(text.split())[:DESCRIPTION_CHARS],
+        image_url=page.image_url,
     )
 
 

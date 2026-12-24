@@ -16,7 +16,7 @@ from pds.domain import (
     SearchHit,
 )
 from pds.extract.structured import parse_html
-from pds.extract.values import availability_from, parse_date, parse_price
+from pds.extract.values import availability_from, image_address, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, css_specs, html_record, load_json, with_specs
@@ -86,6 +86,7 @@ def parse_card(card: HtmlElement) -> Listing | None:
         availability=availability_from(card.get("data-variant")),
         condition=_condition(title),
         details="безкоштовна доставка" if card.cssselect(".free-delivery") else "",
+        image_url=image_address(card.xpath(".//img[contains(@src, 'PhotoNew')]/@src")),
     )
 
 
@@ -103,6 +104,7 @@ def parse_suggestion(item: dict[str, Any]) -> Listing | None:
         old_price=_old_price(item.get("priceOld"), price),
         availability=availability_from(item.get("isAvailable")),
         condition=_condition(title),
+        image_url=image_address(item.get("photoUrl")),
     )
 
 

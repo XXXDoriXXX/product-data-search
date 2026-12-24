@@ -127,6 +127,7 @@ class ExtractedRecord(BaseModel):
     rating_value: float | None = None
     rating_count: int | None = None
     description: str | None = None
+    image_url: str | None = None
     page_text: str = ""
 
 
@@ -156,3 +157,4 @@ class Listing(BaseModel):
     condition: str = "new"
     city: str | None = None
     details: str = ""
+    image_url: str | None = None

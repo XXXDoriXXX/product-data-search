@@ -18,12 +18,13 @@ from pds.domain import (
     SpecItem,
 )
 from pds.extract.structured import parse_html
-from pds.extract.values import parse_date, parse_price
+from pds.extract.values import image_address, parse_date, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId
 from pds.sites.base import SiteAdapter, load_json
 
 BASE_URL = "https://eldorado.ua"
+IMAGE_HOST = "https://i.eldorado.ua/"
 API_BASE = "https://api.eldorado.ua/v1"
 SEARCH_LIMIT = 10
 KEYWORD_LIMIT = 20
@@ -81,6 +82,7 @@ def parse_listing(item: dict[str, Any]) -> Listing | None:
         availability=SELL_STATUS.get(str(item.get("sell_status") or ""), Availability.UNKNOWN),
         condition="used" if any(marker in lowered for marker in USED_MARKERS) else "new",
         details=" ".join(str(item.get("desc_small_ua") or item.get("desc_small") or "").split()),
+        image_url=image_address([i.get("href") for i in item.get("images") or []], IMAGE_HOST),
     )
 
 

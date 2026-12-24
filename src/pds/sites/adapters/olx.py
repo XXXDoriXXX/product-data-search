@@ -14,7 +14,7 @@ from pds.domain import (
     SearchHit,
     SpecItem,
 )
-from pds.extract.values import currency_from, parse_price
+from pds.extract.values import currency_from, image_address, parse_price
 from pds.fetch.base import FetchClient
 from pds.identity.normalizer import ModelId, find_model_in_text
 from pds.sites.base import SiteAdapter, load_json
@@ -25,6 +25,7 @@ KEYWORD_PAGE_SIZE = 50
 KEYWORD_MAX_ITEMS = 100
 MAX_HITS = 20
 SHOP_NAME = "OLX"
+PHOTO_SIZE = "1000x1000"
 PAGE_STATE_RE = re.compile(r'window\.__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")')
 OFFER_PATH_RE = re.compile(r"^/d/(?:uk/)?obyavlenie/[^/]*-ID([0-9A-Za-z]+)\.html$")
 TAG_RE = re.compile(r"<[^>]+>")
@@ -115,6 +116,11 @@ def parse_params(item: dict[str, Any]) -> list[SpecItem]:
         if label and value:
             specs.append(SpecItem(label=label, value=value, snippet=f"{label}: {value}"[:300]))
     return specs
+
+
+def photo_url(item: dict[str, Any]) -> str | None:
+    photos = item.get("photos") or [{}]
+    return image_address(str(photos[0].get("link") or "").replace("{width}x{height}", PHOTO_SIZE))
 
 
 def offer(item: dict[str, Any]) -> OfferData:
@@ -278,6 +284,7 @@ class OlxAdapter(SiteAdapter):
                     condition=data.condition,
                     city=data.city,
                     details="; ".join(f"{s.label}: {s.value}" for s in parse_params(item)[:4]),
+                    image_url=photo_url(item),
                 )
             )
         return listings[:limit]

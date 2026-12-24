@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from pds.config import Settings
 from pds.domain import FetchRequest, FetchResult
 from pds.fetch.base import MISSING_STATUSES, LevelFetcher, ProxyProvider, ProxySession, ScriptRenderer
-from pds.fetch.blocking import needs_javascript, visible_text
+from pds.fetch.blocking import needs_javascript, script_check, visible_text
 from pds.fetch.robots import RobotsPolicy
 from pds.fetch.state import CookieStore, FetchMetrics, RedisRateLimiter
 from pds.observability import get_logger
@@ -23,6 +23,10 @@ DEFAULT_BURST = 2
 BLOCKED_DOMAIN_COOLDOWN_S = 3600
 GUARDED_LEVEL = 1
 CRAWL_RATE_SHARE = 0.3
+TRANSIENT_STATUSES = frozenset({500, 502, 504})
+TRANSIENT_ERRORS = frozenset(
+    {"Timeout", "ConnectionError", "ConnectTimeout", "ReadTimeout", "ConnectError", "ReadError"}
+)
 
 
 class CascadeFetchClient:
@@ -114,6 +118,7 @@ class CascadeFetchClient:
 
         attempts: list[dict[str, object]] = []
         last: FetchResult | None = None
+        repeated = False
         total_cost = 0.0
         for index, level in enumerate(levels):
             if index and levels[index - 1] == level and config is not None:
@@ -164,6 +169,9 @@ class CascadeFetchClient:
                 elapsed_ms=result.elapsed_ms,
             )
             last = result
+            if level < BROWSER_LEVEL and index == len(levels) - 1 and not repeated and _is_transient(result):
+                repeated = True
+                levels.append(level)
             if outcome == "ok" or result.status in MISSING_STATUSES:
                 if harvested is not None:
                     await self._cookies.save(domain, harvested)
@@ -186,6 +194,10 @@ class CascadeFetchClient:
             await self._metrics.mark_blocked(domain, BLOCKED_DOMAIN_COOLDOWN_S)
         if last is not None and last.blocked and config is not None and config.block_pause_s:
             await self._metrics.mark_blocked(section, config.block_pause_s)
+        if last is not None and last.ok:
+            check = await asyncio.to_thread(script_check, last.body, last.content_type)
+            if check is not None:
+                last = last.model_copy(update={"blocked": True, "block_reason": check})
         if last is not None and last.ok and request.public_only:
             last = await self._with_scripts_run(request, last, proxy)
         if last is None:
@@ -233,6 +245,12 @@ class CascadeFetchClient:
 def _section(url: str) -> str:
     parts = urlsplit(url)
     return f"{parts.hostname}/{'/'.join(parts.path.strip('/').split('/')[:2])}"
+
+
+def _is_transient(result: FetchResult) -> bool:
+    if result.error:
+        return result.error.split(":")[0] in TRANSIENT_ERRORS
+    return result.status in TRANSIENT_STATUSES
 
 
 def _outcome(result: FetchResult) -> str:

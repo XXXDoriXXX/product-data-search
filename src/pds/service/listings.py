@@ -111,6 +111,9 @@ class ListingsAnswer(BaseModel):
     listings: list[Listing]
     sites: dict[str, int]
     errors: dict[str, str] = Field(default_factory=dict)
+    timings_ms: dict[str, int] = Field(
+        default_factory=dict, description="How long each shop took, waiting for its rate limit included"
+    )
     web_pages_checked: int = 0
     served_from_cache: bool
     total_cost_usd: float
@@ -304,6 +307,7 @@ class WebListings:
                     availability=offer.availability if offer else Availability.UNKNOWN,
                     condition=offer.condition if offer else "new",
                     details=item.brand,
+                    image_url=item.image_url,
                 )
             )
         return listings
@@ -399,9 +403,16 @@ class ListingSearchService:
                     update={"served_from_cache": True, "total_cost_usd": 0.0, "trace_id": trace_id}
                 )
             started = time.monotonic()
+            timings: dict[str, int] = {}
+
+            async def timed(domain: str) -> tuple[str, list[Listing], str | None]:
+                result = await self._site_all(domain, texts)
+                timings[domain] = int((time.monotonic() - started) * 1000)
+                return result
+
             texts = list(dict.fromkeys([query.query, *(a.strip() for a in query.alternatives if a.strip())]))
             term_sets = [query_terms(text) for text in texts]
-            site_task = asyncio.gather(*(self._site_all(domain, texts) for domain in self._sites(query.used)))
+            site_task = asyncio.gather(*(timed(domain) for domain in self._sites(query.used)))
             web_task = self._web.search(query.query) if self._web is not None else _no_web()
             results, (web_found, web_pages) = await asyncio.gather(site_task, web_task)
             results = [*results, ("web", web_found, None)] if self._web is not None else list(results)
@@ -437,6 +448,7 @@ class ListingSearchService:
                 web_pages_checked=web_pages,
                 sites=sites,
                 errors=errors,
+                timings_ms=timings,
                 served_from_cache=False,
                 total_cost_usd=float(ledger.total),
                 trace_id=trace_id,
@@ -451,6 +463,7 @@ class ListingSearchService:
                 products=len(answer.products),
                 sites=sites,
                 errors=errors,
+                timings_ms=timings,
                 latency_ms=int((time.monotonic() - started) * 1000),
             )
             return answer
