@@ -10,7 +10,7 @@ from tests.unit.test_pages import service
 
 from pds.domain import FetchRequest
 from pds.extract.markdown import page_markdown
-from pds.extract.pdf import pdf_text
+from pds.extract.pdf import _print_text, pdf_text
 from pds.extract.structured import drop_boilerplate, parse_html, visible_text
 from pds.extract.values import image_address
 from pds.fetch.blocking import script_check
@@ -64,6 +64,14 @@ def test_a_product_inside_the_header_or_a_form_is_kept_and_the_menu_is_not() -> 
 async def test_pdf_text_is_read_and_a_broken_pdf_gives_nothing() -> None:
     assert "Power 2400 W" in await pdf_text(pdf_with("Power 2400 W"))
     assert await pdf_text(b"%PDF-1.7 broken") == ""
+
+
+def test_one_huge_pdf_page_is_cut_at_the_limit(
+    monkeypatch: pytest.MonkeyPatch, capfdbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    monkeypatch.setattr("pds.extract.pdf.MAX_PDF_CHARS", 5)
+    _print_text(pdf_with("Power 2400 W"))
+    assert capfdbinary.readouterr().out == b"Power\n\n"
 
 
 async def test_a_pdf_that_takes_too_long_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:

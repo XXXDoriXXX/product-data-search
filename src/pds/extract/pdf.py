@@ -51,11 +51,11 @@ async def _exchange(reader: asyncio.subprocess.Process, content: bytes) -> str:
 def _print_text(content: bytes) -> None:
     size = 0
     for page in PdfReader(io.BytesIO(content)).pages:
-        text = page.extract_text()
+        text = page.extract_text()[: MAX_PDF_CHARS - size]
         sys.stdout.buffer.write(text.encode("utf-8", "ignore") + b"\n\n")
         sys.stdout.buffer.flush()
         size += len(text)
-        if size > MAX_PDF_CHARS:
+        if size >= MAX_PDF_CHARS:
             return
 
 
