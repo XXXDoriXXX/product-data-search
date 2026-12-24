@@ -98,6 +98,10 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d -
 | GET | `/v1/search?q=…` | вільний рядок, детермінований парсер бренду й моделі |
 | POST | `/v1/submit_judgment` | `judgment_id`, `verdict` (same/different/unsure), `evidence` |
 | POST | `/v1/submit_extraction` | `extraction_id`, `data` за `json_schema` запиту |
+| POST | `/v1/price_watches` | `items` (`brand` + `model` або `url`, до 1000), `every_hours` (6–168, типово 24) |
+| GET | `/v1/price_watches`, `/v1/price_watches/{id}` | список спостережень; історія цін одного |
+| DELETE | `/v1/price_watches/{id}` | зупинити спостереження |
+| GET | `/v1/price_changes?days=7` | що змінилося: стара й нова ціна, наявність |
 | GET | `/v1/metrics/fetch` | успіхи/блокування по доменах і рівнях фетчера |
 | GET | `/review` | HTMX-інтерфейс черги disputed/unsure |
 
