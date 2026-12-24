@@ -98,6 +98,12 @@ def make_client(
         (200, GOOD_HTML + '<div class="g-recaptcha"></div>' + "y" * 50000, False),
         (200, '<html><body><div class="g-recaptcha"></div>' + "y" * 1000 + "</body></html>", True),
         (200, '{"items": []}', False),
+        (200, f"<html><head><title>Hotline</title></head><body>{'x' * 90000}</body></html>", True),
+        (
+            200,
+            f"<html><head><title>Hotline - результати</title></head><body>{'x' * 900}</body></html>",
+            False,
+        ),
     ],
 )
 def test_detect_block(status: int, body: str, blocked: bool) -> None:

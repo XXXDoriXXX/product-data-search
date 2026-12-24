@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import Select, func, or_, select
 
 from pds.api.keys import FINGERPRINT_CHARS, KeyStore
+from pds.calls.clients import ClientHealth, clients_health
 from pds.calls.recorder import CallRecorder
 from pds.db.models import ApiCall
 from pds.db.session import Database
@@ -246,6 +247,17 @@ def build_admin_router(
             response_truncated=call.response_truncated,
             children_calls=[summary(c, 0, names) for c in children],
         )
+
+    async def client_rows() -> list[ClientHealth]:
+        return await clients_health(database(), await keys.names_by_fingerprint())
+
+    @router.get("/api/clients", response_model=list[ClientHealth])
+    async def api_clients() -> list[ClientHealth]:
+        return await client_rows()
+
+    @router.get("/clients", response_class=HTMLResponse)
+    async def clients_page(request: Request) -> HTMLResponse:
+        return render(request, "clients.html", {"clients": await client_rows()})
 
     @router.get("/api/calls", response_model=CallList)
     async def api_calls(filters: Annotated[CallFilters, Query()]) -> CallList:

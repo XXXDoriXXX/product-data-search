@@ -16,6 +16,7 @@ from pds.api.auth import ApiKeyMiddleware, parse_keys
 from pds.api.disconnect import ClientGone, while_connected
 from pds.api.keys import KeyStore
 from pds.calls.admin import build_admin_router
+from pds.calls.clients import ServicesSummary, ServicesWatch
 from pds.calls.recorder import CallRecorder
 from pds.config import Settings, get_settings
 from pds.db.session import Database
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     settings = settings or get_settings()
     state: dict[str, Container] = {}
     runners: dict[str, BatchService] = {}
+    services_watch = ServicesWatch()
 
     keys = parse_keys(settings.api_keys)
     mcp_server = build_server(
@@ -141,6 +143,10 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/healthz/services", response_model=ServicesSummary)
+    async def services_summary() -> ServicesSummary:
+        return await services_watch.summary(services().db)
 
     @app.post("/v1/search_product", response_model=ProductAnswer)
     async def search_product(query: ProductQuery) -> ProductAnswer:

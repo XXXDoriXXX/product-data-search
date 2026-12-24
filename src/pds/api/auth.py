@@ -9,7 +9,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from pds.api.keys import KeyStore, fingerprint
 
-OPEN_PATHS = frozenset({"/healthz"})
+OPEN_PATHS = frozenset({"/healthz", "/healthz/services"})
 MCP_PATH = "/mcp"
 ADMIN_PATH = "/admin"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})

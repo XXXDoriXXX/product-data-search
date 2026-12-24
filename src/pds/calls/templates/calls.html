@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Журнал викликів</h1>
-<p><a href="/admin/keys">Ключі доступу</a></p>
+<p><a href="/admin/keys">Ключі доступу</a> · <a href="/admin/clients">Стан сервісів</a></p>
 <p class="meta">Кожен запит до API, MCP і вебсторінки: що прийшло, що пішло у відповідь, скільки тривало. Ключі не зберігаються — лише їхній відбиток. Записи живуть 30 днів.</p>
 <form class="filters card" method="get" action="/admin">
   <label>Пошук у запиті, відповіді, помилці<input type="text" name="q" value="{{ f.q or '' }}" placeholder="крісло"></label>
