@@ -30,6 +30,7 @@ log = get_logger(__name__)
 CACHE_TTL_S = 1800
 INCOMPLETE_CACHE_TTL_S = 120
 PER_SITE_TIMEOUT_S = 45
+SMALL_SHOPS_SHARE = 4
 PER_SITE_LIMIT = 40
 WEB_MAX_PAGES = 10
 MIN_WORD_LENGTH = 3
@@ -199,6 +200,13 @@ def diversify(listings: list[Listing]) -> list[Listing]:
                 if not queues[domain]:
                     del queues[domain]
     return ordered
+
+
+def with_small_shops(found: list[Listing], small: set[str], limit: int) -> list[Listing]:
+    main = diversify([item for item in found if item.domain not in small])
+    extra = diversify([item for item in found if item.domain in small])
+    extra = extra[: max(limit // SMALL_SHOPS_SHARE, limit - len(main))]
+    return diversify(main[: limit - len(extra)] + extra)
 
 
 def broader_query(text: str) -> str | None:
@@ -431,8 +439,7 @@ class ListingSearchService:
                 if kept or domain not in small:
                     sites[domain] = sites.get(domain, 0) + len(kept)
                 listings.extend(kept)
-            listings = diversify(listings)
-            products, rest = group_listings(listings[: query.limit])
+            products, rest = group_listings(with_small_shops(listings, small, query.limit))
             answer = ListingsAnswer(
                 query=query,
                 products=products,

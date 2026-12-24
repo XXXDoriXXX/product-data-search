@@ -22,6 +22,7 @@ from pds.service.listings import (
     price_matches,
     query_terms,
     relevance,
+    with_small_shops,
 )
 from pds.sites.adapters.allo import ADAPTER as ALLO
 from pds.sites.adapters.allo import search_url as allo_search_url
@@ -112,6 +113,24 @@ def test_equal_scores_alternate_between_shops() -> None:
         [item("olx.ua", 100), item("olx.ua", 200), item("olx.ua", 300), item("comfy.ua", 900)]
     )
     assert [i.domain for i in ordered] == ["olx.ua", "comfy.ua", "olx.ua", "olx.ua"]
+
+
+def test_small_shops_add_offers_without_pushing_out_the_big_ones() -> None:
+    def items(domain: str, count: int) -> list[Listing]:
+        return [
+            Listing(title="x", url=f"https://{domain}/{n}", domain=domain, shop=domain, relevance=1.0)
+            for n in range(count)
+        ]
+
+    small = {f"s{n}.ua" for n in range(50)}
+    few = [item for domain in sorted(small) for item in items(domain, 1)]
+    mixed = with_small_shops([*items("rozetka.com.ua", 30), *few], small, 40)
+    assert sum(item.domain == "rozetka.com.ua" for item in mixed) == 30
+    assert len(mixed) == 40
+    crowded = with_small_shops([*items("rozetka.com.ua", 200), *few], small, 40)
+    assert sum(item.domain in small for item in crowded) == 10
+    alone = with_small_shops(few, small, 40)
+    assert len(alone) == 40
 
 
 def test_long_descriptions_need_the_product_and_one_more_word() -> None:
