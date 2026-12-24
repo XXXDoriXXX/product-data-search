@@ -1,5 +1,6 @@
 import gzip
 import json
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from pds.domain import Availability, Verdict
 from pds.extract.attributes import get_attribute_catalog, parse_number
 from pds.extract.generic import EXTRACTION_SCHEMA, extract_structured, is_sufficient, record_from_payload
 from pds.extract.markdown import relevant_markdown
-from pds.extract.structured import parse_html, product_listings
+from pds.extract.structured import parse_html, product_listings, spec_tables
 from pds.extract.values import availability_from, parse_price
 from pds.llm.base import IdentityQuestion
 from pds.llm.providers import (
@@ -586,3 +587,13 @@ def test_json_ld_price_list_gives_the_price_paid_now(old_price: dict[str, str]) 
         record = extract_structured("https://shop.ua/p/1", html)
         assert record is not None
         assert record.offers[0].price == Decimal("999")
+
+
+def test_deeply_nested_spec_blocks_are_read_in_reasonable_time() -> None:
+    items = "".join(f"<li><span>Назва {i}</span><span>{i}</span></li>" for i in range(2000))
+    html = f"<html><body>{'<div class=spec>' * 200}<ul>{items}</ul>{'</div>' * 200}</body></html>"
+    tree = parse_html(html)
+    assert tree is not None
+    started = time.monotonic()
+    assert len(spec_tables(tree)) == 2000
+    assert time.monotonic() - started < 5

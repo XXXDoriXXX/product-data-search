@@ -3,7 +3,6 @@ import html
 import json
 import re
 from collections.abc import Iterable, Iterator
-from itertools import takewhile
 from typing import Any, NamedTuple
 from urllib.parse import urljoin
 
@@ -24,10 +23,8 @@ _SPEC_HEADING_RE = re.compile(
 _FILTER_OR_MENU_RE = re.compile(r"filter|facet|menu", re.I)
 _LISTING_COUNT_RE = re.compile(r"\(\d+\)")
 _LETTER_RE = re.compile(r"[^\W\d_]")
-_NOT_A_SPEC_ROW = (
-    "./descendant::*[self::dl or self::ul or self::ol or self::table]"
-    "|./ancestor::*[self::nav or self::header or self::footer][not(.//h1)]"
-)
+_FRAME_TAGS = frozenset({"nav", "header", "footer"})
+_NESTED_LIST = "./descendant::*[self::dl or self::ul or self::ol or self::table]"
 _LINK_OR_FIELD = "./descendant-or-self::*[self::a or self::input or self::select]"
 _LABEL_TEXT = ".//text()[not(ancestor::button)]"
 _VALUE_TEXT = ".//text()[not(ancestor::label or ancestor::button)]"
@@ -500,18 +497,30 @@ def spec_tables(tree: HtmlElement) -> list[SpecItem]:
                         " ".join(definition.text_content().split()),
                     ]
                     _add_pair(items, seen, cells, term)
-        for li in container.xpath(".//li"):
-            _add_pair(items, seen, _list_pair(li, container), li)
+    inside = set(containers)
+    around_h1 = {parent for h1 in tree.iter("h1") for parent in h1.iterancestors()}
+    for li in tree.iter("li") if inside else ():
+        if _is_spec_place(li, inside, around_h1):
+            _add_pair(items, seen, _list_pair(li), li)
     return items
 
 
-def _list_pair(li: HtmlElement, container: HtmlElement) -> list[str]:
+def _is_spec_place(li: HtmlElement, containers: set[HtmlElement], around_h1: set[HtmlElement]) -> bool:
+    in_container = False
+    for element in (li, *li.iterancestors()):
+        if element.tag in _FRAME_TAGS and element not in around_h1:
+            return False
+        if in_container:
+            continue
+        if _FILTER_OR_MENU_RE.search(f"{element.get('class', '')} {element.get('id', '')}"):
+            return False
+        in_container = element is not li and element in containers
+    return in_container
+
+
+def _list_pair(li: HtmlElement) -> list[str]:
     children = [child for child in li if isinstance(child.tag, str)]
-    if len(children) != 2 or li.xpath(_NOT_A_SPEC_ROW) or children[0].xpath(_LINK_OR_FIELD):
-        return []
-    inside = takewhile(lambda parent: parent is not container, li.iterancestors())
-    names = " ".join(f"{e.get('class', '')} {e.get('id', '')}" for e in (li, *inside, container))
-    if _FILTER_OR_MENU_RE.search(names):
+    if len(children) != 2 or li.xpath(_NESTED_LIST) or children[0].xpath(_LINK_OR_FIELD):
         return []
     label = " ".join(" ".join(children[0].xpath(_LABEL_TEXT)).split())
     value = " ".join(" ".join(children[1].xpath(_VALUE_TEXT)).split())
