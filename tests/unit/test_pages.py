@@ -115,3 +115,33 @@ async def test_pinning_still_rejects_a_private_ipv6_next_to_a_public_ipv4() -> N
 
     with pytest.raises(UnsafeUrl):
         await AddressPolicy(mixed).pin("https://mixed.example/")
+
+
+async def test_html_with_long_leading_comment_is_converted_to_markdown() -> None:
+    url = "https://shop.ua/article"
+    html = (
+        f"<!-- {'license header ' * 30} -->\n"
+        "<!doctype html><html><head><title>Гайд по вибору</title></head>"
+        "<body><h1>Гайд по вибору</h1>"
+        "<p>Повний текст статті про техніку і порівняння моделей.</p></body></html>"
+    )
+    page = await service(FixtureFetchClient({url: html})).open(PageRequest(url=url))
+    assert page.ok
+    assert page.title == "Гайд по вибору"
+    assert "<!doctype" not in page.content
+    assert "Повний текст статті" in page.content
+
+
+async def test_plain_text_containing_html_tags_is_not_parsed_as_html() -> None:
+    url = "https://shop.ua/raw.txt"
+
+    class PlainTextFetch(FixtureFetchClient):
+        async def fetch(self, request: FetchRequest) -> FetchResult:
+            result = await super().fetch(request)
+            return result.model_copy(update={"content_type": "text/plain; charset=utf-8"})
+
+    raw = "<html><body>Example snippet in plain text</body></html>"
+    page = await service(PlainTextFetch({url: raw})).open(PageRequest(url=url))
+    assert page.ok
+    assert page.extractor is None
+    assert "<html><body>Example snippet in plain text</body></html>" in page.content

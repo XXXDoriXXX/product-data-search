@@ -1,3 +1,4 @@
+import copy
 import re
 
 from lxml import html as lxml_html
@@ -32,7 +33,7 @@ DEFAULT_LIMIT = 12000
 
 
 def clean_tree(tree: HtmlElement) -> HtmlElement:
-    clone: HtmlElement = lxml_html.fromstring(lxml_html.tostring(tree))
+    clone: HtmlElement = copy.deepcopy(tree)
     for tag in _DROP_TAGS:
         for element in clone.xpath(f"//{tag}"):
             element.drop_tree()
@@ -101,11 +102,11 @@ def relevant_markdown(html: str, limit: int = DEFAULT_LIMIT) -> str:
     return text[:limit]
 
 
-def page_markdown(html: str, limit: int = DEFAULT_LIMIT) -> str:
-    tree = parse_html(html)
-    if tree is None:
+def page_markdown(html: str, limit: int = DEFAULT_LIMIT, *, tree: HtmlElement | None = None) -> str:
+    parsed = tree if tree is not None else parse_html(html)
+    if parsed is None:
         return ""
-    cleaned = clean_tree(tree)
+    cleaned = clean_tree(parsed)
     title = " ".join((cleaned.findtext(".//title") or "").split())
     body = cleaned.find(".//body")
     text = to_markdown(body if body is not None else cleaned)

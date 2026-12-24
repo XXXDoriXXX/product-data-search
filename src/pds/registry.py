@@ -78,7 +78,7 @@ class DomainRegistry:
 def normalize_domain(host: str) -> str:
     host = host.lower().strip().rstrip(".")
     for prefix in ("www.", "m."):
-        if host.startswith(prefix):
+        if host.startswith(prefix) and "." in host[len(prefix) :]:
             host = host[len(prefix) :]
     return host
 

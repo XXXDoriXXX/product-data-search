@@ -1,5 +1,6 @@
 from typing import Any
 
+from lxml.html import HtmlElement
 from pydantic import BaseModel, Field, ValidationError
 
 from pds.domain import ExtractedRecord, OfferData, ReviewData, SpecItem
@@ -11,6 +12,7 @@ from pds.extract.structured import (
     parse_html,
     record_from_json_ld,
     record_from_microdata,
+    record_from_opengraph,
     spec_tables,
     visible_text,
 )
@@ -53,25 +55,27 @@ class ExtractionPayload(BaseModel):
 EXTRACTION_SCHEMA: dict[str, Any] = ExtractionPayload.model_json_schema()
 
 
-def extract_structured(url: str, html: str) -> ExtractedRecord | None:
-    tree = parse_html(html)
-    if tree is None:
+def extract_structured(url: str, html: str, *, tree: HtmlElement | None = None) -> ExtractedRecord | None:
+    parsed = tree if tree is not None else parse_html(html)
+    if parsed is None:
         return None
     base = ExtractedRecord(
         url=url,
         domain=domain_of(url),
         extractor="html",
-        title=page_title(tree),
-        specs=spec_tables(tree),
-        page_text=visible_text(tree),
-        image_url=page_image(tree, url),
+        title=page_title(parsed),
+        specs=spec_tables(parsed),
+        page_text=visible_text(parsed),
+        image_url=page_image(parsed, url),
     )
-    json_ld = record_from_json_ld(tree, url)
-    microdata = record_from_microdata(tree, url)
-    primary = json_ld or microdata
+    json_ld = record_from_json_ld(parsed, url)
+    microdata = record_from_microdata(parsed, url)
+    opengraph = record_from_opengraph(parsed, url)
+    primary = json_ld or microdata or opengraph
     if primary is None:
         return base if base.specs else base.model_copy(update={"extractor": "html_title"})
-    merged = merge_records(primary, microdata if primary is json_ld else None, base)
+    others = [r for r in (microdata, opengraph, base) if r is not primary]
+    merged = merge_records(primary, *others)
     merged.title = base.title or merged.title
     merged.breadcrumbs = merged.breadcrumbs or base.breadcrumbs
     return merged

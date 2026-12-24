@@ -51,3 +51,17 @@ def test_a_hostile_page_is_read_in_linear_time(piece: str) -> None:
 def test_visible_text_leaves_out_code_and_comments() -> None:
     page = "<html><body><p>Ціна</p><script>x()</script>999<!-- note --><style>p{}</style> грн</body></html>"
     assert visible_text(page) == "Ціна 999 грн"
+
+
+@pytest.mark.parametrize(
+    ("content_type", "body"),
+    [
+        ("text/plain; charset=utf-8", "if 'cf_chl_opt' in html: raise Blocked()"),
+        ("application/json", '{"note": "g-recaptcha and verify you are human"}'),
+        ("application/xml", "<doc><title>Just a moment</title></doc>"),
+        ("text/plain; charset=utf-8", "<html><head><title>Just a moment</title></head></html>"),
+    ],
+)
+def test_non_html_documents_with_challenge_words_are_not_blocks(content_type: str, body: str) -> None:
+    assert detect_block(200, body, content_type) is None
+    assert detect_block(403, body, content_type) == "status:403"

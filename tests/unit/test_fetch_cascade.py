@@ -458,3 +458,81 @@ async def test_a_busy_browser_does_not_hold_up_plain_requests(redis: fakeredis.F
     assert plain.ok
     release.set()
     assert all(page.ok for page in await asyncio.gather(*browsers))
+
+
+class FailingFetcher(ScriptedFetcher):
+    def __init__(self, level: int, errors: list[str | None], status: int = 0) -> None:
+        super().__init__(level, [(status, "")])
+        self._errors = errors
+
+    async def fetch(
+        self, request: FetchRequest, proxy: ProxySession, cookies: HarvestedCookies | None, timeout_s: float
+    ) -> tuple[FetchResult, HarvestedCookies | None]:
+        self.calls.append(cookies)
+        error = self._errors[min(len(self.calls) - 1, len(self._errors) - 1)]
+        ok = error is None
+        return (
+            FetchResult(
+                url=request.url,
+                final_url=request.url,
+                status=200 if ok else self._responses[0][0],
+                body=GOOD_HTML if ok else "",
+                content_type="text/html",
+                level=self.level,
+                fetched_at=datetime.now(UTC),
+                error=error,
+            ),
+            None,
+        )
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "CertificateVerifyError: curl: (60) SSL mismatch",
+        "SSLError: bad handshake",
+        "DNSError: curl: (6) Could not resolve host",
+        "unsafe_url: private address",
+        "too_many_redirects",
+        "not_a_text_page",
+        "pdf_without_text",
+    ],
+)
+async def test_terminal_errors_do_not_escalate_to_browsers(
+    redis: fakeredis.FakeAsyncRedis, error: str
+) -> None:
+    l1 = FailingFetcher(1, [error])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    l3 = ScriptedFetcher(3, [(200, GOOD_HTML)])
+    client = make_client(redis, {1: l1, 2: l2, 3: l3})
+    result = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert result.error == error
+    assert len(l1.calls) == 1
+    assert l2.calls == []
+    assert l3.calls == []
+
+
+async def test_transient_l1_error_retries_l1_before_opening_a_browser(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = ScriptedFetcher(1, [(502, "bad gateway"), (200, GOOD_HTML)])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    client = make_client(redis, {1: l1, 2: l2})
+    result = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert result.ok
+    assert result.level == 1
+    assert len(l1.calls) == 2
+    assert l2.calls == []
+
+
+async def test_browser_fallback_after_transient_error_does_not_pin_domain_to_browser(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = FailingFetcher(1, ["Timeout: timed out", "Timeout: timed out"])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    client = make_client(redis, {1: l1, 2: l2})
+    result = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert result.ok
+    assert result.level == 2
+    assert len(l1.calls) == 2
+    assert await FetchMetrics(redis).remembered_level("shop.ua") is None

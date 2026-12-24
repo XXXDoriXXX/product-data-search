@@ -48,8 +48,12 @@ _UTF8_PARSER = lxml_html.HTMLParser(encoding="utf-8")
 _NOT_TEXT = (etree.Comment, etree.ProcessingInstruction, "script", "style", "noscript", "template")
 
 
-def _is_html(body: str, content_type: str) -> bool:
-    return "html" in content_type.lower() or body[:200].lstrip().lower().startswith(("<!doctype", "<html"))
+def is_html(body: str, content_type: str = "") -> bool:
+    mime = content_type.split(";", 1)[0].strip().lower()
+    if mime:
+        return "html" in mime
+    head = body[:1000].lstrip().lower()
+    return head.startswith(("<!doctype", "<html")) or "<head" in head or "<body" in head
 
 
 def visible_text(html: str) -> str:
@@ -63,7 +67,7 @@ def visible_text(html: str) -> str:
 
 def needs_javascript(body: str, content_type: str = "") -> bool:
     return (
-        _is_html(body, content_type)
+        is_html(body, content_type)
         and "<script" in body.lower()
         and len(visible_text(body)) < _MAX_SHELL_TEXT_CHARS
     )
@@ -77,16 +81,20 @@ def script_check(body: str, content_type: str = "") -> str | None:
 
 
 def detect_block(status: int, body: str, content_type: str = "") -> str | None:
+    html = is_html(body, content_type)
     head = body[:30000]
-    for marker in _STRONG_MARKERS:
-        if marker.search(head):
-            return f"challenge:{marker.pattern}"
+    if html:
+        for marker in _STRONG_MARKERS:
+            if marker.search(head):
+                return f"challenge:{marker.pattern}"
     if status in BLOCK_STATUSES:
         return f"status:{status}"
+    if not html:
+        return None
     if len(body) < _SMALL_PAGE_CHARS and len(visible_text(body)) < _MAX_CHALLENGE_TEXT_CHARS:
         for marker in _WEAK_MARKERS:
             if marker.search(head):
                 return f"challenge:{marker.pattern}"
-    if 200 <= status < 300 and _is_html(body, content_type) and len(body) < _MIN_HTML_CHARS:
+    if 200 <= status < 300 and len(body) < _MIN_HTML_CHARS:
         return "empty_html"
     return None

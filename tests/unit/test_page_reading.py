@@ -138,3 +138,13 @@ async def test_a_page_carries_its_photo() -> None:
     body = WRAPPED.replace("<title>", '<meta property="og:image" content="/img/twk.jpg"><title>')
     result = await service(FixtureFetchClient({url: body + " " * 600})).open(PageRequest(url=url))
     assert result.image_url == "https://shop.ua/img/twk.jpg"
+
+
+def test_windows_1251_html_without_header_charset_is_decoded_from_meta() -> None:
+    from pds.fetch.levels import _decode_text
+
+    html = '<html><head><meta charset="windows-1251"><title>Пральна машина</title></head></html>'
+    raw = html.encode("windows-1251")
+    garbled = raw.decode("latin1")
+    assert "Пральна машина" in _decode_text(raw, "text/html", garbled)
+    assert _decode_text(b"hello", "text/html; charset=utf-8", "hello") == "hello"

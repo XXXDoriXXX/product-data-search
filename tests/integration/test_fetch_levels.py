@@ -246,3 +246,28 @@ async def test_a_page_that_never_stops_is_given_up(monkeypatch: pytest.MonkeyPat
         await browser.close()
     assert not result.ok
     assert time.monotonic() - started < 15
+
+
+@pytest.mark.skipif(not _chromium_installed(), reason="Patchright Chromium is not installed")
+async def test_render_guarded_reuses_already_fetched_document_html(server: str) -> None:
+    port = server.rsplit(":", 1)[1]
+    seen_urls: list[str] = []
+
+    class RecordingLoader(CurlCffiFetcher):
+        async def respond(self, request: FetchRequest, *args: Any, **kwargs: Any) -> Any:
+            seen_urls.append(request.url)
+            return await super().respond(request, *args, **kwargs)
+
+    loader = RecordingLoader(policy=AddressPolicy(guard_resolver, allow_loopback_as_public))
+    first, _ = await loader.fetch(
+        FetchRequest(url=f"http://public.test:{port}/scripted", public_only=True), DIRECT, None, 5
+    )
+    seen_urls.clear()
+    browser = PatchrightFetcher(loader=loader)
+    try:
+        rendered = await browser.render_guarded(first, DIRECT, 20)
+    finally:
+        await browser.close()
+    assert rendered.ok, rendered.error
+    assert "RB38T600FSA/UA" in rendered.body
+    assert first.final_url not in seen_urls

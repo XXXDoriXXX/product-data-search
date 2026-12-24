@@ -31,6 +31,17 @@ TRANSIENT_STATUSES = frozenset({500, 502, 504})
 TRANSIENT_ERRORS = frozenset(
     {"Timeout", "ConnectionError", "ConnectTimeout", "ReadTimeout", "ConnectError", "ReadError"}
 )
+TERMINAL_ERRORS = frozenset(
+    {
+        "CertificateVerifyError",
+        "SSLError",
+        "DNSError",
+        "unsafe_url",
+        "too_many_redirects",
+        "not_a_text_page",
+        "pdf_without_text",
+    }
+)
 
 
 class CascadeFetchClient:
@@ -179,13 +190,19 @@ class CascadeFetchClient:
                 await self._metrics.mark_blocked(domain, max(pause, 1))
                 await self._metrics.mark_too_fast(domain)
                 break
-            if level < BROWSER_LEVEL and index == len(levels) - 1 and not repeated and _is_transient(result):
+            if _is_terminal_error(result):
+                break
+            if level < BROWSER_LEVEL and not repeated and _is_transient(result):
                 repeated = True
-                levels.append(level)
+                levels.insert(index + 1, level)
             if outcome == "ok" or result.status in MISSING_STATUSES:
                 if harvested is not None:
                     await self._cookies.save(domain, harvested)
-                if outcome == "ok" and level >= BROWSER_LEVEL:
+                if (
+                    outcome == "ok"
+                    and level >= BROWSER_LEVEL
+                    and any(a.get("outcome") == "blocked" for a in attempts)
+                ):
                     await self._metrics.remember_level(domain, level)
                 break
             if use_cookies is not None and result.blocked:
@@ -261,6 +278,10 @@ def _is_transient(result: FetchResult) -> bool:
     if result.error:
         return result.error.split(":")[0] in TRANSIENT_ERRORS
     return result.status in TRANSIENT_STATUSES
+
+
+def _is_terminal_error(result: FetchResult) -> bool:
+    return result.error is not None and result.error.split(":")[0] in TERMINAL_ERRORS
 
 
 def _outcome(result: FetchResult) -> str:

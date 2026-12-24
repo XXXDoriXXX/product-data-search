@@ -1,3 +1,4 @@
+import copy
 import html
 import json
 import re
@@ -13,9 +14,12 @@ from pds.extract.values import availability_from, currency_from, image_address, 
 from pds.registry import domain_of
 
 PRODUCT_TYPES = frozenset({"product", "productmodel", "individualproduct", "productgroup"})
+ARTICLE_TYPES = frozenset({"article", "newsarticle", "blogposting", "techarticle", "webpage"})
 _REMOVED_TAGS = ("script", "style", "noscript", "svg", "template", "iframe")
 _SPEC_CONTAINER_RE = re.compile(r"spec|charact|характ|param|feature|attribute|properties|tech", re.I)
-_SPEC_HEADING_RE = re.compile(r"характеристик|specification|параметр|технічні дані", re.I)
+_SPEC_HEADING_RE = re.compile(
+    r"характеристик|specification|параметр|технічні дані|tech\s*specs|technical", re.I
+)
 MAX_PAGE_TEXT = 20000
 
 
@@ -96,14 +100,18 @@ def _offers_from(value: Any, page_url: str) -> list[OfferData]:
                 offers.extend(nested)
                 continue
         price = parse_price(offer.get("price") or offer.get("lowPrice"))
-        spec = offer.get("priceSpecification")
-        if price is None and isinstance(spec, dict):
-            price = parse_price(spec.get("price"))
+        specs = [s for s in _as_list(offer.get("priceSpecification")) if isinstance(s, dict)]
+        spec_currency: Any = None
+        for spec in specs:
+            if price is None:
+                price = parse_price(spec.get("price"))
+            if spec_currency is None:
+                spec_currency = spec.get("priceCurrency")
         condition = str(offer.get("itemCondition") or "").lower()
         offers.append(
             OfferData(
                 price=price,
-                currency=currency_from(offer.get("priceCurrency") or (spec or {}).get("priceCurrency")),
+                currency=currency_from(offer.get("priceCurrency") or spec_currency),
                 availability=availability_from(offer.get("availability")),
                 shop=_text_of(offer.get("seller")),
                 condition="used" if "used" in condition or "refurbished" in condition else "new",
@@ -154,7 +162,19 @@ def record_from_json_ld(tree: HtmlElement, url: str) -> ExtractedRecord | None:
     products = [n for n in nodes if _types(n) & PRODUCT_TYPES]
     crumbs = breadcrumbs_from_json_ld(nodes)
     if not products:
-        return None
+        articles = [n for n in nodes if _types(n) & ARTICLE_TYPES]
+        if not articles and not crumbs:
+            return None
+        article = max(articles, key=len) if articles else {}
+        return ExtractedRecord(
+            url=url,
+            domain=domain_of(url),
+            extractor="json_ld",
+            title=_text_of(article.get("headline")) or _text_of(article.get("name")),
+            breadcrumbs=crumbs,
+            description=_text_of(article.get("description")),
+            image_url=image_address(article.get("image"), url),
+        )
     product = max(products, key=lambda p: len(p))
     specs = []
     for prop in _as_list(product.get("additionalProperty")):
@@ -234,14 +254,61 @@ def _prop_value(element: HtmlElement) -> str:
     return " ".join(element.text_content().split())
 
 
+def _breadcrumbs_from_microdata(tree: HtmlElement) -> list[str]:
+    for scope in tree.xpath("//*[@itemscope][@itemtype]"):
+        if scope.get("itemtype", "").rsplit("/", 1)[-1].lower() != "breadcrumblist":
+            continue
+        names: list[str] = []
+        for item in _itemprop(scope, "itemListElement"):
+            found = _itemprop(item, "name")
+            name = _prop_value(found[0]) if found else _prop_value(item)
+            if name and not name.startswith("http"):
+                names.append(name)
+        if names:
+            return names
+    return []
+
+
+def _microdata_reviews(product: HtmlElement) -> list[ReviewData]:
+    reviews: list[ReviewData] = []
+    for node in _itemprop(product, "review"):
+        bodies = _itemprop(node, "reviewBody") or _itemprop(node, "description")
+        text = _prop_value(bodies[0]) if bodies else ""
+        if not text:
+            continue
+        rating_nodes = _itemprop(node, "reviewRating")
+        rating_val: float | None = None
+        best_val = 5.0
+        if rating_nodes:
+            rv = _itemprop(rating_nodes[0], "ratingValue")
+            bv = _itemprop(rating_nodes[0], "bestRating")
+            rating_val = _float(_prop_value(rv[0])) if rv else None
+            best_val = _float(_prop_value(bv[0])) or 5.0 if bv else 5.0
+        dates = _itemprop(node, "datePublished")
+        reviews.append(
+            ReviewData(
+                text=text,
+                rating=rating_val,
+                best_rating=best_val,
+                published_at=parse_date(_prop_value(dates[0])) if dates else None,
+            )
+        )
+    return reviews
+
+
 def record_from_microdata(tree: HtmlElement, url: str) -> ExtractedRecord | None:
     scopes = [
         e
         for e in tree.xpath("//*[@itemscope][@itemtype]")
         if e.get("itemtype", "").rsplit("/", 1)[-1].lower() in PRODUCT_TYPES
     ]
+    crumbs = _breadcrumbs_from_microdata(tree)
     if not scopes:
-        return None
+        return (
+            ExtractedRecord(url=url, domain=domain_of(url), extractor="microdata", breadcrumbs=crumbs)
+            if crumbs
+            else None
+        )
     product = scopes[0]
 
     def first(name: str, scope: HtmlElement = product) -> str | None:
@@ -272,6 +339,14 @@ def record_from_microdata(tree: HtmlElement, url: str) -> ExtractedRecord | None
             if brand_nodes[0].get("itemscope") is not None
             else _prop_value(brand_nodes[0])
         )
+    rating_nodes = _itemprop(product, "aggregateRating")
+    rating_val = _float(first("ratingValue", rating_nodes[0])) if rating_nodes else None
+    rating_cnt = (
+        int(_float(first("reviewCount", rating_nodes[0]) or first("ratingCount", rating_nodes[0])) or 0)
+        or None
+        if rating_nodes
+        else None
+    )
     return ExtractedRecord(
         url=url,
         domain=domain_of(url),
@@ -280,10 +355,54 @@ def record_from_microdata(tree: HtmlElement, url: str) -> ExtractedRecord | None
         brand=brand,
         model_strings=[s for s in (first("mpn"), first("model")) if s and not s.replace(" ", "").isdigit()],
         gtins=[s for s in (first("gtin13"), first("gtin"), first("gtin12"), first("gtin8")) if s],
+        breadcrumbs=crumbs,
         specs=specs,
         offers=offers,
+        reviews=_microdata_reviews(product),
+        rating_value=rating_val,
+        rating_count=rating_cnt,
         description=first("description"),
         image_url=image_address(first("image"), url),
+    )
+
+
+def _meta(tree: HtmlElement, *names: str) -> str | None:
+    for name in names:
+        found = tree.xpath(f'//meta[@property="{name}" or @name="{name}"]/@content')
+        if found:
+            value = str(found[0]).strip()
+            if value:
+                return value
+    return None
+
+
+def record_from_opengraph(tree: HtmlElement, url: str) -> ExtractedRecord | None:
+    raw_price = _meta(tree, "product:price:amount", "og:price:amount")
+    raw_currency = _meta(tree, "product:price:currency", "og:price:currency")
+    raw_avail = _meta(tree, "product:availability", "og:availability")
+    brand = _meta(tree, "product:brand", "og:brand")
+    price = parse_price(raw_price)
+    if price is None and brand is None and raw_avail is None:
+        return None
+    offers = []
+    if price is not None or raw_avail is not None:
+        offers.append(
+            OfferData(
+                price=price,
+                currency=currency_from(raw_currency),
+                availability=availability_from(raw_avail),
+                url=url,
+                snippet=f"og price={raw_price}; availability={raw_avail}"[:300],
+            )
+        )
+    return ExtractedRecord(
+        url=url,
+        domain=domain_of(url),
+        extractor="opengraph",
+        brand=brand,
+        offers=offers,
+        description=_meta(tree, "og:description", "description"),
+        image_url=page_image(tree, url),
     )
 
 
@@ -314,11 +433,20 @@ def drop_boilerplate(tree: HtmlElement, tags: Iterable[str]) -> None:
 
 
 def page_image(tree: HtmlElement, url: str) -> str | None:
-    return image_address(tree.xpath('//meta[@property="og:image"]/@content'), url)
+    for xpath in (
+        '//meta[@property="og:image"]/@content',
+        '//meta[@name="twitter:image"]/@content',
+        '//meta[@property="twitter:image"]/@content',
+        '//link[@rel="image_src"]/@href',
+    ):
+        found = image_address(tree.xpath(xpath), url)
+        if found is not None:
+            return found
+    return None
 
 
 def visible_text(tree: HtmlElement, limit: int = MAX_PAGE_TEXT) -> str:
-    clone: HtmlElement = lxml_html.fromstring(lxml_html.tostring(tree))
+    clone: HtmlElement = copy.deepcopy(tree)
     for tag in _REMOVED_TAGS:
         for element in clone.xpath(f"//{tag}"):
             element.drop_tree()
@@ -344,8 +472,7 @@ def spec_tables(tree: HtmlElement) -> list[SpecItem]:
             cells = [" ".join(c.text_content().split()) for c in row.xpath("./th|./td")]
             _add_pair(items, seen, cells, row)
         for dl in container.xpath(".//dl"):
-            terms = dl.xpath("./dt")
-            for term in terms:
+            for term in dl.xpath("./dt"):
                 definition = term.getnext()
                 if definition is not None and definition.tag == "dd":
                     cells = [
@@ -353,6 +480,11 @@ def spec_tables(tree: HtmlElement) -> list[SpecItem]:
                         " ".join(definition.text_content().split()),
                     ]
                     _add_pair(items, seen, cells, term)
+        for li in container.xpath(".//li"):
+            children = [child for child in li if isinstance(child.tag, str)]
+            if len(children) == 2:
+                cells = [" ".join(c.text_content().split()) for c in children]
+                _add_pair(items, seen, cells, li)
     return items
 
 

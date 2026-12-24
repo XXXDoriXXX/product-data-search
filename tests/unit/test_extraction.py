@@ -160,6 +160,108 @@ def test_numeric_tolerance_by_unit() -> None:
     assert not catalog.numbers_agree(1200, 1400, "rpm")
 
 
+def test_json_ld_reads_price_specification_list() -> None:
+    html = """<html><head><script type="application/ld+json">{
+      "@type": "Product",
+      "name": "Мультиварка Tefal RK812132",
+      "offers": {
+        "@type": "Offer",
+        "availability": "https://schema.org/InStock",
+        "priceSpecification": [
+          {"@type": "UnitPriceSpecification", "price": "4599", "priceCurrency": "UAH"}
+        ]
+      }
+    }</script></head><body><h1>Мультиварка Tefal RK812132</h1></body></html>"""
+    record = extract_structured("https://shop.ua/tefal", html)
+    assert record is not None
+    assert record.offers[0].price == Decimal("4599")
+    assert record.offers[0].currency == "UAH"
+
+
+def test_json_ld_keeps_breadcrumbs_and_description_on_articles() -> None:
+    html = """<html><head><script type="application/ld+json">{
+      "@graph": [
+        {"@type": "NewsArticle", "headline": "Як обрати холодильник", "description": "Повний гід покупця",
+         "image": "https://news.ua/cover.jpg"},
+        {"@type": "BreadcrumbList", "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "Головна"},
+          {"@type": "ListItem", "position": 2, "name": "Гайди"}
+        ]}
+      ]
+    }</script></head><body><h1>Як обрати холодильник</h1><p>Текст статті.</p></body></html>"""
+    record = extract_structured("https://news.ua/guide", html)
+    assert record is not None
+    assert record.breadcrumbs == ["Головна", "Гайди"]
+    assert record.description == "Повний гід покупця"
+    assert record.image_url == "https://news.ua/cover.jpg"
+
+
+def test_opengraph_product_meta_and_twitter_image_fallback() -> None:
+    html = """<html><head>
+      <title>Кавоварка DeLonghi ECAM 22.110</title>
+      <meta property="product:price:amount" content="14999">
+      <meta property="product:price:currency" content="UAH">
+      <meta property="product:availability" content="in stock">
+      <meta property="product:brand" content="DeLonghi">
+      <meta name="twitter:image" content="/img/delonghi.jpg">
+    </head><body><h1>Кавоварка DeLonghi ECAM 22.110</h1></body></html>"""
+    record = extract_structured("https://shop.ua/delonghi", html)
+    assert record is not None
+    assert record.brand == "DeLonghi"
+    assert record.offers[0].price == Decimal("14999")
+    assert record.offers[0].availability == Availability.IN_STOCK
+    assert record.image_url == "https://shop.ua/img/delonghi.jpg"
+
+
+def test_microdata_reads_ratings_reviews_and_breadcrumbs() -> None:
+    html = """<html><body>
+      <ol itemscope itemtype="https://schema.org/BreadcrumbList">
+        <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+          <span itemprop="name">Техніка</span>
+        </li>
+        <li itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+          <span itemprop="name">Чайники</span>
+        </li>
+      </ol>
+      <div itemscope itemtype="https://schema.org/Product">
+        <h1 itemprop="name">Чайник Bosch TWK3A011</h1>
+        <div itemprop="aggregateRating" itemscope itemtype="https://schema.org/AggregateRating">
+          <meta itemprop="ratingValue" content="4.8">
+          <meta itemprop="reviewCount" content="42">
+        </div>
+        <div itemprop="review" itemscope itemtype="https://schema.org/Review">
+          <span itemprop="reviewBody">Тихий і швидко кип'ятить воду</span>
+          <div itemprop="reviewRating" itemscope itemtype="https://schema.org/Rating">
+            <meta itemprop="ratingValue" content="5">
+          </div>
+        </div>
+      </div>
+    </body></html>"""
+    record = extract_structured("https://shop.ua/bosch-kettle", html)
+    assert record is not None
+    assert record.breadcrumbs == ["Техніка", "Чайники"]
+    assert record.rating_value == 4.8
+    assert record.rating_count == 42
+    assert len(record.reviews) == 1
+    assert record.reviews[0].text == "Тихий і швидко кип'ятить воду"
+    assert record.reviews[0].rating == 5.0
+
+
+def test_spec_tables_reads_modern_list_specs() -> None:
+    html = """<html><body>
+      <div class="product-specs">
+        <ul>
+          <li><span>Потужність</span><span>2400 Вт</span></li>
+          <li><span>Об'єм</span><span>1.7 л</span></li>
+          <li><span>Лише один елемент</span></li>
+        </ul>
+      </div>
+    </body></html>"""
+    record = extract_structured("https://shop.ua/kettle", html)
+    assert record is not None
+    assert [(s.label, s.value) for s in record.specs] == [("Потужність", "2400 Вт"), ("Об'єм", "1.7 л")]
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [

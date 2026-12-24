@@ -21,6 +21,9 @@ def test_registry_lists_manufacturer_sites_per_brand() -> None:
 def test_domain_of_strips_www_and_mobile_prefixes() -> None:
     assert domain_of("https://www.foxtrot.com.ua/uk/shop/x.html") == "foxtrot.com.ua"
     assert domain_of("https://m.rozetka.com.ua/x") == "rozetka.com.ua"
+    assert domain_of("https://m.ua/desc/samsung/") == "m.ua"
+    assert domain_of("https://www.m.ua/desc/samsung/") == "m.ua"
+    assert domain_of("https://www.ua/index.html") == "www.ua"
 
 
 def test_site_search_can_be_disabled_per_domain() -> None:

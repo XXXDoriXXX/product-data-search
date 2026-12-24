@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import re
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Coroutine
@@ -30,6 +31,8 @@ DEFAULT_HEADERS = {
 }
 MAX_GUARDED_REDIRECTS = 5
 BINARY_PROBE_BYTES = 1024
+META_CHARSET_PROBE_BYTES = 2048
+_META_CHARSET_RE = re.compile(rb"charset\s*=\s*[\"']?([a-z0-9_-]{3,20})", re.I)
 UTF16_MARKS = (b"\xff\xfe", b"\xfe\xff")
 NETWORK_IDLE_MS = 8000
 BROWSER_CLOSE_S = 10
@@ -46,11 +49,27 @@ class TooManyRedirects(Exception):
     pass
 
 
+def _decode_text(content: bytes, content_type: str, fallback: str) -> str:
+    if "charset=" in content_type.lower() or "html" not in content_type.lower():
+        return fallback
+    match = _META_CHARSET_RE.search(content[:META_CHARSET_PROBE_BYTES])
+    if not match:
+        return fallback
+    charset = match.group(1).decode("ascii", errors="ignore").lower()
+    if charset in ("utf-8", "utf8"):
+        return fallback
+    try:
+        return content.decode(charset, errors="replace")
+    except LookupError:
+        return fallback
+
+
 async def _loaded(
     request: FetchRequest, level: int, started: float, content: bytes, text: str, response: Any
 ) -> FetchResult:
     error = None
-    body = text
+    content_type = response.headers.get("content-type", "")
+    body = _decode_text(content, content_type, text)
     if request.binary:
         body = base64.b64encode(content).decode("ascii")
     elif content.startswith(PDF_MAGIC):
@@ -64,7 +83,7 @@ async def _loaded(
         started,
         status=response.status_code,
         body=body,
-        content_type=response.headers.get("content-type", ""),
+        content_type=content_type,
         final_url=str(response.url),
         error=error,
     ).model_copy(update={"retry_after_s": _seconds(response.headers.get("retry-after"))})
@@ -427,8 +446,25 @@ class PatchrightFetcher(BrowserFetcher):
     async def render_guarded(self, page: FetchResult, proxy: ProxySession, timeout_s: float) -> FetchResult:
         started = time.monotonic()
         request = FetchRequest(url=page.final_url, public_only=True)
+        initial_body = page.body.encode("utf-8") if page.body else None
 
         async def serve(route: Any) -> None:
+            nonlocal initial_body
+            asked = route.request
+            if (
+                initial_body is not None
+                and asked.resource_type == "document"
+                and asked.method == "GET"
+                and asked.url == request.url
+            ):
+                body = initial_body
+                initial_body = None
+                await route.fulfill(
+                    status=page.status or 200,
+                    headers={"content-type": page.content_type or "text/html; charset=utf-8"},
+                    body=body,
+                )
+                return
             await self._serve_guarded(route, proxy, timeout_s)
 
         try:
