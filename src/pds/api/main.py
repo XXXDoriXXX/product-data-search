@@ -200,6 +200,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         min_price: Decimal | None = None,
         max_price: Decimal | None = None,
         alternatives: Annotated[list[str] | None, Query()] = None,
+        more_shops: bool = False,
     ) -> ListingsAnswer:
         query = ListingsQuery(
             query=q,
@@ -209,6 +210,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
             min_price=min_price,
             max_price=max_price,
             alternatives=alternatives or [],
+            more_shops=more_shops,
         )
         return await while_connected(request, services().listings.search(query))
 

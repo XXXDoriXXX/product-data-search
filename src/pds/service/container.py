@@ -95,7 +95,7 @@ def build_listings(
     keyword_domains = ListingSearchService(adapters, registry, fetch, redis).keyword_domains()
     recording = CostRecordingFetch(fetch)
     small = ShopSearch(shops, recording, redis)
-    web = WebListings(serp, budget, recording, keyword_domains | small.domains)
+    web = WebListings(serp, budget, recording, keyword_domains)
     return ListingSearchService(adapters, registry, fetch, redis, web=web, shops=small)
 
 

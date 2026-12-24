@@ -24,6 +24,7 @@ from pds.service.listings import (
     relevance,
     with_small_shops,
 )
+from pds.service.shops import Shop, ShopSearch
 from pds.sites.adapters.allo import ADAPTER as ALLO
 from pds.sites.adapters.allo import search_url as allo_search_url
 from pds.sites.adapters.hotline import ADAPTER as HOTLINE
@@ -255,6 +256,24 @@ async def test_a_search_page_without_its_data_is_an_error_and_not_an_empty_shop(
     )
     answer = await service.search(ListingsQuery(query="чайник"))
     assert answer.errors == {"hotline.ua": "UnreadablePage"}
+
+
+async def test_small_shops_are_asked_only_when_the_client_wants_them() -> None:
+    page = (
+        "<html><body>"
+        '<div><a href="/a">Чайник Bosch TWK3A011</a><b>1 299 грн</b></div>'
+        '<div><a href="/b">Чайник Tefal KO1501</a><b>800 грн</b></div>'
+        "</body></html>"
+    )
+    address = "https://small.ua/search?q=%D1%87%D0%B0%D0%B9%D0%BD%D0%B8%D0%BA"
+    fetch = FixtureFetchClient({address: page})
+    redis = fakeredis.FakeAsyncRedis()
+    small = ShopSearch([Shop(domain="small.ua", search="https://small.ua/search?q={query}")], fetch, redis)
+    service = ListingSearchService(AdapterRegistry([]), get_domain_registry(), fetch, redis, shops=small)
+    usual = await service.search(ListingsQuery(query="чайник"))
+    assert (usual.listings, usual.shops_checked, fetch.requests) == ([], 0, [])
+    wider = await service.search(ListingsQuery(query="чайник", more_shops=True))
+    assert ({item.domain for item in wider.listings}, wider.shops_checked) == ({"small.ua"}, 1)
 
 
 async def test_listing_service_filters_by_words_condition_and_caches() -> None:

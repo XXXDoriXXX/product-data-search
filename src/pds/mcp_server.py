@@ -44,7 +44,8 @@ How to use:
    bulk-only price, `negotiable` means bargaining is possible. `rating`/`rating_count` rate the product;
    `seller_positive_percent`/`seller_reviews` rate a marketplace seller and say nothing about the product.
    `fetch_page` opens any public URL from a Ukrainian IP past bot protection.
-   `shops_unavailable` names smaller shops that did not answer this time.
+   `more_shops=true` also asks over a hundred smaller shops; `shops_unavailable` names those that did
+   not answer this time.
 6. To follow prices over time call `watch_prices` once, then read `price_changes` or `price_history`.
 7. When the user wants the best product rather than a known model, research like a careful buyer
    (the `best_product_research` prompt has the full method):
@@ -275,6 +276,9 @@ def build_server(backend: ApiBackend) -> MCPServer:
                 ),
             ),
         ] = None,
+        more_shops: Annotated[
+            bool, Field(description="Also ask over a hundred smaller shops for wider choice; up to 8 s")
+        ] = False,
     ) -> ListingsAnswer:
         data = await backend.get(
             "/v1/search_listings",
@@ -286,6 +290,7 @@ def build_server(backend: ApiBackend) -> MCPServer:
                 "min_price": min_price,
                 "max_price": max_price,
                 "alternatives": alternatives,
+                "more_shops": more_shops,
             },
         )
         return ListingsAnswer.model_validate(data)

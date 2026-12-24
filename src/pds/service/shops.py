@@ -89,10 +89,6 @@ class ShopSearch:
         self._redis = redis
         self._slots = asyncio.Semaphore(SHOPS_AT_ONCE)
 
-    @property
-    def domains(self) -> set[str]:
-        return {shop.domain for shop in self._shops}
-
     async def _one(self, shop: Shop, text: str, deadline: float) -> ShopResult:
         try:
             return await self._search_one(shop, text, deadline)

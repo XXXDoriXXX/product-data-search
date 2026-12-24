@@ -97,6 +97,7 @@ class ListingsQuery(BaseModel):
         default_factory=list,
         description="More wordings searched together with the query: synonyms, one brand per entry",
     )
+    more_shops: bool = Field(default=False, description="Also ask over a hundred smaller shops, up to 8 s")
 
     @field_validator("alternatives")
     @classmethod
@@ -409,7 +410,7 @@ class ListingSearchService:
             term_sets = [query_terms(text) for text in texts]
             site_task = asyncio.gather(*(timed(domain) for domain in self._sites(query.used)))
             web_task = self._web.search(query.query) if self._web is not None else _no_web()
-            search_shops = self._shops is not None and not query.used
+            search_shops = query.more_shops and not query.used
             shop_task = self._shops.search(query.query) if self._shops and search_shops else _no_shops()
             results, (web_found, web_pages), shops = await asyncio.gather(site_task, web_task, shop_task)
             results = [*results, ("web", web_found, None)] if self._web is not None else list(results)
