@@ -13,13 +13,13 @@
 - Сервер: `dori@sshdori.dehimik.org`, папка `~/pds`, Docker Compose, порт 8793 за Cloudflare Tunnel.
 - Правила коду: `CLAUDE.MD`. Стан робіт: `PROGRESS.md`. Рішення: `docs/adr/`. API і налаштування: `README.md`.
 
-**Увага.** На сервері працює коміт `35e67de`. Перш ніж щось викладати, переконайтеся, що він є у вашій копії:
+**Увага.** На сервері працює коміт `686a141`. Перш ніж щось викладати, переконайтеся, що він є у вашій копії:
 
 ```bash
-git merge-base --is-ancestor 35e67de HEAD && echo "можна працювати" || echo "код старіший за сервер, не викладати"
+git merge-base --is-ancestor 686a141 HEAD && echo "можна працювати" || echo "код старіший за сервер, не викладати"
 ```
 
-Гілка `main` на GitHub старіша за сервер на 14 комітів. Викладення з неї поверне сервер на стару версію.
+Гілка `main` на GitHub старіша за сервер на 19 комітів. Викладення з неї поверне сервер на стару версію.
 
 ## 1. Підготовка комп'ютера
 
@@ -52,7 +52,7 @@ make lint
 make down
 ```
 
-`createdb` потрібна лише якщо бази `pds_test` ще немає; помилка `already exists` не страшна. Очікувано: 584 тести
+`createdb` потрібна лише якщо бази `pds_test` ще немає; помилка `already exists` не страшна. Очікувано: 635 тестів
 пройшли, 3 пропущено, `ruff` і `mypy` без помилок. `make down` не видаляє дані.
 
 ## 3. Доступ до сервера
@@ -134,6 +134,8 @@ cd ~/pds-next && docker build -t pds-app:next .
 docker run --rm --network none pds-app:next python -c "import pds.api.main, pds.fetch.worker; print('ok')"
 ```
 
+Якщо збірка падає з `rate limit exceeded` від `api.github.com`, зачекайте до години й повторіть: сервер вичерпав ліміт GitHub.
+
 **Чи немає пакета в роботі.** Перемикати можна, лише коли відповідь `0`:
 
 ```bash
@@ -167,10 +169,10 @@ ssh pds 'docker logs --since 10m pds-api-1 2>&1 | grep -E "error|Traceback" | ta
 
 ## 6. Відкат
 
-Підставте `STAMP` потрібної копії. Для версії до моніторингу цін це `20261224b`.
+Підставте `STAMP` потрібної копії. Попередня версія (`35e67de`) має `20261224-2010`, версія до моніторингу цін `20261224b`.
 
 ```bash
-STAMP=20261224b
+STAMP=20261224-2010
 cd ~/pds && docker tag pds-app:before-$STAMP pds-app:latest
 tar xzf /mnt/data/backups/pds/source-before-$STAMP.tgz -C ~
 docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d --no-deps --no-build api worker sitemaps
