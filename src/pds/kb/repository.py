@@ -241,7 +241,9 @@ class KnowledgeBase:
                         )
                         counts.facts += 1
             if decision.offers_allowed:
-                for offer in record.offers:
+                for offer in sorted(
+                    record.offers, key=lambda o: (o.url or record.url, o.shop or record.domain)
+                ):
                     if offer.price is None and offer.availability.value == "unknown":
                         continue
                     values = {
@@ -270,7 +272,7 @@ class KnowledgeBase:
                         )
                     )
                     counts.offers += 1
-            for review in record.reviews:
+            for review in sorted(record.reviews, key=lambda r: text_hash(r.text)):
                 await session.execute(
                     insert(Review)
                     .values(

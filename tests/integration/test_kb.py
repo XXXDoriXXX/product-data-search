@@ -1,10 +1,11 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
 from pds.db.session import Database
-from pds.domain import Availability, ExtractedRecord, OfferData, SourceType, Verdict
+from pds.domain import Availability, ExtractedRecord, OfferData, ReviewData, SourceType, Verdict
 from pds.extract.attributes import get_attribute_catalog
 from pds.identity.matcher import IdentityDecision
 from pds.identity.normalizer import normalize_model
@@ -81,3 +82,30 @@ async def test_aggregator_offers_are_kept_per_shop_and_freshest_wins(db: Databas
         ("Comfy", 28000),
         ("Foxtrot", 28002),
     ]
+
+
+async def test_two_requests_can_store_the_same_offers_and_reviews_at_once(db: Database) -> None:
+    base = kb(db)
+    product = await base.get_or_create(normalize_model("KGG 52 MM 13", "Greta"))
+    decision = IdentityDecision(Verdict.SAME, "mpn_match", [], offers_allowed=True)
+    url = "https://comfy.ua/ua/plita-gazovaja-greta-kgg-52-mm-13-g.html"
+    now = datetime.now(UTC)
+    page_id = await base.upsert_page(
+        url, "comfy.ua", SourceType.TOP_RETAILER, None, now, 200, 1, "x", None, decision, product.id
+    )
+    record = ExtractedRecord(
+        url=url,
+        domain="comfy.ua",
+        extractor="adapter:comfy:json",
+        offers=[OfferData(price=Decimal(100 + i), shop=f"Shop {i}", url=url) for i in range(100)],
+        reviews=[ReviewData(text=f"Гарна плита, відгук {i}") for i in range(100)],
+    )
+    opposite = record.model_copy(update={"offers": record.offers[::-1], "reviews": record.reviews[::-1]})
+    await asyncio.gather(
+        *(
+            base.store_record(product.id, page_id, r, decision, now, store_specs=True)
+            for r in (record, opposite)
+        )
+    )
+    stored = await base.load(product.id, review_limit=200)
+    assert (len(stored.offers), len(stored.reviews)) == (100, 100)
