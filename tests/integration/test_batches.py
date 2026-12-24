@@ -1,6 +1,7 @@
 import asyncio
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
+from typing import Any
 
 import pytest
 from tests.integration.test_call_log import AUTH, app_client
@@ -8,6 +9,7 @@ from tests.integration.test_orchestrator import fetch_fixtures, make_container
 
 from pds.db.session import Database
 from pds.domain import Intent
+from pds.service import batches as batches_module
 from pds.service.batches import BatchForbidden, BatchRequest, BatchService
 from pds.service.container import Container
 from pds.service.schemas import Freshness, ProductAnswer, ProductQuery
@@ -155,3 +157,92 @@ async def test_a_batch_is_closed_when_its_last_items_finish_together(container: 
     await batches.drain()
     for batch in created:
         assert (await batches.status(batch.id, OWNER, admin=False)).finished_at is not None
+
+
+def failing_first(call: Callable[..., Awaitable[Any]], failures: int) -> Callable[..., Awaitable[Any]]:
+    left = failures
+
+    async def flaky(*args: Any) -> Any:
+        nonlocal left
+        if left:
+            left -= 1
+            raise ConnectionError("the database system is starting up")
+        return await call(*args)
+
+    return flaky
+
+
+async def wait_until_done(batches: BatchService, batch_id: Any) -> None:
+    for _ in range(200):
+        if (await batches.status(batch_id, OWNER, admin=False)).finished_at is not None:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("the batch was not finished in 10 seconds")
+
+
+@pytest.mark.parametrize("broken_call", ["recover", "claim"])
+async def test_the_runner_works_again_after_the_database_was_not_ready(
+    container: Container, monkeypatch: pytest.MonkeyPatch, broken_call: str
+) -> None:
+    monkeypatch.setattr(batches_module, "FIRST_RETRY_S", 0.01)
+    batches = service(container)
+    created = await batches.create(
+        BatchRequest(items=[ProductQuery(brand="Samsung", model="RB38T600FSA/UA")]), OWNER
+    )
+    monkeypatch.setattr(batches, broken_call, failing_first(getattr(batches, broken_call), 2))
+    runner = asyncio.create_task(batches.run_forever())
+    await wait_until_done(batches, created.id)
+    assert batches.working
+    runner.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await runner
+    assert not batches.working
+
+
+async def test_a_batch_survives_a_failed_look_up_of_its_operation(
+    container: Container, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batches = service(container)
+    created = await batches.create(
+        BatchRequest(items=[ProductQuery(brand="Samsung", model="RB38T600FSA/UA")]), OWNER
+    )
+    monkeypatch.setattr(batches, "_operation", failing_first(batches._operation, 1))
+    await batches.drain()
+    status = await batches.status(created.id, OWNER, admin=False)
+    assert (status.done, status.failed) == (1, 0)
+
+
+async def test_the_pause_between_retries_doubles_up_to_the_limit(
+    container: Container, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pauses: list[float] = []
+
+    async def record(seconds: float) -> None:
+        pauses.append(seconds)
+        if len(pauses) == 7:
+            raise asyncio.CancelledError
+
+    batches = service(container)
+    monkeypatch.setattr(batches, "recover", failing_first(batches.recover, 10))
+    monkeypatch.setattr("pds.service.batches.asyncio.sleep", record)
+    with pytest.raises(asyncio.CancelledError):
+        await batches.run_forever()
+    assert pauses == [1, 2, 4, 8, 16, 30, 30]
+
+
+async def test_health_shows_a_runner_that_cannot_work_and_shutdown_stops_it(
+    container: Container, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(self: BatchService) -> int:
+        raise ConnectionError("the database system is starting up")
+
+    async with app_client(container) as (_, client):
+        for _ in range(100):
+            if (await client.get("/healthz/services")).json()["batches_working"]:
+                break
+            await asyncio.sleep(0.05)
+        assert (await client.get("/healthz/services")).json()["batches_working"] is True
+    monkeypatch.setattr(BatchService, "recover", broken)
+    async with asyncio.timeout(10), app_client(container) as (_, client):
+        await asyncio.sleep(0.1)
+        assert (await client.get("/healthz/services")).json()["batches_working"] is False

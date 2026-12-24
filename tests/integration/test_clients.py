@@ -88,4 +88,5 @@ async def test_the_public_summary_has_counts_and_no_names_or_keys(container: Con
     async with app_client(container) as (_, client):
         answer = (await client.get("/healthz/services")).json()
         assert answer.pop("checked_at")
+        assert isinstance(answer.pop("batches_working"), bool)
         assert answer == {"services": 1, "silent": 1, "failing": 0}

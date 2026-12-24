@@ -56,6 +56,10 @@ from pds.service.watches import (
 from pds.ui.routes import build_ui_router
 
 
+class ServiceHealth(ServicesSummary):
+    batches_working: bool
+
+
 def create_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:
     settings = settings or get_settings()
     state: dict[str, Container] = {}
@@ -165,9 +169,10 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.get("/healthz/services", response_model=ServicesSummary)
-    async def services_summary() -> ServicesSummary:
-        return await services_watch.summary(services().db)
+    @app.get("/healthz/services", response_model=ServiceHealth)
+    async def services_summary() -> ServiceHealth:
+        summary = await services_watch.summary(services().db)
+        return ServiceHealth(**summary.model_dump(), batches_working=batch_service().working)
 
     @app.post("/v1/search_product", response_model=ProductAnswer)
     async def search_product(query: ProductQuery) -> ProductAnswer:

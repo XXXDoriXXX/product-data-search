@@ -19,6 +19,8 @@ MAX_ITEMS = 1000
 MAX_ATTEMPTS = 2
 DEFAULT_CONCURRENCY = 6
 IDLE_POLL_S = 1.0
+FIRST_RETRY_S = 1.0
+MAX_RETRY_S = 30.0
 MAX_ERROR_CHARS = 1000
 MAX_PAGE = 100
 
@@ -88,6 +90,7 @@ class BatchService:
     def __init__(self, db: Database, answer: Answerer, concurrency: int = DEFAULT_CONCURRENCY) -> None:
         self._db = db
         self._answer = answer
+        self.working = False
         self._slots = asyncio.Semaphore(concurrency)
         self._concurrency = concurrency
         self._tasks: set[asyncio.Task[None]] = set()
@@ -234,8 +237,9 @@ class BatchService:
                     .values(finished_at=datetime.now(UTC))
                 )
 
-    async def _run(self, item: BatchItem, operation: str) -> None:
+    async def _run(self, item: BatchItem) -> None:
         try:
+            operation = await self._operation(item.batch_id)
             query = ProductQuery.model_validate(item.request)
             answer = await self._answer(query, intent_for(operation, query), f"batch_{operation}")
         except Exception as exc:
@@ -256,11 +260,14 @@ class BatchService:
         while free < self._concurrency and not self._slots.locked():
             await self._slots.acquire()
             free += 1
-        claimed = await self.claim(free) if free else []
-        for _ in range(free - len(claimed)):
-            self._slots.release()
+        claimed: list[BatchItem] = []
+        try:
+            claimed = await self.claim(free) if free else []
+        finally:
+            for _ in range(free - len(claimed)):
+                self._slots.release()
         for item in claimed:
-            task = asyncio.ensure_future(self._run(item, await self._operation(item.batch_id)))
+            task = asyncio.ensure_future(self._run(item))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
         return len(claimed)
@@ -271,12 +278,24 @@ class BatchService:
                 await asyncio.wait(self._tasks, return_when=asyncio.FIRST_COMPLETED)
 
     async def run_forever(self) -> None:
-        await self.recover()
-        while True:
-            try:
-                started = await self.step()
-            except Exception as exc:
-                log.warning("batch_runner_failed", error=f"{type(exc).__name__}: {exc}")
-                started = 0
-            if not started:
-                await asyncio.sleep(IDLE_POLL_S)
+        recovered = False
+        retry_s = FIRST_RETRY_S
+        try:
+            while True:
+                try:
+                    if not recovered:
+                        await self.recover()
+                        recovered = True
+                    started = await self.step()
+                except Exception as exc:
+                    self.working = False
+                    log.error("batch_runner_failed", error=f"{type(exc).__name__}: {exc}", retry_in_s=retry_s)
+                    await asyncio.sleep(retry_s)
+                    retry_s = min(retry_s * 2, MAX_RETRY_S)
+                    continue
+                self.working = True
+                retry_s = FIRST_RETRY_S
+                if not started:
+                    await asyncio.sleep(IDLE_POLL_S)
+        finally:
+            self.working = False
