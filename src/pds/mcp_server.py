@@ -277,7 +277,7 @@ def build_server(backend: ApiBackend) -> MCPServer:
             ),
         ] = None,
         more_shops: Annotated[
-            bool, Field(description="Also ask over a hundred smaller shops for wider choice; up to 8 s")
+            bool, Field(description="Also ask over a hundred smaller shops for wider choice; up to 15 s")
         ] = False,
     ) -> ListingsAnswer:
         data = await backend.get(

@@ -20,8 +20,8 @@ from pds.registry import domain_of
 
 log = get_logger(__name__)
 
-SHOPS_AT_ONCE = 24
-SEARCH_BUDGET_S = 8.0
+SHOPS_AT_ONCE = 36
+SEARCH_BUDGET_S = 15.0
 PER_SHOP_LIMIT = 10
 BLOCKED_PAUSE_S = 6 * 3600
 FAILED_PAUSE_S = 600

@@ -97,7 +97,7 @@ class ListingsQuery(BaseModel):
         default_factory=list,
         description="More wordings searched together with the query: synonyms, one brand per entry",
     )
-    more_shops: bool = Field(default=False, description="Also ask over a hundred smaller shops, up to 8 s")
+    more_shops: bool = Field(default=False, description="Also ask over a hundred smaller shops, up to 15 s")
 
     @field_validator("alternatives")
     @classmethod
