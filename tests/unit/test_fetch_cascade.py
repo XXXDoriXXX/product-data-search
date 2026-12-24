@@ -399,3 +399,56 @@ async def test_a_page_drawn_by_scripts_is_read_after_they_run(
     assert result.body == expected
     assert len(browser.rendered_urls) == renders
     assert browser.calls == []
+
+
+async def test_too_many_requests_pauses_the_site_instead_of_opening_a_browser(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = ScriptedFetcher(1, [(429, "")])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    client = make_client(redis, {1: l1, 2: l2})
+    refused = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert refused.status == 429
+    assert l2.calls == []
+    assert 0 < await redis.ttl("fetch:blocked:shop.ua") <= 60
+    paused = await client.fetch(FetchRequest(url="https://shop.ua/p/2"))
+    assert paused.error == "domain_blocked_cooldown"
+    assert len(l1.calls) == 1
+
+
+async def test_each_refusal_halves_the_speed_down_to_a_floor(redis: fakeredis.FakeAsyncRedis) -> None:
+    metrics = FetchMetrics(redis)
+    shares = [await metrics.allowed_share("shop.ua")]
+    for _ in range(5):
+        await metrics.mark_too_fast("shop.ua")
+        shares.append(await metrics.allowed_share("shop.ua"))
+    assert shares == [1, 0.5, 0.25, 0.125, 0.125, 0.125]
+    assert await metrics.allowed_share("other.ua") == 1
+
+
+async def test_a_busy_browser_does_not_hold_up_plain_requests(redis: fakeredis.FakeAsyncRedis) -> None:
+    release = asyncio.Event()
+
+    class StuckBrowser(ScriptedFetcher):
+        async def fetch(
+            self,
+            request: FetchRequest,
+            proxy: ProxySession,
+            cookies: HarvestedCookies | None,
+            timeout_s: float,
+        ) -> tuple[FetchResult, HarvestedCookies | None]:
+            await release.wait()
+            return await super().fetch(request, proxy, cookies, timeout_s)
+
+    client = make_client(
+        redis, {1: ScriptedFetcher(1, [(200, GOOD_HTML)]), 2: StuckBrowser(2, [(200, GOOD_HTML)])}
+    )
+    browsers = [
+        asyncio.create_task(client.fetch(FetchRequest(url=f"https://shop.ua/b/{n}", min_level=2)))
+        for n in range(10)
+    ]
+    await asyncio.sleep(0.05)
+    plain = await asyncio.wait_for(client.fetch(FetchRequest(url="https://shop.ua/p/1")), 2)
+    assert plain.ok
+    release.set()
+    assert all(page.ok for page in await asyncio.gather(*browsers))

@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     fetch_timeout_s: float = 25.0
     fetch_max_level: int = 3
     fetch_concurrency: int = 6
+    http_concurrency: int = 32
     browser_enabled: bool = True
     respect_robots: bool = True
     unblocker_url: str | None = None
@@ -51,6 +52,7 @@ class Settings(BaseSettings):
     reviews_ttl_hours: float = 24 * 7
     request_timeout_s: float = 150
     batch_concurrency: int = 6
+    watch_concurrency: int = 3
     serp_cache_days: float = 7
 
     min_valid_sources: int = 3

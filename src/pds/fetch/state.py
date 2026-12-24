@@ -7,6 +7,8 @@ from redis.asyncio import Redis
 
 from pds.fetch.base import HarvestedCookies
 
+SLOWER_TTL_S = 24 * 3600
+MAX_HALVINGS = 3
 _TOKEN_BUCKET_LUA = """
 local key = KEYS[1]
 local rate = tonumber(ARGV[1])
@@ -129,6 +131,16 @@ class FetchMetrics:
 
     async def mark_blocked(self, domain: str, seconds: int) -> None:
         await self._redis.set(f"fetch:blocked:{domain}", "1", ex=seconds)
+
+    async def mark_too_fast(self, domain: str) -> None:
+        pipe = self._redis.pipeline()
+        pipe.incr(f"fetch:slower:{domain}")
+        pipe.expire(f"fetch:slower:{domain}", SLOWER_TTL_S)
+        await pipe.execute()
+
+    async def allowed_share(self, domain: str) -> float:
+        halvings = int(await self._redis.get(f"fetch:slower:{domain}") or 0)
+        return 0.5 ** min(halvings, MAX_HALVINGS)
 
     async def is_blocked(self, domain: str) -> bool:
         return bool(await self._redis.exists(f"fetch:blocked:{domain}"))

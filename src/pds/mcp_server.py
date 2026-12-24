@@ -1,11 +1,12 @@
 import argparse
 import os
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from pds.config import get_settings
 from pds.service.guides import GuidesAnswer
@@ -13,6 +14,7 @@ from pds.service.inspect import InspectAnswer
 from pds.service.listings import ListingsAnswer
 from pds.service.pages import PageContent
 from pds.service.schemas import ProductAnswer, SubmissionResult
+from pds.service.watches import PriceChanges, PriceHistory, Watch, WatchList
 
 SERVER_INSTRUCTIONS = """\
 Finds verified specs, prices/availability and reviews for home appliances sold in Ukraine
@@ -42,7 +44,9 @@ How to use:
    bulk-only price, `negotiable` means bargaining is possible. `rating`/`rating_count` rate the product;
    `seller_positive_percent`/`seller_reviews` rate a marketplace seller and say nothing about the product.
    `fetch_page` opens any public URL from a Ukrainian IP past bot protection.
-6. When the user wants the best product rather than a known model, research like a careful buyer
+   `shops_unavailable` names smaller shops that did not answer this time.
+6. To follow prices over time call `watch_prices` once, then read `price_changes` or `price_history`.
+7. When the user wants the best product rather than a known model, research like a careful buyer
    (the `best_product_research` prompt has the full method):
    research_guides -> criteria -> search_listings with alternatives -> shortlist -> inspect_products with
    the criteria as focus -> find_offers and get_reviews for finalists -> scored ranking with direct links.
@@ -118,7 +122,14 @@ class ApiBackend:
     async def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         return await self._send("POST", path, json={k: v for k, v in body.items() if v is not None})
 
+    async def delete(self, path: str) -> None:
+        await self._request("DELETE", path)
+
     async def _send(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        data: dict[str, Any] = (await self._request(method, path, **kwargs)).json()
+        return data
+
+    async def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
             response = await self._client.request(method, path, headers=self._headers, **kwargs)
         except httpx.HTTPError as exc:
@@ -131,8 +142,7 @@ class ApiBackend:
             raise ToolError(
                 f"the search service failed with HTTP {response.status_code}: {_detail(response)}"
             )
-        data: dict[str, Any] = response.json()
-        return data
+        return response
 
 
 def build_server(backend: ApiBackend) -> MCPServer:
@@ -378,6 +388,63 @@ def build_server(backend: ApiBackend) -> MCPServer:
     ) -> SubmissionResult:
         result = await backend.post("/v1/submit_extraction", {"extraction_id": extraction_id, "data": data})
         return SubmissionResult.model_validate(result)
+
+    @server.tool(
+        description=(
+            "Start watching prices: the service checks each item by itself every `every_hours` and keeps the "
+            "history. An item is either brand + model (every shop that sells it) or url (one product page). "
+            "Adding the same item again only changes its interval. Read results later with price_changes "
+            "and price_history."
+        )
+    )
+    async def watch_prices(
+        items: Annotated[
+            list[dict[str, str]],
+            Field(
+                description="Up to 1000 of {'brand': 'Bosch', 'model': 'TWK3A011'} or {'url': 'https://...'}"
+            ),
+        ],
+        every_hours: Annotated[int, Field(description="Hours between checks", ge=6, le=168)] = 24,
+    ) -> list[Watch]:
+        data = await backend.post("/v1/price_watches", {"items": items, "every_hours": every_hours})
+        return TypeAdapter(list[Watch]).validate_python(data)
+
+    @server.tool(
+        description="Items whose prices are being watched, with the time and error of the last check."
+    )
+    async def list_price_watches(
+        offset: Annotated[int, Field(ge=0)] = 0, limit: Annotated[int, Field(ge=1, le=200)] = 50
+    ) -> WatchList:
+        return WatchList.model_validate(
+            await backend.get("/v1/price_watches", {"offset": offset, "limit": limit})
+        )
+
+    @server.tool(
+        description=(
+            "What changed in the watched prices: old and new price and availability per shop, newest first."
+        )
+    )
+    async def price_changes(
+        days: Annotated[int, Field(description="How many days back", ge=1, le=365)] = 7,
+        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: Annotated[int, Field(ge=1, le=200)] = 50,
+    ) -> PriceChanges:
+        return PriceChanges.model_validate(
+            await backend.get("/v1/price_changes", {"days": days, "offset": offset, "limit": limit})
+        )
+
+    @server.tool(description="Every price seen for one watched item, by shop, newest first.")
+    async def price_history(
+        watch_id: Annotated[str, Field(description="`id` from watch_prices or list_price_watches")],
+    ) -> PriceHistory:
+        return PriceHistory.model_validate(await backend.get(f"/v1/price_watches/{UUID(watch_id)}", {}))
+
+    @server.tool(description="Stop watching one item and delete its price history. This cannot be undone.")
+    async def stop_price_watch(
+        watch_id: Annotated[str, Field(description="`id` from watch_prices or list_price_watches")],
+    ) -> str:
+        await backend.delete(f"/v1/price_watches/{UUID(watch_id)}")
+        return "stopped"
 
     @server.prompt(
         name="best_product_research",

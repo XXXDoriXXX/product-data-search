@@ -78,6 +78,7 @@ class FetchResult(BaseModel):
     blocked: bool = False
     block_reason: str | None = None
     error: str | None = None
+    retry_after_s: int | None = None
     cost_usd: float = 0.0
     attempts: list[dict[str, Any]] = Field(default_factory=list)
     captured_json: list[dict[str, Any]] = Field(default_factory=list)

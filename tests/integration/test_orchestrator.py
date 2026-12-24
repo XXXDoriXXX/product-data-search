@@ -106,6 +106,7 @@ def make_container(fetch: FixtureFetchClient) -> Container:
         fetch=fetch,
         serp_providers=[StaticSearchProvider("searxng", serp_hits)],
         redis=fakeredis.FakeAsyncRedis(),
+        shops=[],
     )
 
 

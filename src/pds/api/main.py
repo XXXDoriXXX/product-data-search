@@ -1,8 +1,8 @@
 import asyncio
-import contextlib
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 
@@ -43,6 +43,15 @@ from pds.service.schemas import (
     ProductQuery,
     SubmissionResult,
 )
+from pds.service.watches import (
+    PriceChanges,
+    PriceHistory,
+    Watch,
+    WatchList,
+    WatchNotFound,
+    WatchRequest,
+    WatchService,
+)
 from pds.ui.routes import build_ui_router
 
 
@@ -50,6 +59,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     settings = settings or get_settings()
     state: dict[str, Container] = {}
     runners: dict[str, BatchService] = {}
+    watchers: dict[str, WatchService] = {}
 
     keys = parse_keys(settings.api_keys)
     mcp_server = build_server(
@@ -80,14 +90,21 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         )
         batches = BatchService(state["container"].db, run, concurrency=settings.batch_concurrency)
         runners["batches"] = batches
-        runner = asyncio.create_task(batches.run_forever())
+        watches = WatchService(
+            state["container"].db, run, state["container"].pages.open, settings.watch_concurrency
+        )
+        watchers["watches"] = watches
+        background = [
+            asyncio.create_task(batches.run_forever()),
+            asyncio.create_task(watches.run_forever()),
+        ]
         try:
             async with mcp_server.session_manager.run():
                 yield
         finally:
-            runner.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await runner
+            for runner in background:
+                runner.cancel()
+            await asyncio.gather(*background, return_exceptions=True)
         if container is None:
             await state["container"].close()
 
@@ -230,6 +247,39 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     ) -> BatchResults:
         key, admin = caller(request)
         return await batch_service().results(batch_id, key, admin, offset, limit)
+
+    def owner(request: Request) -> str:
+        return caller(request)[0] or ""
+
+    @app.post("/v1/price_watches", response_model=list[Watch], status_code=201)
+    async def watch_prices(body: WatchRequest, request: Request) -> list[Watch]:
+        return await watchers["watches"].create(body, owner(request))
+
+    @app.get("/v1/price_watches", response_model=WatchList)
+    async def price_watches(request: Request, offset: int = 0, limit: int = 50) -> WatchList:
+        return await watchers["watches"].list_all(owner(request), max(offset, 0), limit)
+
+    @app.get("/v1/price_watches/{watch_id}", response_model=PriceHistory)
+    async def price_history(watch_id: uuid.UUID, request: Request) -> PriceHistory:
+        return await watchers["watches"].history(watch_id, owner(request))
+
+    @app.delete("/v1/price_watches/{watch_id}", status_code=204)
+    async def stop_watching(watch_id: uuid.UUID, request: Request) -> None:
+        await watchers["watches"].stop(watch_id, owner(request))
+
+    @app.get("/v1/price_changes", response_model=PriceChanges)
+    async def price_changes(
+        request: Request,
+        days: Annotated[int, Query(ge=1, le=365)] = 7,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: int = 50,
+    ) -> PriceChanges:
+        since = datetime.now(UTC) - timedelta(days=days)
+        return await watchers["watches"].changes(owner(request), since, offset, limit)
+
+    @app.exception_handler(WatchNotFound)
+    async def watch_not_found(request: Request, exc: WatchNotFound) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": "price watch not found"})
 
     @app.exception_handler(BatchNotFound)
     async def batch_not_found(request: Request, exc: BatchNotFound) -> JSONResponse:

@@ -1,0 +1,267 @@
+shops:
+  - domain: 4gsm.com.ua
+    search: "https://4gsm.com.ua/index.php?route=product/search&search={query}"
+  - domain: aes.ua
+    search: "https://aes.ua/index.php?route=product/search&search={query}"
+  - domain: agromat.ua
+    search: "https://www.agromat.ua/search/?search={query}"
+  - domain: algo.ua
+    search: "https://algo.ua/index.php?route=product/search&search={query}"
+  - domain: arduino.ua
+    search: "https://arduino.ua/?searchstring={query}"
+  - domain: avrora.ua
+    search: "https://avrora.ua/?q={query}&subcats=Y&status=A&pshort=Y&pfull=Y&pname=Y&pkeywords=Y&pcode_from_q=Y&search_performed=Y&dispatch=products.search"
+  - domain: bigl.ua
+    search: "https://bigl.ua/search?search_term={query}"
+  - domain: blaufisch.com.ua
+    search: "https://blaufisch.com.ua/?q={query}"
+  - domain: bom.com.ua
+    search: "https://bom.com.ua/search?q={query}"
+  - domain: bosch-centre.com.ua
+    search: "https://bosch-centre.com.ua/index.php?route=product/search&search={query}"
+  - domain: bosch-siemens.com.ua
+    search: "https://bosch-siemens.com.ua/index.php?route=product/search&search={query}"
+  - domain: bs-market.com.ua
+    search: "https://bs-market.com.ua/index.php?route=product/search&search={query}"
+  - domain: bt-hit.com.ua
+    search: "https://bt-hit.com.ua/ua/site_search?search_term={query}"
+  - domain: budpostach.ua
+    search: "https://budpostach.ua/index.php?route=product/search&search={query}"
+  - domain: budshok.com.ua
+    search: "https://budshok.com.ua/shop/?search={query}"
+  - domain: ceramamarket.com
+    search: "https://ceramamarket.com/search?search={query}"
+  - domain: chip-mag.com
+    search: "https://chip-mag.com/ua/site_search?search_term={query}"
+  - domain: conceptor.com.ua
+    search: "https://conceptor.com.ua/ua/site_search?search_term={query}"
+  - domain: ctrs.com.ua
+    search: "https://citrus.ua/search?query={query}"
+  - domain: dbzh.com.ua
+    search: "https://dbzh.com.ua/zariadni-stantsii/?q={query}"
+  - domain: dellux.com.ua
+    search: "https://dellux.com.ua/ua/site_search?search_term={query}"
+  - domain: domo.pl.ua
+    search: "https://domo.pl.ua/ua/site_search?search_term={query}"
+  - domain: dzvinok.ua
+    search: "https://dzvinok.ua/search?q={query}"
+  - domain: ecoflow.com.ua
+    search: "https://ecoflow.com.ua/index.php?route=product/search&search={query}"
+  - domain: economia.com.ua
+    search: "https://economia.com.ua/ua/site_search?search_term={query}"
+  - domain: ediniy.com.ua
+    search: "https://ediniy.com.ua/search?q={query}"
+  - domain: ekonomteplo.com.ua
+    search: "https://ekonomteplo.com.ua/index.php?route=product/search&search={query}"
+  - domain: electrica-shop.com.ua
+    search: "https://electrica-shop.com.ua/advanced_search_result.php?keywords={query}"
+  - domain: electrolend.com.ua
+    search: "https://electrolend.com.ua/advanced_search_result.php?keywords={query}"
+  - domain: electroportal.com.ua
+    search: "https://electroportal.com.ua/index.php?route=product/search&search={query}"
+  - domain: electroteplo.com.ua
+    search: "https://electroteplo.com.ua/ua/site_search?search_term={query}"
+  - domain: elektron.zt.ua
+    search: "https://elektron.zt.ua/products/search?q={query}"
+  - domain: emsale.com.ua
+    search: "https://emsale.com.ua/ua/site_search?search_term={query}"
+  - domain: enko.ua
+    search: "https://enko.ua/search?q={query}"
+  - domain: estore.ua
+    search: "https://estore.ua/ua/catalogsearch/result/?q={query}"
+  - domain: euro-technika.com.ua
+    search: "https://euro-technika.com.ua/shop/search?text={query}"
+  - domain: europa-plus.com.ua
+    search: "https://www.europa-plus.com.ua/index.php?route=product/search&search={query}"
+  - domain: europro.com.ua
+    search: "https://europro.com.ua/ua/site_search?search_term={query}"
+  - domain: exo.com.ua
+    search: "https://exo.com.ua/index.php?route=product/search&search={query}"
+  - domain: farro.shop
+    search: "https://farro.shop/?s={query}&post_type=product"
+  - domain: fiore.ua
+    search: "https://fiore.ua/index.php?route=product/search&search={query}"
+  - domain: fiting.com.ua
+    search: "https://fiting.com.ua/ua/site_search?search_term={query}"
+  - domain: goldtech.ua
+    search: "https://goldtech.ua/index.php?route=product/search&search={query}"
+  - domain: gorenje.com.ua
+    search: "https://gorenje.com.ua/?query={query}"
+  - domain: grebenka.com.ua
+    search: "https://grebenka.com.ua/uk/search?search_query={query}&controller=search&orderby=position&orderway=desc"
+  - domain: gurkit.ua
+    search: "https://gurkit.ua/ua/search.html?searchText={query}"
+  - domain: hantek.com.ua
+    search: "https://hantek.com.ua/index.php?route=product/search&search={query}"
+  - domain: ibattery.com.ua
+    search: "https://ibattery.com.ua/ua/search/?q={query}"
+  - domain: ikea-dam.com.ua
+    search: "https://ikea-dam.com.ua/ua/site_search?search_term={query}"
+  - domain: immergas-kotel.com.ua
+    search: "https://immergas-kotel.com.ua/ru/search/?query={query}"
+  - domain: immergas.com.ua
+    search: "https://immergas.com.ua/index.php?route=product/search&search={query}"
+  - domain: instalpartner.com.ua
+    search: "https://instalpartner.com.ua/search?q={query}"
+  - domain: instrument-pro.com.ua
+    search: "https://instrument-pro.com.ua/ua/site_search?search_term={query}"
+  - domain: itbox.ua
+    search: "https://www.itbox.ua/?q={query}"
+  - domain: itfree.com.ua
+    search: "https://www.itfree.com.ua/?s={query}&post_type=product"
+  - domain: kibernetiki.com.ua
+    search: "https://kibernetiki.com.ua/search?searchQuery={query}"
+  - domain: kievtehnika.com.ua
+    search: "https://kievtehnika.com.ua/ua/site_search?search_term={query}"
+  - domain: komplekt.com.ua
+    search: "https://komplekt.com.ua/index.php?route=product/search&search={query}"
+  - domain: kotelzip.com.ua
+    search: "https://kotelzip.com.ua/ua/site_search?search_term={query}"
+  - domain: kozak-market.com.ua
+    search: "https://kozak-market.com.ua/?s={query}&post_type=product"
+  - domain: kvshop.com.ua
+    search: "https://kvshop.com.ua/search/?q={query}"
+  - domain: lemanso.com.ua
+    search: "https://lemanso.com.ua/index.php?route=product/search&search={query}"
+  - domain: leto.net.ua
+    search: "https://leto.net.ua/index.php?route=product/search&search={query}"
+  - domain: luppiter.com.ua
+    search: "https://luppiter.com.ua/ua/site_search?search_term={query}"
+  - domain: market-posudu.com.ua
+    search: "https://www.market-posudu.com.ua/?s={query}&post_type=product"
+  - domain: market.zp.ua
+    search: "https://market.zp.ua/index.php?route=product/search&search={query}"
+  - domain: masmart.com.ua
+    search: "https://masmart.com.ua/uk/searchu?s={query}&controller=search"
+  - domain: master-instrument.com.ua
+    search: "https://master-instrument.com.ua/ua/site_search?search_term={query}"
+  - domain: mastershef.net
+    search: "https://mastershef.net/ua/site_search?search_term={query}"
+  - domain: metr.com.ua
+    search: "https://metr.com.ua/shop/search?q={query}"
+  - domain: mi.ua
+    search: "https://mi.ua/?search={query}"
+  - domain: microtron.ua
+    search: "https://microtron.ua/product/search?str={query}"
+  - domain: mobicase.net
+    search: "https://mobicase.net/index.php?route=product/search&search={query}"
+  - domain: motoblok.biz
+    search: "https://www.motoblok.biz/ua/search.html?searchText={query}"
+  - domain: motodnepr.ua
+    search: "https://motodnepr.ua/index.php?route=product/search&search={query}"
+  - domain: motokosa.com.ua
+    search: "https://motokosa.com.ua/index.php?route=product/search&search={query}"
+  - domain: mta.ua
+    search: "https://mta.ua/search?search={query}"
+  - domain: my-tefal.com.ua
+    search: "https://my-tefal.com.ua/index.php?route=product/search&search={query}"
+  - domain: newbalance.ua
+    search: "https://newbalance.ua/store?s={query}"
+  - domain: nl.ua
+    search: "https://www.nl.ua/ua/search/?q={query}"
+  - domain: novaelektrika.ua
+    search: "https://www.novaelektrika.ua/all-products?keyword={query}"
+  - domain: openshop.ua
+    search: "https://openshop.ua/index.php?route=product/search&search={query}"
+  - domain: owwa.com.ua
+    search: "https://owwa.com.ua/?q={query}&match=all&subcats=Y&pcode_from_q=Y&pshort=Y&pfull=Y&pname=Y&pkeywords=Y&search_performed=Y&dispatch=products.search"
+  - domain: polteplo.com.ua
+    search: "https://polteplo.com.ua/ua/site_search?search_term={query}"
+  - domain: profimann.com.ua
+    search: "https://profimann.com.ua/uk/?q={query}&subcats=Y&pcode_from_q=Y&pshort=Y&pfull=Y&pname=Y&pkeywords=Y&search_performed=Y&dispatch=products.search"
+  - domain: promo-opt.com.ua
+    search: "https://promo-opt.com.ua/ua/site_search?search_term={query}"
+  - domain: rombi.com.ua
+    search: "https://rombi.com.ua/ua/site_search?search_term={query}"
+  - domain: santan.ua
+    search: "https://santan.ua/index.php?route=product/search&search={query}"
+  - domain: sferaline.ua
+    search: "https://www.sferaline.ua/index.php?route=product/search&search={query}"
+  - domain: skloposud.com
+    search: "https://skloposud.com/index.php?route=product/search&search={query}"
+  - domain: ss-prom.ua.market
+    search: "https://ss-prom.ua.market/search?query={query}"
+  - domain: sts-company.com.ua
+    search: "https://sts-company.com.ua/?s={query}&post_type=product"
+  - domain: svitoch.ua
+    search: "https://svitoch.ua/index.php?route=product/search&search={query}"
+  - domain: tech24.com.ua
+    search: "https://tech24.com.ua/ua/site_search?search_term={query}"
+  - domain: technoteplo.com.ua
+    search: "https://technoteplo.com.ua/all-products?keyword={query}"
+  - domain: tehno-mart.com.ua
+    search: "https://tehno-mart.com.ua/index.php?route=product/search&search={query}"
+  - domain: tehnoage.com.ua
+    search: "https://tehnoage.com.ua/index.php?route=product/search&search={query}"
+  - domain: tehnocity.ua
+    search: "https://tehnocity.ua/index.php?route=product/search&search={query}"
+  - domain: tehnolider.com.ua
+    search: "https://tehnolider.com.ua/?s={query}&post_type=product"
+  - domain: tehnomania.com.ua
+    search: "https://tehnomania.com.ua/index.php?route=product/search&search={query}"
+  - domain: tehnomart.com
+    search: "https://tehnomart.com/index.php?route=product/search&search={query}"
+  - domain: tehnotop.ua
+    search: "https://tehnotop.ua/index.php?route=product/search&search={query}"
+  - domain: telemart.ua
+    search: "https://telemart.ua/ua/search/{query}/"
+  - domain: tendo.com.ua
+    search: "https://tendo.com.ua/search/?Search[q]={query}"
+  - domain: tepla-pidloga.com.ua
+    search: "https://tepla-pidloga.com.ua/index.php?route=product/search&search={query}"
+  - domain: teplapidlogavsim.com
+    search: "https://teplapidlogavsim.com/poisk?query={query}"
+  - domain: teplix.com.ua
+    search: "https://teplix.com.ua/search?q={query}"
+  - domain: teploalliance.com
+    search: "https://teploalliance.com/ua/site_search?search_term={query}"
+  - domain: teplorad.com.ua
+    search: "https://teplorad.com.ua/ua/site_search?search_term={query}"
+  - domain: teploradost.com.ua
+    search: "https://teploradost.com.ua/search/?search={query}"
+  - domain: teplorry.com.ua
+    search: "https://teplorry.com.ua/katalog/search/?q={query}"
+  - domain: teplotsentr.com
+    search: "https://teplotsentr.com/index.php?route=product/search&search={query}"
+  - domain: teplovo.com.ua
+    search: "https://teplovo.com.ua/ua/site_search?search_term={query}"
+  - domain: teplovoz.ua
+    search: "https://teplovoz.ua/uk/search/?q={query}"
+  - domain: teplozon.com.ua
+    search: "https://teplozon.com.ua/ua/shop/search?text={query}"
+  - domain: tiptop.ua
+    search: "https://tiptop.ua/search?keyword={query}"
+  - domain: touch.com.ua
+    search: "https://touch.com.ua/search/?q={query}"
+  - domain: tt.ua
+    search: "https://tt.ua/uk/search?keyword={query}"
+  - domain: tv-mir.com.ua
+    search: "https://tv-mir.com.ua/index.php?route=product/search&search={query}"
+  - domain: tvoe.ua
+    search: "https://tvoe.ua/search?term={query}"
+  - domain: uniconn.com.ua
+    search: "https://uniconn.com.ua/ua/site_search?search_term={query}"
+  - domain: unidim.com.ua
+    search: "https://unidim.com.ua/index.php?route=product/search&search={query}"
+  - domain: velterm.com.ua
+    search: "https://velterm.com.ua/index.php?route=product/search&search={query}"
+  - domain: vipcomfort.com.ua
+    search: "https://vipcomfort.com.ua/?s={query}&post_type=product"
+  - domain: vista.ua
+    search: "https://vista.ua/index.php?route=product/search&search={query}"
+  - domain: vkotel.com.ua
+    search: "https://vkotel.com.ua/index.php?route=product/search&search={query}"
+  - domain: vodafone.ua
+    search: "https://www.vodafone.ua/shop/ua/catalogsearch/result/?q={query}"
+  - domain: vpk-podshipnik.com.ua
+    search: "https://vpk-podshipnik.com.ua/ua/catalog/all/search/all?code={query}"
+  - domain: vpro.com.ua
+    search: "https://vpro.com.ua/ua/site_search?search_term={query}"
+  - domain: wattra.com.ua
+    search: "https://wattra.com.ua/ua/site_search?search_term={query}"
+  - domain: xcom.ua
+    search: "https://xcom.ua/search/?s={query}"
+  - domain: y.ua
+    search: "https://y.ua/index.php?route=product/search&search={query}"
+  - domain: zp-tehnika.com.ua
+    search: "https://zp-tehnika.com.ua/index.php?route=product/search&search={query}"

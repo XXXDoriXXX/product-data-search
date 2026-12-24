@@ -16,6 +16,7 @@ from pds.registry import DomainRegistry, domain_of
 log = get_logger(__name__)
 
 BROWSER_LEVEL = 2
+BROWSER_LEVELS = frozenset({2, 3})
 COOKIE_REUSE_LEVEL = 1
 UNBLOCKER_LEVEL = 4
 DEFAULT_RPS = 0.5
@@ -23,6 +24,9 @@ DEFAULT_BURST = 2
 BLOCKED_DOMAIN_COOLDOWN_S = 3600
 GUARDED_LEVEL = 1
 CRAWL_RATE_SHARE = 0.3
+TOO_MANY_REQUESTS = 429
+TOO_FAST_PAUSE_S = 60
+MAX_TOO_FAST_PAUSE_S = 3600
 TRANSIENT_STATUSES = frozenset({500, 502, 504})
 TRANSIENT_ERRORS = frozenset(
     {"Timeout", "ConnectionError", "ConnectTimeout", "ReadTimeout", "ConnectError", "ReadError"}
@@ -49,7 +53,8 @@ class CascadeFetchClient:
         self._cookies = cookies
         self._metrics = metrics
         self._robots = robots
-        self._slots = asyncio.Semaphore(settings.fetch_concurrency)
+        self._browser_slots = asyncio.Semaphore(settings.fetch_concurrency)
+        self._http_slots = asyncio.Semaphore(settings.http_concurrency)
 
     async def _plan_levels(self, request: FetchRequest, domain: str) -> list[int]:
         config = self._registry.for_url(request.url)
@@ -100,7 +105,7 @@ class CascadeFetchClient:
                 error="domain_blocked_cooldown",
             )
         config = self._registry.for_url(request.url)
-        rps = config.rps if config else DEFAULT_RPS
+        rps = (config.rps if config else DEFAULT_RPS) * await self._metrics.allowed_share(domain)
         burst = config.burst if config else DEFAULT_BURST
         levels = await self._plan_levels(request, domain)
         retries = config.block_retries if config and levels and request.allow_escalation else 0
@@ -136,7 +141,7 @@ class CascadeFetchClient:
                 break
             started = time.monotonic()
             try:
-                async with self._slots:
+                async with self._browser_slots if level in BROWSER_LEVELS else self._http_slots:
                     started = time.monotonic()
                     result, harvested = await asyncio.wait_for(
                         fetcher.fetch(request, proxy, use_cookies, self._settings.fetch_timeout_s),
@@ -169,6 +174,11 @@ class CascadeFetchClient:
                 elapsed_ms=result.elapsed_ms,
             )
             last = result
+            if result.status == TOO_MANY_REQUESTS:
+                pause = min(result.retry_after_s or TOO_FAST_PAUSE_S, MAX_TOO_FAST_PAUSE_S)
+                await self._metrics.mark_blocked(domain, max(pause, 1))
+                await self._metrics.mark_too_fast(domain)
+                break
             if level < BROWSER_LEVEL and index == len(levels) - 1 and not repeated and _is_transient(result):
                 repeated = True
                 levels.append(level)
@@ -222,7 +232,7 @@ class CascadeFetchClient:
             return page
         if not await asyncio.to_thread(needs_javascript, page.body, page.content_type):
             return page
-        async with self._slots:
+        async with self._browser_slots:
             rendered = await renderer.render_guarded(page, proxy, self._settings.fetch_timeout_s)
         log.info("page_scripts_run", url=request.url, ok=rendered.ok, error=rendered.error)
         text, rendered_text = await asyncio.gather(

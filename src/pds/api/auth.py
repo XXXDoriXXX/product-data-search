@@ -1,6 +1,7 @@
 import base64
 import binascii
 import hmac
+from contextvars import ContextVar
 from urllib.parse import urlsplit
 
 from starlette.datastructures import Headers
@@ -10,6 +11,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from pds.api.keys import KeyStore, fingerprint
 
 OPEN_PATHS = frozenset({"/healthz"})
+_first_caller: ContextVar[dict[str, str] | None] = ContextVar("first_caller", default=None)
 MCP_PATH = "/mcp"
 ADMIN_PATH = "/admin"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -96,5 +98,9 @@ class ApiKeyMiddleware:
         if scope["path"].startswith(ADMIN_PATH) and not same_origin(scope):
             await JSONResponse({"detail": "cross-site admin request"}, status_code=403)(scope, receive, send)
             return
-        state = {**scope.get("state", {}), "role": role, "client_key": fingerprint(key or "")}
-        await self._app({**scope, "state": state}, receive, send)
+        caller = _first_caller.get() or {"role": role, "client_key": fingerprint(key or "")}
+        token = _first_caller.set(caller)
+        try:
+            await self._app({**scope, "state": {**scope.get("state", {}), **caller}}, receive, send)
+        finally:
+            _first_caller.reset(token)

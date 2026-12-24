@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -28,6 +29,7 @@ from pds.service.judgments import JudgmentStore
 from pds.service.listings import CostRecordingFetch, ListingSearchService, WebListings
 from pds.service.orchestrator import ProductService
 from pds.service.pages import PageService
+from pds.service.shops import Shop, ShopSearch, get_shops
 from pds.sites.registry import AdapterRegistry, get_adapter_registry
 from pds.sites.site_search import SiteSearchService
 
@@ -88,10 +90,13 @@ def build_listings(
     redis: Redis,
     serp: list[SearchProvider],
     budget: BudgetLedger,
+    shops: Sequence[Shop],
 ) -> ListingSearchService:
     keyword_domains = ListingSearchService(adapters, registry, fetch, redis).keyword_domains()
-    web = WebListings(serp, budget, CostRecordingFetch(fetch), keyword_domains)
-    return ListingSearchService(adapters, registry, fetch, redis, web=web)
+    recording = CostRecordingFetch(fetch)
+    small = ShopSearch(shops, recording, redis)
+    web = WebListings(serp, budget, recording, keyword_domains | small.domains)
+    return ListingSearchService(adapters, registry, fetch, redis, web=web, shops=small)
 
 
 def build_container(
@@ -99,6 +104,7 @@ def build_container(
     fetch: FetchClient | None = None,
     serp_providers: list[SearchProvider] | None = None,
     redis: Redis | None = None,
+    shops: Sequence[Shop] | None = None,
 ) -> Container:
     db = Database(settings.database_url)
     redis = redis or connect(settings.redis_url)
@@ -146,5 +152,13 @@ def build_container(
         discovery=discovery,
         serp_providers=serp,
         pages=PageService(adapters, fetch, redis),
-        listings=build_listings(adapters, registry, fetch, redis, serp, BudgetLedger(db, providers_config)),
+        listings=build_listings(
+            adapters,
+            registry,
+            fetch,
+            redis,
+            serp,
+            BudgetLedger(db, providers_config),
+            get_shops() if shops is None else shops,
+        ),
     )

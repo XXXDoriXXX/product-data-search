@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field, field_validator
 from redis.asyncio import Redis
 
 from pds.domain import Availability, FetchRequest, FetchResult, Listing, PriceKind, SearchHit
-from pds.extract.structured import parse_html, product_listings
 from pds.fetch.base import FailureNotingFetch, FetchClient
 from pds.observability import get_logger, record_cost, request_scope
 from pds.registry import DomainRegistry, domain_of
@@ -22,6 +21,7 @@ from pds.search.budget import BudgetLedger
 from pds.search.discovery import SKIPPED_EXTENSIONS, SKIPPED_HOSTS
 from pds.search.urls import canonical_url
 from pds.service.cards import ProductCard, group_listings
+from pds.service.shops import ShopResult, ShopSearch, page_listings
 from pds.sites.base import SiteAdapter
 from pds.sites.registry import AdapterRegistry
 
@@ -115,6 +115,10 @@ class ListingsAnswer(BaseModel):
         default_factory=dict, description="How long each shop took, waiting for its rate limit included"
     )
     web_pages_checked: int = 0
+    shops_checked: int = Field(default=0, description="Smaller shops whose own search answered")
+    shops_unavailable: dict[str, str] = Field(
+        default_factory=dict, description="Smaller shops that did not answer this time, with the reason"
+    )
     served_from_cache: bool
     total_cost_usd: float
     trace_id: str
@@ -212,6 +216,10 @@ def price_matches(query: ListingsQuery, item: Listing) -> bool:
     return query.max_price is None or item.price <= query.max_price
 
 
+async def _no_shops() -> list[ShopResult]:
+    return []
+
+
 async def _no_web() -> tuple[list[Listing], int]:
     return [], 0
 
@@ -287,30 +295,7 @@ class WebListings:
 
     async def _page(self, url: str) -> list[Listing]:
         page = await self._fetch.fetch(FetchRequest(url=url, max_level=2, public_only=True))
-        tree = parse_html(page.body) if page.ok else None
-        if tree is None:
-            return []
-        domain = domain_of(page.final_url or url)
-        listings = []
-        for item in product_listings(tree, page.final_url or url):
-            offer = item.offer
-            listings.append(
-                Listing(
-                    title=item.name,
-                    url=item.url,
-                    domain=domain,
-                    shop=(offer.shop if offer and offer.shop else domain),
-                    price=offer.price if offer else None,
-                    currency=offer.currency if offer else "UAH",
-                    rating=item.rating,
-                    rating_count=item.rating_count,
-                    availability=offer.availability if offer else Availability.UNKNOWN,
-                    condition=offer.condition if offer else "new",
-                    details=item.brand,
-                    image_url=item.image_url,
-                )
-            )
-        return listings
+        return await asyncio.to_thread(page_listings, page)
 
     async def search(self, text: str) -> tuple[list[Listing], int]:
         urls = self._pages(await self._hits(text))
@@ -329,12 +314,14 @@ class ListingSearchService:
         fetch: FetchClient,
         redis: Redis,
         web: WebListings | None = None,
+        shops: ShopSearch | None = None,
     ) -> None:
         self._adapters = adapters
         self._domains = domains
         self._fetch = CostRecordingFetch(fetch)
         self._redis = redis
         self._web = web
+        self._shops = shops
 
     def keyword_domains(self) -> set[str]:
         return set(self._sites())
@@ -414,8 +401,12 @@ class ListingSearchService:
             term_sets = [query_terms(text) for text in texts]
             site_task = asyncio.gather(*(timed(domain) for domain in self._sites(query.used)))
             web_task = self._web.search(query.query) if self._web is not None else _no_web()
-            results, (web_found, web_pages) = await asyncio.gather(site_task, web_task)
+            search_shops = self._shops is not None and not query.used
+            shop_task = self._shops.search(query.query) if self._shops and search_shops else _no_shops()
+            results, (web_found, web_pages), shops = await asyncio.gather(site_task, web_task, shop_task)
             results = [*results, ("web", web_found, None)] if self._web is not None else list(results)
+            results += [(shop.domain, shop.listings, None) for shop in shops if shop.listings]
+            small = {shop.domain for shop in shops}
             listings: list[Listing] = []
             sites: dict[str, int] = {}
             errors: dict[str, str] = {}
@@ -437,7 +428,8 @@ class ListingSearchService:
                         continue
                     seen.add(item.url)
                     kept.append(item.model_copy(update={"relevance": score}))
-                sites[domain] = sites.get(domain, 0) + len(kept)
+                if kept or domain not in small:
+                    sites[domain] = sites.get(domain, 0) + len(kept)
                 listings.extend(kept)
             listings = diversify(listings)
             products, rest = group_listings(listings[: query.limit])
@@ -446,6 +438,8 @@ class ListingSearchService:
                 products=products,
                 listings=diversify(rest),
                 web_pages_checked=web_pages,
+                shops_checked=sum(shop.error is None for shop in shops),
+                shops_unavailable={shop.domain: shop.error for shop in shops if shop.error},
                 sites=sites,
                 errors=errors,
                 timings_ms=timings,
@@ -463,6 +457,7 @@ class ListingSearchService:
                 products=len(answer.products),
                 sites=sites,
                 errors=errors,
+                shops_unavailable=len(answer.shops_unavailable),
                 timings_ms=timings,
                 latency_ms=int((time.monotonic() - started) * 1000),
             )

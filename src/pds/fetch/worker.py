@@ -104,7 +104,7 @@ async def main() -> None:
     worker = FetchWorker(
         redis,
         build_cascade(settings, redis, get_domain_registry()),
-        settings.fetch_concurrency * JOBS_PER_FETCH_SLOT,
+        (settings.fetch_concurrency + settings.http_concurrency) * JOBS_PER_FETCH_SLOT,
     )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):

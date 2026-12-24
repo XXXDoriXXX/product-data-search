@@ -67,7 +67,11 @@ async def _loaded(
         content_type=response.headers.get("content-type", ""),
         final_url=str(response.url),
         error=error,
-    )
+    ).model_copy(update={"retry_after_s": _seconds(response.headers.get("retry-after"))})
+
+
+def _seconds(value: str | None) -> int | None:
+    return int(value) if value is not None and value.isdecimal() else None
 
 
 def _result(

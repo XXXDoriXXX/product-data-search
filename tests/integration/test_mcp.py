@@ -55,6 +55,11 @@ async def test_mcp_lists_all_tools_with_guidance(container: Container) -> None:
         "fetch_page",
         "inspect_products",
         "research_guides",
+        "watch_prices",
+        "list_price_watches",
+        "price_changes",
+        "price_history",
+        "stop_price_watch",
     }
     assert "needs_judgment" in (tools["search_product"].description or "")
     assert "unsure" in (tools["submit_judgment"].description or "")
