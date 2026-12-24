@@ -1,12 +1,11 @@
 import asyncio
-import time
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select, update
 
 from pds.db.models import Batch, BatchItem
 from pds.db.session import Database
@@ -22,9 +21,6 @@ DEFAULT_CONCURRENCY = 6
 IDLE_POLL_S = 1.0
 MAX_ERROR_CHARS = 1000
 MAX_PAGE = 100
-RETENTION = timedelta(days=7)
-CLEANUP_EVERY_S = 60
-DELETED_PER_CLEANUP = 20
 
 Operation = Literal["find_offers", "search_product", "get_specs", "get_reviews"]
 Answerer = Callable[[ProductQuery, Intent | None, str], Awaitable[ProductAnswer]]
@@ -274,29 +270,10 @@ class BatchService:
             if self._tasks:
                 await asyncio.wait(self._tasks, return_when=asyncio.FIRST_COMPLETED)
 
-    async def delete_expired(self) -> int:
-        unfinished = select(BatchItem.id).where(
-            BatchItem.batch_id == Batch.id, BatchItem.status.in_(("pending", "running"))
-        )
-        expired = (
-            select(Batch.id)
-            .where(Batch.created_at < datetime.now(UTC) - RETENTION, ~unfinished.exists())
-            .order_by(Batch.created_at)
-            .limit(DELETED_PER_CLEANUP)
-            .scalar_subquery()
-        )
-        async with self._db.session() as session:
-            result = await session.execute(delete(Batch).where(Batch.id.in_(expired)))
-        return int(getattr(result, "rowcount", 0) or 0)
-
     async def run_forever(self) -> None:
         await self.recover()
-        next_cleanup = time.monotonic()
         while True:
             try:
-                if time.monotonic() >= next_cleanup:
-                    next_cleanup = time.monotonic() + CLEANUP_EVERY_S
-                    await self.delete_expired()
                 started = await self.step()
             except Exception as exc:
                 log.warning("batch_runner_failed", error=f"{type(exc).__name__}: {exc}")

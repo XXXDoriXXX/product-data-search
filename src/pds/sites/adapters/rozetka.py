@@ -51,6 +51,11 @@ def goods_id(url: str) -> str | None:
     return match.group(1) if match else None
 
 
+def product_page(item: dict[str, Any]) -> str:
+    href = str(item["href"])
+    return href if goods_id(href) else f"https://rozetka.com.ua/ua/{item['id']}/p{item['id']}/"
+
+
 def _data(result: FetchResult) -> Any:
     if not result.ok:
         return None
@@ -164,27 +169,46 @@ class RozetkaAdapter(SiteAdapter):
         )
         ids = [g["id"] for g in (found or {}).get("goods") or [] if g.get("id")][:MAX_SEARCH_HITS]
         return [
-            self.hit(url=str(item["href"]), title=str(item["title"]), rank=rank, price=item.get("price"))
+            self.hit(
+                url=await self._own_page(item, fetch),
+                title=str(item["title"]),
+                rank=rank,
+                price=item.get("price"),
+            )
             for rank, item in enumerate(await self._details(ids, fetch), start=1)
             if self.mentions(model, item["title"])
         ]
+
+    async def _own_page(self, item: dict[str, Any], fetch: FetchClient) -> str:
+        if goods_id(str(item["href"])):
+            return str(item["href"])
+        url = api_url(MAIN_API, goodsId=item["id"])
+        main = _data(await fetch.fetch(FetchRequest(url=url, headers=JSON_HEADERS, max_level=1)))
+        return str((main or {}).get("href") or product_page(item))
 
     async def _details(self, ids: list[Any], fetch: FetchClient) -> list[dict[str, Any]]:
         if not ids:
             return []
         url = api_url(DETAILS_API, ids=",".join(str(gid) for gid in ids))
         items = _data(await fetch.fetch(FetchRequest(url=url, headers=JSON_HEADERS, max_level=1)))
-        return [item for item in items or [] if item.get("title") and item.get("href")]
+        order = {str(gid): position for position, gid in enumerate(ids)}
+        named = [
+            {**item, "title": item.get("title_original") or item["title"]}
+            for item in items or []
+            if item.get("title") and item.get("href")
+        ]
+        return sorted(named, key=lambda item: order.get(str(item.get("id")), len(order)))
 
     async def _listings(self, ids: list[Any], fetch: FetchClient) -> list[Listing]:
         listings: list[Listing] = []
         for item in await self._details(ids, fetch):
-            record = parse_main(str(item["href"]), item)
+            page_url = product_page(item)
+            record = parse_main(page_url, item)
             offer = record.offers[0] if record.offers else None
             listings.append(
                 Listing(
                     title=str(item["title"]),
-                    url=str(item["href"]),
+                    url=page_url,
                     domain=self.domain,
                     shop=offer.shop if offer and offer.shop else "Rozetka",
                     price=offer.price if offer else None,

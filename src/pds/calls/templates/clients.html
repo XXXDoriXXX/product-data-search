@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Стан сервісів{% endblock %}
+{% block content %}
+<p><a href="/admin">← Журнал</a></p>
+<h1>Стан сервісів</h1>
+<p class="meta">Хто користується API і чи не відвалився. «Замовк»: сервіс, що працював майже щодня, мовчить у кілька разів довше, ніж зазвичай. «Помилки»: за останню годину щонайменше половина запитів невдалі.</p>
+<section class="card scroll">
+  <table>
+    <tr><th>Сервіс</th><th>Стан</th><th>Останній запит (UTC)</th><th class="num">Мовчить, год</th><th class="num">Межа, год</th><th class="num">Запитів за годину</th><th class="num">З них помилок</th></tr>
+    {% for c in clients %}
+    <tr class="{{ '' if c.state == 'ok' else 'error' }}">
+      <td><a href="/admin?client_key={{ c.client_key }}">{{ c.name }}</a></td>
+      <td><span class="pill {{ 'ok' if c.state == 'ok' else 'bad' }}">{{ {"ok": "працює", "silent": "замовк", "failing": "помилки"}[c.state] }}</span></td>
+      <td>{{ c.last_call_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td class="num">{{ "%.1f"|format(c.silent_hours) }}</td>
+      <td class="num">{{ "%.0f"|format(c.silence_limit_hours) if c.silence_limit_hours is not none else "—" }}</td>
+      <td class="num">{{ c.calls_last_hour }}</td>
+      <td class="num">{{ c.errors_last_hour }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7">Запитів ще не було.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

@@ -13,6 +13,7 @@ from pds.sites.adapters.rozetka import (
     MAIN_API,
     SEARCH_API,
     api_url,
+    goods_id,
 )
 from tests.sites.helpers import fixture_client
 
@@ -94,3 +95,42 @@ async def test_search_resolves_ids_and_keeps_only_matching_titles() -> None:
     hits = await ADAPTER.search(MODEL, Intent.SPECS, fetch)
     assert [(h.url, h.rank) for h in hits] == [(PRODUCT_URL, 1)]
     assert len(fetch.requests) == 2
+
+
+async def test_a_product_with_variants_keeps_its_own_page_instead_of_the_group_page() -> None:
+    found = {"data": {"goods": [{"id": 330272713}]}}
+    item = {
+        "id": 330272713,
+        "title": "Холодильник Samsung",
+        "title_original": "Холодильник Samsung RB38T600FSA/UA",
+        "href": "https://bt.rozetka.com.ua/ua/samsung-rb38t600/g69984117/",
+        "price": 25999,
+    }
+    fetch = FixtureFetchClient(
+        {
+            api_url(SEARCH_API, text="RB38T600FSA"): json.dumps(found),
+            api_url(SEARCH_API, text="холодильник"): json.dumps(found),
+            api_url(DETAILS_API, ids="330272713"): json.dumps({"data": [item]}),
+            api_url(MAIN_API, goodsId=330272713): json.dumps({"data": {"href": PRODUCT_URL}}),
+        }
+    )
+    [hit] = await ADAPTER.search(MODEL, Intent.OFFERS, fetch)
+    assert hit.url == PRODUCT_URL
+    [listing] = await ADAPTER.keyword_search("холодильник", fetch, 10)
+    assert listing.url == "https://rozetka.com.ua/ua/330272713/p330272713/"
+
+
+async def test_products_stay_in_the_order_rozetka_found_them() -> None:
+    found = {"data": {"goods": [{"id": 330272713}, {"id": 330272714}]}}
+    items = [
+        {"id": n, "title": "Samsung RB38T600FSA/UA", "href": f"https://rozetka.com.ua/ua/{n}/p{n}/"}
+        for n in (330272714, 330272713)
+    ]
+    fetch = FixtureFetchClient(
+        {
+            api_url(SEARCH_API, text="RB38T600FSA"): json.dumps(found),
+            api_url(DETAILS_API, ids="330272713,330272714"): json.dumps({"data": items}),
+        }
+    )
+    hits = await ADAPTER.search(MODEL, Intent.OFFERS, fetch)
+    assert [goods_id(hit.url) for hit in hits] == ["330272713", "330272714"]

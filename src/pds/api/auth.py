@@ -1,6 +1,7 @@
 import base64
 import binascii
 import hmac
+from collections.abc import Callable
 from contextvars import ContextVar
 from urllib.parse import urlsplit
 
@@ -10,12 +11,20 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from pds.api.keys import KeyStore, fingerprint
 
-OPEN_PATHS = frozenset({"/healthz"})
+OPEN_PATHS = frozenset({"/healthz", "/healthz/services"})
+_INNER_CALL = "pds.inner_call"
 _first_caller: ContextVar[dict[str, str] | None] = ContextVar("first_caller", default=None)
 MCP_PATH = "/mcp"
 ADMIN_PATH = "/admin"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 CHALLENGE = {"WWW-Authenticate": 'Basic realm="product-data-search", charset="UTF-8"'}
+
+
+def inner_app(app: Callable[[], ASGIApp]) -> ASGIApp:
+    async def call(scope: Scope, receive: Receive, send: Send) -> None:
+        await app()({**scope, _INNER_CALL: True}, receive, send)
+
+    return call
 
 
 def parse_keys(raw: str) -> list[str]:
@@ -98,7 +107,9 @@ class ApiKeyMiddleware:
         if scope["path"].startswith(ADMIN_PATH) and not same_origin(scope):
             await JSONResponse({"detail": "cross-site admin request"}, status_code=403)(scope, receive, send)
             return
-        caller = _first_caller.get() or {"role": role, "client_key": fingerprint(key or "")}
+        caller = {"role": role, "client_key": fingerprint(key or "")}
+        if _INNER_CALL in scope:
+            caller = _first_caller.get() or caller
         token = _first_caller.set(caller)
         try:
             await self._app({**scope, "state": {**scope.get("state", {}), **caller}}, receive, send)

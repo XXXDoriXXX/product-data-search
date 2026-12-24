@@ -1,8 +1,11 @@
 import re
+import time
 from collections import Counter
 from decimal import Decimal
+from itertools import islice
 from urllib.parse import urldefrag, urljoin
 
+from lxml import etree
 from lxml.html import HtmlElement
 
 from pds.domain import OfferData
@@ -25,6 +28,10 @@ SERVICE_PAGE_RE = re.compile(
     r"/(cart|basket|checkout|compare|comparison|wishlist|favou?rites?|login|account)\b", re.I
 )
 MAX_PRICE_TEXT = 40
+MAX_CARD_TEXT = 5000
+MAX_PRICES = 500
+MAX_LINKS = 5000
+TIME_LIMIT_S = 3.0
 MAX_CLIMB = 10
 MIN_TITLE_CHARS = 10
 MAX_TITLE_CHARS = 300
@@ -35,8 +42,22 @@ MAX_SIDE_PRICE_SHARE = Decimal("0.15")
 IMAGE_ATTRIBUTES = ("data-src", "data-lazy", "data-original", "src")
 
 
-def _text(element: HtmlElement) -> str:
-    return " ".join(element.text_content().split())
+def _text(element: HtmlElement, limit: int) -> str:
+    parts: list[str] = []
+    length = 0
+    for part in element.itertext():
+        parts.append(part)
+        length += len(part.strip())
+        if length > limit:
+            break
+    return " ".join("".join(parts).split())
+
+
+def _absolute(url: str, link: str) -> str | None:
+    try:
+        return urldefrag(urljoin(url, link)).url
+    except ValueError:
+        return None
 
 
 def _is_marked_old(element: HtmlElement) -> bool:
@@ -48,16 +69,15 @@ def _is_marked_old(element: HtmlElement) -> bool:
 def _price_elements(tree: HtmlElement) -> list[tuple[HtmlElement, Decimal]]:
     found: list[tuple[HtmlElement, Decimal]] = []
     seen: set[HtmlElement] = set()
-    for node in tree.xpath("//body//text()"):
-        if not CURRENCY_RE.search(node):
-            continue
+    nodes = (node for node in tree.xpath("//body//text()") if CURRENCY_RE.search(node))
+    for node in islice(nodes, MAX_PRICES):
         element = node.getparent()
         if node.is_tail:
             element = element.getparent()
         for _ in range(3):
             if element is None or element.tag in ("script", "style", "body"):
                 break
-            text = _text(element)
+            text = _text(element, MAX_PRICE_TEXT)
             if len(text) > MAX_PRICE_TEXT:
                 break
             match = PRICE_RE.match(text)
@@ -74,15 +94,16 @@ def _price_elements(tree: HtmlElement) -> list[tuple[HtmlElement, Decimal]]:
 def _titles(tree: HtmlElement, url: str) -> dict[HtmlElement, tuple[str, str]]:
     links: list[tuple[HtmlElement, str, str]] = []
     page = urldefrag(url).url
-    for link in tree.xpath("//a[@href]"):
-        address = urldefrag(urljoin(url, link.get("href"))).url
+    for link in tree.xpath("//a[@href]")[:MAX_LINKS]:
+        address = _absolute(url, link.get("href"))
         if (
-            address == page
+            address is None
+            or address == page
             or not address.startswith(("http://", "https://"))
             or SERVICE_PAGE_RE.search(address)
         ):
             continue
-        name = _text(link)
+        name = _text(link, MAX_TITLE_CHARS)
         if not MIN_TITLE_CHARS <= len(name) <= MAX_TITLE_CHARS or CURRENCY_RE.search(name):
             name = " ".join((link.get("title") or "".join(link.xpath(".//img/@alt")[:1])).split())
         if MIN_TITLE_CHARS <= len(name) <= MAX_TITLE_CHARS:
@@ -141,10 +162,14 @@ def _only_price(prices: set[Decimal]) -> Decimal | None:
 
 
 def card_products(tree: HtmlElement, url: str) -> list[ListedProduct]:
+    deadline = time.monotonic() + TIME_LIMIT_S
+    etree.strip_tags(tree, etree.Comment)
     titles = _titles(tree, url)
     cards: dict[str, tuple[HtmlElement, str]] = {}
     prices: dict[str, set[Decimal]] = {}
     for element, price in _price_elements(tree):
+        if time.monotonic() > deadline:
+            return []
         found = _card_of(element, titles)
         if found is None:
             continue
@@ -159,7 +184,7 @@ def card_products(tree: HtmlElement, url: str) -> list[ListedProduct]:
         offer = OfferData(
             price=_only_price(prices.get(address, set())),
             url=address,
-            availability=availability_from(_text(card)),
+            availability=availability_from(_text(card, MAX_CARD_TEXT)),
         )
         products.append(ListedProduct(name, address, offer, image_url=_image(card, url)))
     return products

@@ -1,16 +1,17 @@
 import asyncio
 import random
 import uuid
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Collection, Iterable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import NamedTuple
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import delete, func, or_, select, true, update
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 
-from pds.db.models import PricePoint, PriceWatch
+from pds.api.keys import FINGERPRINT_CHARS
+from pds.db.models import ApiKey, PricePoint, PriceWatch
 from pds.db.session import Database
 from pds.domain import Availability, Intent
 from pds.observability import get_logger
@@ -21,6 +22,7 @@ from pds.service.schemas import ProductAnswer, ProductQuery
 log = get_logger(__name__)
 
 MAX_ITEMS = 1000
+MAX_PER_OWNER = 5000
 MAX_PAGE = 200
 LEASE = timedelta(minutes=30)
 RETRY_AFTER = timedelta(hours=1)
@@ -59,6 +61,7 @@ class WatchRequest(BaseModel):
 
 class Watch(BaseModel):
     id: uuid.UUID
+    owner: str = Field(description="Fingerprint of the API key that asked for it")
     target: WatchTarget
     every_hours: int
     next_check_at: datetime
@@ -137,6 +140,7 @@ def best_per_shop(offers: Iterable[SeenOffer]) -> list[SeenOffer]:
 def _watch(row: PriceWatch) -> Watch:
     return Watch(
         id=row.id,
+        owner=row.owner,
         target=WatchTarget.model_validate(row.target),
         every_hours=row.every_hours,
         next_check_at=row.next_check_at,
@@ -146,11 +150,19 @@ def _watch(row: PriceWatch) -> Watch:
 
 
 class WatchService:
-    def __init__(self, db: Database, answer: Answerer, open_page: Opener, concurrency: int) -> None:
+    def __init__(
+        self,
+        db: Database,
+        answer: Answerer,
+        open_page: Opener,
+        concurrency: int,
+        admins: Collection[str],
+    ) -> None:
         self._db = db
         self._answer = answer
         self._open = open_page
         self._concurrency = concurrency
+        self._permanent_owners = ["", *admins]
 
     async def create(self, request: WatchRequest, owner: str) -> list[Watch]:
         now = datetime.now(UTC)
@@ -172,17 +184,21 @@ class WatchService:
             constraint="uq_price_watch_target", set_={"every_hours": statement.excluded.every_hours}
         )
         async with self._db.session() as session:
-            rows = await session.scalars(statement.returning(PriceWatch))
-            return [_watch(row) for row in rows]
-
-    async def list_all(self, owner: str, offset: int, limit: int) -> WatchList:
-        async with self._db.session() as session:
+            watches = [_watch(row) for row in await session.scalars(statement.returning(PriceWatch))]
             total = await session.scalar(
                 select(func.count()).select_from(PriceWatch).where(PriceWatch.owner == owner)
             )
+            if (total or 0) > MAX_PER_OWNER:
+                raise ValueError(f"one key can watch at most {MAX_PER_OWNER} targets")
+            return watches
+
+    async def list_all(self, owner: str | None, offset: int, limit: int) -> WatchList:
+        mine = true() if owner is None else PriceWatch.owner == owner
+        async with self._db.session() as session:
+            total = await session.scalar(select(func.count()).select_from(PriceWatch).where(mine))
             rows = await session.scalars(
                 select(PriceWatch)
-                .where(PriceWatch.owner == owner)
+                .where(mine)
                 .order_by(PriceWatch.created_at, PriceWatch.id)
                 .offset(offset)
                 .limit(max(1, min(limit, MAX_PAGE)))
@@ -204,12 +220,11 @@ class WatchService:
                 points=[PriceSeen.model_validate(p, from_attributes=True) for p in points],
             )
 
-    async def stop(self, watch_id: uuid.UUID, owner: str) -> None:
+    async def stop(self, watch_id: uuid.UUID, owner: str | None) -> None:
+        mine = true() if owner is None else PriceWatch.owner == owner
         async with self._db.session() as session:
             gone = await session.scalar(
-                delete(PriceWatch)
-                .where(PriceWatch.id == watch_id, PriceWatch.owner == owner)
-                .returning(PriceWatch.id)
+                delete(PriceWatch).where(PriceWatch.id == watch_id, mine).returning(PriceWatch.id)
             )
         if gone is None:
             raise WatchNotFound(str(watch_id))
@@ -245,9 +260,13 @@ class WatchService:
 
     async def claim(self) -> Watch | None:
         now = datetime.now(UTC)
+        active_keys = select(func.left(ApiKey.key_hash, FINGERPRINT_CHARS)).where(ApiKey.revoked_at.is_(None))
         due = (
             select(PriceWatch.id)
-            .where(PriceWatch.next_check_at <= now)
+            .where(
+                PriceWatch.next_check_at <= now,
+                or_(PriceWatch.owner.in_(self._permanent_owners), PriceWatch.owner.in_(active_keys)),
+            )
             .order_by(PriceWatch.next_check_at)
             .limit(1)
             .with_for_update(skip_locked=True)
@@ -303,7 +322,7 @@ class WatchService:
             latest = await session.scalars(
                 select(PricePoint)
                 .where(PricePoint.watch_id == watch.id)
-                .distinct(PricePoint.domain, PricePoint.shop, PricePoint.condition)
+                .ext(distinct_on(PricePoint.domain, PricePoint.shop, PricePoint.condition))
                 .order_by(
                     PricePoint.domain,
                     PricePoint.shop,

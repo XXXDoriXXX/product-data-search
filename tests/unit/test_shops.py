@@ -64,3 +64,15 @@ def test_the_shop_list_is_valid_and_does_not_repeat_configured_sites() -> None:
     assert len(domains) == len(set(domains)) > 100
     assert all(shop.search.startswith("https://") and "{query}" in shop.search for shop in shops)
     assert not [d for d in domains if get_domain_registry().get(d) is not None]
+
+
+async def test_one_broken_shop_does_not_break_the_search(redis: fakeredis.FakeAsyncRedis) -> None:
+    class Broken(Shops):
+        async def fetch(self, request: FetchRequest) -> FetchResult:
+            if urlsplit(request.url).hostname == "refusing.ua":
+                raise RuntimeError("unexpected")
+            return await super().fetch(request)
+
+    good, broken = await ShopSearch(SHOPS, Broken(), redis).search("чайник bosch")
+    assert len(good.listings) == 2
+    assert (broken.listings, broken.error) == ([], "failed")

@@ -94,6 +94,13 @@ class ShopSearch:
         return {shop.domain for shop in self._shops}
 
     async def _one(self, shop: Shop, text: str, deadline: float) -> ShopResult:
+        try:
+            return await self._search_one(shop, text, deadline)
+        except Exception as exc:
+            log.warning("shop_search_failed", domain=shop.domain, error=f"{type(exc).__name__}: {exc}")
+            return ShopResult(shop.domain, [], "failed")
+
+    async def _search_one(self, shop: Shop, text: str, deadline: float) -> ShopResult:
         paused = f"shop:paused:{shop.domain}"
         async with self._slots:
             left = deadline - time.monotonic()

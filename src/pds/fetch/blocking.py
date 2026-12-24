@@ -21,6 +21,7 @@ _STRONG_MARKERS = _compile(
     r"request unsuccessful\. incapsula",
     r"geo\.captcha-delivery\.com",
     r"window\._SSR_SKIPPED\s*=\s*true",
+    r"<title>\s*hotline\s*</title>",
     r"автоматична перевірка проти небажаних ботів|automatic checking against unwanted bots",
 )
 _WEAK_MARKERS = _compile(

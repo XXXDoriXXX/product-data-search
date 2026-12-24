@@ -1,3 +1,4 @@
+import time
 from decimal import Decimal
 
 import pytest
@@ -68,3 +69,21 @@ def test_a_page_with_one_price_is_not_a_list_of_products() -> None:
     tree = parse_html("<html><body>" + card("Чайник Bosch TWK3A011", "<b>5 грн</b>", "a") + "</body></html>")
     assert tree is not None
     assert card_products(tree, PAGE) == []
+
+
+def test_a_broken_link_and_split_text_do_not_lose_the_products() -> None:
+    assert read('<a href="http://[bad">Зламане посилання тут</a><b>1 299<!-- --> грн</b>') == {
+        "Чайник Bosch TWK3A011": Decimal("1299"),
+        "Чайник Tefal KO1501": Decimal("800"),
+        "Чайник Philips HD9350": Decimal("1100"),
+    }
+
+
+def test_a_hostile_page_cannot_hold_the_reader() -> None:
+    depth = "<div>" * 200 + "<b>1 грн</b>" * 20000 + "</div>" * 200
+    links = "".join(f'<a href="/p{n}">Товар номер {n} з назвою</a>' for n in range(20000))
+    tree = parse_html(f"<html><body>{depth}{links}</body></html>")
+    assert tree is not None
+    started = time.monotonic()
+    card_products(tree, PAGE)
+    assert time.monotonic() - started < 6

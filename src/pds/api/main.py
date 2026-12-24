@@ -12,10 +12,11 @@ from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 from mcp.server.transport_security import TransportSecuritySettings
 
-from pds.api.auth import ApiKeyMiddleware, parse_keys
+from pds.api.auth import ApiKeyMiddleware, inner_app, parse_keys
 from pds.api.disconnect import ClientGone, while_connected
-from pds.api.keys import KeyStore
+from pds.api.keys import KeyStore, fingerprint
 from pds.calls.admin import build_admin_router
+from pds.calls.clients import ServicesSummary, ServicesWatch
 from pds.calls.recorder import CallRecorder
 from pds.config import Settings, get_settings
 from pds.db.session import Database
@@ -60,13 +61,14 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     state: dict[str, Container] = {}
     runners: dict[str, BatchService] = {}
     watchers: dict[str, WatchService] = {}
+    services_watch = ServicesWatch()
 
     keys = parse_keys(settings.api_keys)
     mcp_server = build_server(
         ApiBackend(
             "http://pds.internal",
             client=httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=lambda scope, receive, send: app(scope, receive, send)),
+                transport=httpx.ASGITransport(app=inner_app(lambda: app)),
                 base_url="http://pds.internal",
                 timeout=settings.request_timeout_s + 60,
             ),
@@ -91,7 +93,11 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         batches = BatchService(state["container"].db, run, concurrency=settings.batch_concurrency)
         runners["batches"] = batches
         watches = WatchService(
-            state["container"].db, run, state["container"].pages.open, settings.watch_concurrency
+            state["container"].db,
+            run,
+            state["container"].pages.open,
+            settings.watch_concurrency,
+            {fingerprint(key) for key in keys},
         )
         watchers["watches"] = watches
         background = [
@@ -158,6 +164,10 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/healthz/services", response_model=ServicesSummary)
+    async def services_summary() -> ServicesSummary:
+        return await services_watch.summary(services().db)
 
     @app.post("/v1/search_product", response_model=ProductAnswer)
     async def search_product(query: ProductQuery) -> ProductAnswer:
@@ -256,8 +266,11 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         return await watchers["watches"].create(body, owner(request))
 
     @app.get("/v1/price_watches", response_model=WatchList)
-    async def price_watches(request: Request, offset: int = 0, limit: int = 50) -> WatchList:
-        return await watchers["watches"].list_all(owner(request), max(offset, 0), limit)
+    async def price_watches(
+        request: Request, offset: int = 0, limit: int = 50, everyone: bool = False
+    ) -> WatchList:
+        whose = None if everyone and caller(request)[1] else owner(request)
+        return await watchers["watches"].list_all(whose, max(offset, 0), limit)
 
     @app.get("/v1/price_watches/{watch_id}", response_model=PriceHistory)
     async def price_history(watch_id: uuid.UUID, request: Request) -> PriceHistory:
@@ -265,7 +278,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
 
     @app.delete("/v1/price_watches/{watch_id}", status_code=204)
     async def stop_watching(watch_id: uuid.UUID, request: Request) -> None:
-        await watchers["watches"].stop(watch_id, owner(request))
+        await watchers["watches"].stop(watch_id, None if caller(request)[1] else owner(request))
 
     @app.get("/v1/price_changes", response_model=PriceChanges)
     async def price_changes(

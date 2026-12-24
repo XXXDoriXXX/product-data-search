@@ -71,7 +71,7 @@ async def _loaded(
 
 
 def _seconds(value: str | None) -> int | None:
-    return int(value) if value is not None and value.isdecimal() else None
+    return int(value) if value is not None and value.isdecimal() and len(value) < 10 else None
 
 
 def _result(
