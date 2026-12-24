@@ -3,6 +3,7 @@ import html
 import json
 import re
 from collections.abc import Iterable, Iterator
+from itertools import takewhile
 from typing import Any, NamedTuple
 from urllib.parse import urljoin
 
@@ -20,6 +21,17 @@ _SPEC_CONTAINER_RE = re.compile(r"spec|charact|характ|param|feature|attrib
 _SPEC_HEADING_RE = re.compile(
     r"характеристик|specification|параметр|технічні дані|tech\s*specs|technical", re.I
 )
+_FILTER_OR_MENU_RE = re.compile(r"filter|facet|menu", re.I)
+_LISTING_COUNT_RE = re.compile(r"\(\d+\)")
+_LETTER_RE = re.compile(r"[^\W\d_]")
+_NOT_A_SPEC_ROW = (
+    "./descendant::*[self::dl or self::ul or self::ol or self::table]"
+    "|./ancestor::*[self::nav or self::header or self::footer][not(.//h1)]"
+)
+_LINK_OR_FIELD = "./descendant-or-self::*[self::a or self::input or self::select]"
+_LABEL_TEXT = ".//text()[not(ancestor::button)]"
+_VALUE_TEXT = ".//text()[not(ancestor::label or ancestor::button)]"
+_CROSSED_OUT_PRICE_TYPES = frozenset({"listprice", "strikethroughprice", "srp", "msrp"})
 MAX_PAGE_TEXT = 20000
 
 
@@ -100,7 +112,10 @@ def _offers_from(value: Any, page_url: str) -> list[OfferData]:
                 offers.extend(nested)
                 continue
         price = parse_price(offer.get("price") or offer.get("lowPrice"))
-        specs = [s for s in _as_list(offer.get("priceSpecification")) if isinstance(s, dict)]
+        specs = sorted(
+            (s for s in _as_list(offer.get("priceSpecification")) if isinstance(s, dict)),
+            key=_is_crossed_out,
+        )
         spec_currency: Any = None
         for spec in specs:
             if price is None:
@@ -123,6 +138,10 @@ def _offers_from(value: Any, page_url: str) -> list[OfferData]:
             )
         )
     return offers
+
+
+def _is_crossed_out(price: dict[str, Any]) -> bool:
+    return str(price.get("priceType") or "").rsplit("/", 1)[-1].lower() in _CROSSED_OUT_PRICE_TYPES
 
 
 def _reviews_from(value: Any) -> list[ReviewData]:
@@ -160,21 +179,8 @@ def _float(value: Any) -> float | None:
 def record_from_json_ld(tree: HtmlElement, url: str) -> ExtractedRecord | None:
     nodes = json_ld_nodes(tree)
     products = [n for n in nodes if _types(n) & PRODUCT_TYPES]
-    crumbs = breadcrumbs_from_json_ld(nodes)
     if not products:
-        articles = [n for n in nodes if _types(n) & ARTICLE_TYPES]
-        if not articles and not crumbs:
-            return None
-        article = max(articles, key=len) if articles else {}
-        return ExtractedRecord(
-            url=url,
-            domain=domain_of(url),
-            extractor="json_ld",
-            title=_text_of(article.get("headline")) or _text_of(article.get("name")),
-            breadcrumbs=crumbs,
-            description=_text_of(article.get("description")),
-            image_url=image_address(article.get("image"), url),
-        )
+        return None
     product = max(products, key=lambda p: len(p))
     specs = []
     for prop in _as_list(product.get("additionalProperty")):
@@ -205,7 +211,7 @@ def record_from_json_ld(tree: HtmlElement, url: str) -> ExtractedRecord | None:
         brand=_text_of(product.get("brand")) or _text_of(product.get("manufacturer")),
         model_strings=model_strings,
         gtins=gtins,
-        breadcrumbs=crumbs,
+        breadcrumbs=breadcrumbs_from_json_ld(nodes),
         specs=specs,
         offers=_offers_from(product.get("offers"), url),
         reviews=_reviews_from(product.get("review")),
@@ -214,6 +220,25 @@ def record_from_json_ld(tree: HtmlElement, url: str) -> ExtractedRecord | None:
         description=_text_of(product.get("description")),
         image_url=image_address(product.get("image"), url),
     )
+
+
+def article_from_json_ld(tree: HtmlElement, url: str) -> ExtractedRecord | None:
+    articles = [n for n in json_ld_nodes(tree) if _types(n) & ARTICLE_TYPES]
+    if not articles:
+        return None
+    article = max(articles, key=len)
+    return ExtractedRecord(
+        url=url,
+        domain=domain_of(url),
+        extractor="html",
+        title=_text_of(article.get("headline")) or _text_of(article.get("name")),
+        description=_text_of(article.get("description")),
+        image_url=image_address(article.get("image"), url),
+    )
+
+
+def page_breadcrumbs(tree: HtmlElement) -> list[str]:
+    return breadcrumbs_from_json_ld(json_ld_nodes(tree)) or _breadcrumbs_from_microdata(tree)
 
 
 def breadcrumbs_from_json_ld(nodes: list[dict[str, Any]]) -> list[str]:
@@ -302,13 +327,8 @@ def record_from_microdata(tree: HtmlElement, url: str) -> ExtractedRecord | None
         for e in tree.xpath("//*[@itemscope][@itemtype]")
         if e.get("itemtype", "").rsplit("/", 1)[-1].lower() in PRODUCT_TYPES
     ]
-    crumbs = _breadcrumbs_from_microdata(tree)
     if not scopes:
-        return (
-            ExtractedRecord(url=url, domain=domain_of(url), extractor="microdata", breadcrumbs=crumbs)
-            if crumbs
-            else None
-        )
+        return None
     product = scopes[0]
 
     def first(name: str, scope: HtmlElement = product) -> str | None:
@@ -355,7 +375,7 @@ def record_from_microdata(tree: HtmlElement, url: str) -> ExtractedRecord | None
         brand=brand,
         model_strings=[s for s in (first("mpn"), first("model")) if s and not s.replace(" ", "").isdigit()],
         gtins=[s for s in (first("gtin13"), first("gtin"), first("gtin12"), first("gtin8")) if s],
-        breadcrumbs=crumbs,
+        breadcrumbs=_breadcrumbs_from_microdata(tree),
         specs=specs,
         offers=offers,
         reviews=_microdata_reviews(product),
@@ -481,11 +501,23 @@ def spec_tables(tree: HtmlElement) -> list[SpecItem]:
                     ]
                     _add_pair(items, seen, cells, term)
         for li in container.xpath(".//li"):
-            children = [child for child in li if isinstance(child.tag, str)]
-            if len(children) == 2:
-                cells = [" ".join(c.text_content().split()) for c in children]
-                _add_pair(items, seen, cells, li)
+            _add_pair(items, seen, _list_pair(li, container), li)
     return items
+
+
+def _list_pair(li: HtmlElement, container: HtmlElement) -> list[str]:
+    children = [child for child in li if isinstance(child.tag, str)]
+    if len(children) != 2 or li.xpath(_NOT_A_SPEC_ROW) or children[0].xpath(_LINK_OR_FIELD):
+        return []
+    inside = takewhile(lambda parent: parent is not container, li.iterancestors())
+    names = " ".join(f"{e.get('class', '')} {e.get('id', '')}" for e in (li, *inside, container))
+    if _FILTER_OR_MENU_RE.search(names):
+        return []
+    label = " ".join(" ".join(children[0].xpath(_LABEL_TEXT)).split())
+    value = " ".join(" ".join(children[1].xpath(_VALUE_TEXT)).split())
+    if not _LETTER_RE.search(label) or _LISTING_COUNT_RE.fullmatch(value):
+        return []
+    return [label, value]
 
 
 def _add_pair(items: list[SpecItem], seen: set[tuple[str, str]], cells: list[str], node: HtmlElement) -> None:

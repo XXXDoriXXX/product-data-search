@@ -495,3 +495,94 @@ def test_product_listings_skip_category_summaries_and_unescape_names() -> None:
     assert [item.name for item in product_listings(tree, "https://shop.ua/c/chairs")] == [
         "Крісло комп'ютерне"
     ]
+
+
+def specs_of(items: str, container: str = "product-specs") -> list[tuple[str, str]]:
+    html = f'<html><body><h1>Товар</h1><div class="{container}"><ul>{items}</ul></div></body></html>'
+    record = extract_structured("https://shop.ua/p/1", html)
+    assert record is not None
+    return [(s.label, s.value) for s in record.specs]
+
+
+@pytest.mark.parametrize(
+    ("container", "items"),
+    [
+        ("filter-params", "<li><span>Samsung</span><span>(15)</span></li>"),
+        ("filter-params", "<li><span>Samsung</span><span>15</span></li>"),
+        ("params", "<li><span>Samsung</span><span>(15)</span></li>"),
+        ("params", "<li><a href='/samsung'>Samsung</a><span>15</span></li>"),
+        ("params", "<li><label><input type='checkbox'>Samsung</label><span>15</span></li>"),
+        ("features-menu", "<li><span>Кошик</span><span>0</span></li>"),
+        ("features", "<li><div><span>?</span></div><span>Інформаційний центр</span></li>"),
+    ],
+)
+def test_menus_and_filters_are_not_specs(container: str, items: str) -> None:
+    assert specs_of(items, container) == []
+
+
+@pytest.mark.parametrize("tag", ["nav", "header", "footer"])
+def test_lists_in_the_page_frame_are_not_specs(tag: str) -> None:
+    assert specs_of(f"<{tag}><li><span>Телефон</span><span>0 800 300</span></li></{tag}>") == []
+
+
+def test_a_list_item_with_two_definition_lists_keeps_each_value_with_its_own_name() -> None:
+    assert specs_of(
+        "<li><dl><dt>Корисний об'єм (л)</dt><dd>333</dd></dl>"
+        "<dl><dt>Об'єм морозильної камери (л)</dt><dd>113</dd></dl></li>"
+    ) == [("Корисний об'єм (л)", "333"), ("Об'єм морозильної камери (л)", "113")]
+
+
+def test_list_spec_value_may_be_a_link_and_leaves_out_button_captions() -> None:
+    assert specs_of(
+        "<li><span>Виробник:</span><p><a href='/easytherm'>Easytherm</a></p></li>"
+        "<li><span>Тип гриля<button>Що це?</button></span><span>немає</span></li>"
+        "<li><div>Колір</div><div><b>Сріблястий</b><label>Показати всі</label><button>Ще</button></div></li>"
+    ) == [("Виробник", "Easytherm"), ("Тип гриля", "немає"), ("Колір", "Сріблястий")]
+
+
+PAGE_JSON_LD = """<script type="application/ld+json">{"@type": "WebPage", "name": "Магазин",
+  "description": "Інтернет-магазин. Доставка.", "image": "https://shop.ua/logo.png"}</script>"""
+
+
+def test_shop_page_data_does_not_replace_product_data() -> None:
+    html = f"""<html><head>{PAGE_JSON_LD}</head><body>
+      <div itemscope itemtype="https://schema.org/Product"><h1 itemprop="name">Чайник Bosch</h1>
+      <p itemprop="description">Чайник на 1.7 л</p><img itemprop="image" src="/kettle.jpg"></div>
+      </body></html>"""
+    record = extract_structured("https://shop.ua/p/1", html)
+    assert record is not None
+    assert record.extractor == "microdata"
+    assert record.description == "Чайник на 1.7 л"
+    assert record.image_url == "https://shop.ua/kettle.jpg"
+
+
+def test_shop_description_is_not_given_to_a_product_without_one() -> None:
+    html = f"""<html><head>{PAGE_JSON_LD}</head><body>
+      <div itemscope itemtype="https://schema.org/Product"><h1 itemprop="name">Чайник Bosch</h1></div>
+      </body></html>"""
+    record = extract_structured("https://shop.ua/p/1", html)
+    assert record is not None
+    assert record.description is None
+    assert record.image_url is None
+
+
+@pytest.mark.parametrize(
+    "old_price",
+    [
+        {"priceType": "https://schema.org/ListPrice", "price": "1500", "priceCurrency": "UAH"},
+        {"priceType": "https://schema.org/StrikethroughPrice", "price": "1500", "priceCurrency": "UAH"},
+        {"priceType": "SRP", "price": "1500", "priceCurrency": "UAH"},
+    ],
+)
+def test_json_ld_price_list_gives_the_price_paid_now(old_price: dict[str, str]) -> None:
+    sale = {"@type": "UnitPriceSpecification", "price": "999", "priceCurrency": "UAH"}
+    for prices in ([old_price, sale], [sale, old_price]):
+        product = {
+            "@type": "Product",
+            "name": "Чайник",
+            "offers": {"@type": "Offer", "priceSpecification": prices},
+        }
+        html = f'<html><head><script type="application/ld+json">{json.dumps(product)}</script></head></html>'
+        record = extract_structured("https://shop.ua/p/1", html)
+        assert record is not None
+        assert record.offers[0].price == Decimal("999")

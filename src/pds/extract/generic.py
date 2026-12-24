@@ -6,7 +6,9 @@ from pydantic import BaseModel, Field, ValidationError
 from pds.domain import ExtractedRecord, OfferData, ReviewData, SpecItem
 from pds.extract.markdown import relevant_markdown
 from pds.extract.structured import (
+    article_from_json_ld,
     merge_records,
+    page_breadcrumbs,
     page_image,
     page_title,
     parse_html,
@@ -73,11 +75,14 @@ def extract_structured(url: str, html: str, *, tree: HtmlElement | None = None) 
     opengraph = record_from_opengraph(parsed, url)
     primary = json_ld or microdata or opengraph
     if primary is None:
-        return base if base.specs else base.model_copy(update={"extractor": "html_title"})
+        page = merge_records(base, article_from_json_ld(parsed, url))
+        page.breadcrumbs = page_breadcrumbs(parsed)
+        page.extractor = "html" if page.specs else "html_title"
+        return page
     others = [r for r in (microdata, opengraph, base) if r is not primary]
     merged = merge_records(primary, *others)
     merged.title = base.title or merged.title
-    merged.breadcrumbs = merged.breadcrumbs or base.breadcrumbs
+    merged.breadcrumbs = merged.breadcrumbs or page_breadcrumbs(parsed)
     return merged
 
 

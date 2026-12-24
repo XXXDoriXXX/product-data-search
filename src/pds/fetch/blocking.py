@@ -40,6 +40,8 @@ _SCRIPT_CHECK_MARKERS = _compile(
     r"перевірку вашого браузера|checking your browser",
     r'http-equiv="refresh" content="55"',
 )
+_JSON_REFUSAL_RE = re.compile(r'\s*\{\s*"url"\s*:\s*"https://geo\.captcha-delivery\.com/')
+_UNRELIABLE_TYPES = frozenset({"text/plain", "application/octet-stream"})
 _MIN_HTML_CHARS = 600
 _SMALL_PAGE_CHARS = 40000
 _MAX_CHALLENGE_TEXT_CHARS = 1500
@@ -50,6 +52,8 @@ _NOT_TEXT = (etree.Comment, etree.ProcessingInstruction, "script", "style", "nos
 
 def is_html(body: str, content_type: str = "") -> bool:
     mime = content_type.split(";", 1)[0].strip().lower()
+    if mime in _UNRELIABLE_TYPES:
+        return body[:1000].lstrip().lower().startswith("<!doctype html")
     if mime:
         return "html" in mime
     head = body[:1000].lstrip().lower()
@@ -90,7 +94,7 @@ def detect_block(status: int, body: str, content_type: str = "") -> str | None:
     if status in BLOCK_STATUSES:
         return f"status:{status}"
     if not html:
-        return None
+        return "challenge:json" if _JSON_REFUSAL_RE.match(head) else None
     if len(body) < _SMALL_PAGE_CHARS and len(visible_text(body)) < _MAX_CHALLENGE_TEXT_CHARS:
         for marker in _WEAK_MARKERS:
             if marker.search(head):

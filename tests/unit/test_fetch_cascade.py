@@ -489,9 +489,6 @@ class FailingFetcher(ScriptedFetcher):
 @pytest.mark.parametrize(
     "error",
     [
-        "CertificateVerifyError: curl: (60) SSL mismatch",
-        "SSLError: bad handshake",
-        "DNSError: curl: (6) Could not resolve host",
         "unsafe_url: private address",
         "too_many_redirects",
         "not_a_text_page",
@@ -528,11 +525,88 @@ async def test_transient_l1_error_retries_l1_before_opening_a_browser(
 async def test_browser_fallback_after_transient_error_does_not_pin_domain_to_browser(
     redis: fakeredis.FakeAsyncRedis,
 ) -> None:
-    l1 = FailingFetcher(1, ["Timeout: timed out", "Timeout: timed out"])
+    l1 = FailingFetcher(1, ["ConnectionError: reset"])
     l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
     client = make_client(redis, {1: l1, 2: l2})
     result = await client.fetch(FetchRequest(url="https://shop.ua/p/1"))
     assert result.ok
     assert result.level == 2
     assert len(l1.calls) == 2
+    assert await FetchMetrics(redis).remembered_level("shop.ua") is None
+
+
+async def test_a_dropped_tls_handshake_is_tried_again(redis: fakeredis.FakeAsyncRedis) -> None:
+    l1 = FailingFetcher(1, ["SSLError: curl: (35) connection reset", None])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    result = await make_client(redis, {1: l1, 2: l2}).fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert result.ok
+    assert result.level == 1
+    assert l2.calls == []
+
+
+async def test_a_name_lookup_failure_is_tried_again_but_never_in_a_browser(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = FailingFetcher(1, ["DNSError: curl: (6) Could not resolve host", None])
+    client = make_client(redis, {1: l1})
+    assert (await client.fetch(FetchRequest(url="https://shop.ua/p/1"))).ok
+
+    gone = FailingFetcher(1, ["DNSError: curl: (6) Could not resolve host"])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    result = await make_client(redis, {1: gone, 2: l2}).fetch(FetchRequest(url="https://shop.ua/p/2"))
+    assert result.error is not None
+    assert len(gone.calls) == 2
+    assert l2.calls == []
+
+
+async def test_a_certificate_the_plain_client_cannot_check_is_left_to_the_browser(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = FailingFetcher(1, ["CertificateVerifyError: curl: (60) unable to get local issuer certificate"])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    result = await make_client(redis, {1: l1, 2: l2}).fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert result.ok
+    assert result.level == 2
+    assert len(l1.calls) == 1
+
+
+async def test_a_timeout_goes_straight_to_the_browser(redis: fakeredis.FakeAsyncRedis) -> None:
+    l1 = FailingFetcher(1, ["Timeout: timed out"])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    result = await make_client(redis, {1: l1, 2: l2}).fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert result.ok
+    assert len(l1.calls) == 1
+
+
+async def test_a_timeout_is_tried_again_when_there_is_no_browser_to_try(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = FailingFetcher(1, ["Timeout: timed out", None])
+    result = await make_client(redis, {1: l1}).fetch(FetchRequest(url="https://shop.ua/p/1"))
+    assert result.ok
+    assert len(l1.calls) == 2
+
+
+async def test_a_site_only_the_browser_can_read_three_times_in_a_row_is_remembered(
+    redis: fakeredis.FakeAsyncRedis,
+) -> None:
+    l1 = FailingFetcher(1, ["Timeout: timed out"])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    client = make_client(redis, {1: l1, 2: l2})
+    for page in range(2):
+        await client.fetch(FetchRequest(url=f"https://shop.ua/p/{page}"))
+    assert await FetchMetrics(redis).remembered_level("shop.ua") is None
+    await client.fetch(FetchRequest(url="https://shop.ua/p/3"))
+    assert await FetchMetrics(redis).remembered_level("shop.ua") == 2
+    await client.fetch(FetchRequest(url="https://shop.ua/p/4"))
+    assert len(l1.calls) == 3
+
+
+async def test_an_ordinary_answer_starts_the_count_again(redis: fakeredis.FakeAsyncRedis) -> None:
+    timeout = "Timeout: timed out"
+    l1 = FailingFetcher(1, [timeout, timeout, None, timeout, timeout])
+    l2 = ScriptedFetcher(2, [(200, GOOD_HTML)])
+    client = make_client(redis, {1: l1, 2: l2})
+    for page in range(5):
+        await client.fetch(FetchRequest(url=f"https://shop.ua/p/{page}"))
     assert await FetchMetrics(redis).remembered_level("shop.ua") is None

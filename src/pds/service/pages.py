@@ -63,7 +63,9 @@ async def ensure_public_url(url: str, policy: AddressPolicy) -> None:
 
 
 def _says_nothing(text: str, record: ExtractedRecord | None) -> bool:
-    if record is not None and (record.specs or record.offers or record.reviews or record.description):
+    if record is not None and (record.specs or record.offers or record.reviews):
+        return False
+    if record is not None and record.description and record.extractor != "html_title":
         return False
     return len(_HEADING_RE.sub("", text).strip()) < MIN_PAGE_TEXT_CHARS
 

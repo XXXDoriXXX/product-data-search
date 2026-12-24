@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from pds.fetch.blocking import detect_block, needs_javascript, visible_text
+from pds.fetch.blocking import detect_block, is_html, needs_javascript, visible_text
 
 HOTLINE_CHECK = (
     "<!doctype html><html><head><title>Hotline</title><script>" + "var a=1;" * 200 + "</script></head><body>"
@@ -65,3 +65,17 @@ def test_visible_text_leaves_out_code_and_comments() -> None:
 def test_non_html_documents_with_challenge_words_are_not_blocks(content_type: str, body: str) -> None:
     assert detect_block(200, body, content_type) is None
     assert detect_block(403, body, content_type) == "status:403"
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/octet-stream"])
+def test_a_whole_html_page_with_a_wrong_type_is_read_as_html(content_type: str) -> None:
+    check = "<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>"
+    assert detect_block(200, check, content_type) is not None
+    assert is_html("\n<!doctype html><html><body>Товар</body></html>", content_type)
+    assert not is_html("Приклад: <!doctype html>", content_type)
+
+
+def test_a_refusal_answered_as_json_is_a_block() -> None:
+    body = '{"url":"https://geo.captcha-delivery.com/captcha/?initialCid=1"}'
+    assert detect_block(200, body, "application/json") is not None
+    assert detect_block(200, '{"text": "about geo.captcha-delivery.com"}', "application/json") is None

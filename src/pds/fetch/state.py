@@ -129,6 +129,16 @@ class FetchMetrics:
     async def remember_level(self, domain: str, level: int) -> None:
         await self._redis.set(f"fetch:level:{domain}", level, ex=self._level_ttl)
 
+    async def count_rescue(self, domain: str) -> int:
+        key = f"fetch:rescues:{domain}"
+        pipe = self._redis.pipeline()
+        pipe.incr(key)
+        pipe.expire(key, self._level_ttl)
+        return int((await pipe.execute())[0])
+
+    async def forget_rescues(self, domain: str) -> None:
+        await self._redis.delete(f"fetch:rescues:{domain}")
+
     async def mark_blocked(self, domain: str, seconds: int) -> None:
         await self._redis.set(f"fetch:blocked:{domain}", "1", ex=seconds)
 

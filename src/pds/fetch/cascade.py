@@ -22,19 +22,17 @@ UNBLOCKER_LEVEL = 4
 DEFAULT_RPS = 0.5
 DEFAULT_BURST = 2
 BLOCKED_DOMAIN_COOLDOWN_S = 3600
+RESCUES_BEFORE_BROWSER_FIRST = 3
 GUARDED_LEVEL = 1
 CRAWL_RATE_SHARE = 0.3
 TOO_MANY_REQUESTS = 429
 TOO_FAST_PAUSE_S = 60
 MAX_TOO_FAST_PAUSE_S = 3600
 TRANSIENT_STATUSES = frozenset({500, 502, 504})
-TRANSIENT_ERRORS = frozenset(
-    {"Timeout", "ConnectionError", "ConnectTimeout", "ReadTimeout", "ConnectError", "ReadError"}
-)
+TIMEOUT_ERRORS = frozenset({"Timeout", "ConnectTimeout", "ReadTimeout"})
+TRANSIENT_ERRORS = TIMEOUT_ERRORS | {"ConnectionError", "ConnectError", "ReadError", "SSLError", "DNSError"}
 TERMINAL_ERRORS = frozenset(
     {
-        "CertificateVerifyError",
-        "SSLError",
         "DNSError",
         "unsafe_url",
         "too_many_redirects",
@@ -190,19 +188,20 @@ class CascadeFetchClient:
                 await self._metrics.mark_blocked(domain, max(pause, 1))
                 await self._metrics.mark_too_fast(domain)
                 break
-            if _is_terminal_error(result):
-                break
-            if level < BROWSER_LEVEL and not repeated and _is_transient(result):
+            if (
+                level < BROWSER_LEVEL
+                and not repeated
+                and _is_transient(result)
+                and (index == len(levels) - 1 or _error_name(result) not in TIMEOUT_ERRORS)
+            ):
                 repeated = True
                 levels.insert(index + 1, level)
+            elif _error_name(result) in TERMINAL_ERRORS:
+                break
             if outcome == "ok" or result.status in MISSING_STATUSES:
                 if harvested is not None:
                     await self._cookies.save(domain, harvested)
-                if (
-                    outcome == "ok"
-                    and level >= BROWSER_LEVEL
-                    and any(a.get("outcome") == "blocked" for a in attempts)
-                ):
+                if outcome == "ok" and await self._needs_browser_first(domain, level, attempts):
                     await self._metrics.remember_level(domain, level)
                 break
             if use_cookies is not None and result.blocked:
@@ -241,6 +240,14 @@ class CascadeFetchClient:
         last.cost_usd = total_cost
         return last
 
+    async def _needs_browser_first(self, domain: str, level: int, attempts: list[dict[str, object]]) -> bool:
+        if level < BROWSER_LEVEL:
+            await self._metrics.forget_rescues(domain)
+            return False
+        if any(a.get("outcome") == "blocked" for a in attempts):
+            return True
+        return len(attempts) > 1 and await self._metrics.count_rescue(domain) >= RESCUES_BEFORE_BROWSER_FIRST
+
     async def _with_scripts_run(
         self, request: FetchRequest, page: FetchResult, proxy: ProxySession
     ) -> FetchResult:
@@ -276,12 +283,12 @@ def _section(url: str) -> str:
 
 def _is_transient(result: FetchResult) -> bool:
     if result.error:
-        return result.error.split(":")[0] in TRANSIENT_ERRORS
+        return _error_name(result) in TRANSIENT_ERRORS
     return result.status in TRANSIENT_STATUSES
 
 
-def _is_terminal_error(result: FetchResult) -> bool:
-    return result.error is not None and result.error.split(":")[0] in TERMINAL_ERRORS
+def _error_name(result: FetchResult) -> str:
+    return (result.error or "").split(":")[0]
 
 
 def _outcome(result: FetchResult) -> str:

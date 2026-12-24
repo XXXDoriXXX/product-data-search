@@ -461,7 +461,7 @@ class PatchrightFetcher(BrowserFetcher):
                 initial_body = None
                 await route.fulfill(
                     status=page.status or 200,
-                    headers={"content-type": page.content_type or "text/html; charset=utf-8"},
+                    headers={"content-type": "text/html; charset=utf-8"},
                     body=body,
                 )
                 return

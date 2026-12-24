@@ -145,3 +145,15 @@ async def test_plain_text_containing_html_tags_is_not_parsed_as_html() -> None:
     assert page.ok
     assert page.extractor is None
     assert "<html><body>Example snippet in plain text</body></html>" in page.content
+
+
+async def test_a_shop_description_does_not_make_an_empty_page_readable() -> None:
+    url = "https://shop.ua/empty"
+    html = (
+        '<!doctype html><html><head><script type="application/ld+json">{"@type": "WebPage", '
+        '"description": "Інтернет-магазин. Доставка."}</script></head>'
+        '<body><div id="app"></div></body></html>'
+    )
+    page = await service(FixtureFetchClient({url: html})).open(PageRequest(url=url))
+    assert not page.ok
+    assert page.error == "page_has_no_text"

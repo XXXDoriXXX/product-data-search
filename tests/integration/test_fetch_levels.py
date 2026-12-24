@@ -271,3 +271,23 @@ async def test_render_guarded_reuses_already_fetched_document_html(server: str) 
     assert rendered.ok, rendered.error
     assert "RB38T600FSA/UA" in rendered.body
     assert first.final_url not in seen_urls
+
+
+@pytest.mark.skipif(not _chromium_installed(), reason="Patchright Chromium is not installed")
+@pytest.mark.parametrize("content_type", ["text/html", "text/html; charset=windows-1251"])
+async def test_render_guarded_keeps_the_letters_of_a_windows_1251_page(content_type: str) -> None:
+    page = FetchResult(
+        url="http://public.test/",
+        final_url="http://public.test/",
+        status=200,
+        body='<html><head><meta charset="windows-1251"><title>Чайник</title></head><body></body></html>',
+        content_type=content_type,
+        level=1,
+        fetched_at=datetime.now(UTC),
+    )
+    browser = PatchrightFetcher()
+    try:
+        rendered = await browser.render_guarded(page, DIRECT, 20)
+    finally:
+        await browser.close()
+    assert "<title>Чайник</title>" in rendered.body
