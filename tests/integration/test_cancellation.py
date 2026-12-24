@@ -1,5 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from typing import Any
 
 import fakeredis
 import httpx
@@ -11,7 +13,7 @@ from tests.local_server import local_server
 from pds.api.disconnect import ClientGone, while_connected
 from pds.domain import FetchRequest, FetchResult
 from pds.fetch.base import ProxySession
-from pds.fetch.levels import CurlCffiFetcher
+from pds.fetch.levels import CurlCffiFetcher, PatchrightFetcher
 from pds.fetch.queue import JOBS_KEY, QueueFetchClient
 from pds.fetch.state import RedisRateLimiter
 from pds.fetch.worker import FetchWorker
@@ -120,3 +122,38 @@ async def test_pictures_are_not_returned_as_text() -> None:
         )
     assert result.error == "not_a_text_page"
     assert result.body == ""
+
+
+class SlowBrowser:
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+async def test_cancelling_while_the_browser_starts_still_closes_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fetcher, browser, starting = PatchrightFetcher(), SlowBrowser(), asyncio.Event()
+
+    async def launch() -> Any:
+        starting.set()
+        await asyncio.sleep(0.1)
+        return browser
+
+    monkeypatch.setattr(fetcher, "_launch_guarded", launch)
+    page = FetchResult(
+        url="https://shop.ua",
+        final_url="https://shop.ua",
+        status=200,
+        body="",
+        level=1,
+        fetched_at=datetime.now(UTC),
+    )
+    render = asyncio.create_task(fetcher.render_guarded(page, ProxySession("direct"), 5))
+    await starting.wait()
+    render.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await render
+    assert browser.closed

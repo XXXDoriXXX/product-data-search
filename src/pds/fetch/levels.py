@@ -2,6 +2,7 @@ import asyncio
 import base64
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote, urljoin, urlsplit
@@ -53,7 +54,7 @@ async def _loaded(
     if request.binary:
         body = base64.b64encode(content).decode("ascii")
     elif content.startswith(PDF_MAGIC):
-        body = await asyncio.to_thread(pdf_text, content)
+        body = await pdf_text(content)
         error = None if body else "pdf_without_text"
     elif b"\x00" in content[:BINARY_PROBE_BYTES] and not content.startswith(UTF16_MARKS):
         body, error = "", "not_a_text_page"
@@ -236,8 +237,11 @@ class BrowserFetcher(ABC):
     async def _ensure_browser(self) -> Any:
         async with self._lock:
             if self._browser is None or not self._browser.is_connected():
-                self._browser = await self._launch()
+                await _finished(self._start())
         return self._browser
+
+    async def _start(self) -> None:
+        self._browser = await self._launch()
 
     async def fetch(
         self,
@@ -254,7 +258,7 @@ class BrowserFetcher(ABC):
         context_args: dict[str, Any] = {"locale": "uk-UA", "timezone_id": "Europe/Kyiv"}
         if proxy.url:
             context_args["proxy"] = _playwright_proxy(proxy.url)
-        context = await browser.new_context(**context_args)
+        context = await _finished(browser.new_context(**context_args), _close_browser)
         captured: list[dict[str, Any]] = []
         pending: list[asyncio.Task[None]] = []
         try:
@@ -331,6 +335,19 @@ def _playwright_proxy(url: str) -> dict[str, str]:
     return proxy
 
 
+async def _finished[T](
+    work: Coroutine[Any, Any, T], discard: Callable[[T], Awaitable[None]] | None = None
+) -> T:
+    task = asyncio.ensure_future(work)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.wait({task})
+        if discard is not None and not task.cancelled() and task.exception() is None:
+            await discard(task.result())
+        raise
+
+
 async def _close_browser(browser: Any) -> None:
     try:
         async with asyncio.timeout(BROWSER_CLOSE_S):
@@ -389,8 +406,11 @@ class PatchrightFetcher(BrowserFetcher):
 
         async with self._playwright_lock:
             if self._playwright is None:
-                self._playwright = await async_playwright().start()
+                await _finished(self._start_playwright(async_playwright()))
         return self._playwright.chromium
+
+    async def _start_playwright(self, playwright: Any) -> None:
+        self._playwright = await playwright.start()
 
     async def _launch_guarded(self) -> Any:
         return await (await self._chromium()).launch(
@@ -408,7 +428,7 @@ class PatchrightFetcher(BrowserFetcher):
             await self._serve_guarded(route, proxy, timeout_s)
 
         try:
-            browser = await self._launch_guarded()
+            browser = await _finished(self._launch_guarded(), _close_browser)
         except Exception as exc:
             return _result(request, self.level, started, error=f"launch_failed: {exc}")
         try:

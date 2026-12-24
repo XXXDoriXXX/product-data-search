@@ -1,4 +1,5 @@
 import io
+import time
 
 import fakeredis
 import pytest
@@ -10,7 +11,7 @@ from tests.unit.test_pages import service
 from pds.domain import FetchRequest
 from pds.extract.markdown import page_markdown
 from pds.extract.pdf import pdf_text
-from pds.extract.structured import parse_html, visible_text
+from pds.extract.structured import drop_boilerplate, parse_html, visible_text
 from pds.extract.values import image_address
 from pds.fetch.blocking import script_check
 from pds.mocks import FixtureFetchClient
@@ -60,9 +61,24 @@ def test_a_product_inside_the_header_or_a_form_is_kept_and_the_menu_is_not() -> 
     assert "1 299 грн" in visible_text(tree)
 
 
-def test_pdf_text_is_read_and_a_broken_pdf_gives_nothing() -> None:
-    assert "Power 2400 W" in pdf_text(pdf_with("Power 2400 W"))
-    assert pdf_text(b"%PDF-1.7 broken") == ""
+async def test_pdf_text_is_read_and_a_broken_pdf_gives_nothing() -> None:
+    assert "Power 2400 W" in await pdf_text(pdf_with("Power 2400 W"))
+    assert await pdf_text(b"%PDF-1.7 broken") == ""
+
+
+async def test_a_pdf_that_takes_too_long_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("pds.extract.pdf.MAX_PDF_SECONDS", 0.01)
+    assert await pdf_text(pdf_with("Power 2400 W")) == ""
+
+
+def test_thousands_of_nested_headings_are_read_quickly() -> None:
+    nested = "<html><body><header>" + "<h1><div>" * 100 + "Чайник" + "<h1>a</h1>" * 20000
+    tree = parse_html(nested)
+    assert tree is not None
+    started = time.monotonic()
+    drop_boilerplate(tree, ("header",))
+    assert time.monotonic() - started < 2
+    assert "Чайник" in tree.text_content()
 
 
 @pytest.mark.parametrize(

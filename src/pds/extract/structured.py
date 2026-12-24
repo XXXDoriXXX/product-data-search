@@ -299,12 +299,14 @@ def page_title(tree: HtmlElement) -> str | None:
 
 
 def drop_boilerplate(tree: HtmlElement, tags: Iterable[str]) -> None:
-    content = {
-        ancestor
-        for heading in tree.xpath("//h1|//main")
-        for ancestor in heading.iterancestors()
-        if len(" ".join(heading.text_content().split())) > 0
-    }
+    content: set[HtmlElement] = set()
+    for text in tree.xpath("//text()[normalize-space()][ancestor::h1 or ancestor::main]"):
+        inside = text.getparent()
+        if text.is_tail:
+            inside = inside.getparent()
+        while inside is not None and inside not in content:
+            content.add(inside)
+            inside = inside.getparent()
     for tag in tags:
         for element in tree.xpath(f"//{tag}"):
             if element not in content:
