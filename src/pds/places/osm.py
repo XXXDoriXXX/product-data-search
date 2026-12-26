@@ -152,6 +152,9 @@ class OpenStreetMap:
                 failure = exc
         raise failure
 
+    async def city(self, name: str, country: str) -> Area | None:
+        return await self._local.city(name, country)
+
     async def in_area(self, query: str, area: Area, country: str, language: str) -> list[Place]:
         wanted = self._catalog.matching(query)
         if await self._local.covers(country):

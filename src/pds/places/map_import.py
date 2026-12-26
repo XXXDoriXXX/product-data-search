@@ -16,6 +16,7 @@ from pds.config import get_settings
 from pds.db.models import MapPlace
 from pds.db.session import Database
 from pds.observability import configure_logging, get_logger
+from pds.places.local_map import SETTLEMENT_RADIUS_KM
 from pds.places.osm import PLACE_KEYS
 
 log = get_logger(__name__)
@@ -54,12 +55,16 @@ def read_places(path: Path) -> Iterator[dict[str, Any]]:
     named = (
         osmium.FileProcessor(str(path), NODE | WAY | RELATION)
         .with_filter(KeyFilter("name"))
-        .with_filter(KeyFilter(*PLACE_KEYS))
+        .with_filter(KeyFilter(*PLACE_KEYS, "place"))
     )
     drawn: list[tuple[str, int, dict[str, str]]] = []
     way_nodes: dict[int, int] = {}
     for item in named:
         tags = {tag.k: tag.v for tag in item.tags}
+        if "place" in tags and (tags["place"] not in SETTLEMENT_RADIUS_KM or not isinstance(item, Node)):
+            del tags["place"]
+            if not tags.keys() & set(PLACE_KEYS):
+                continue
         if isinstance(item, Node):
             yield {"osm_id": f"node/{item.id}", "lat": item.lat, "lng": item.lon, "tags": tags}
         elif isinstance(item, Way) and len(item.nodes):

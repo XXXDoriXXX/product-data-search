@@ -21,8 +21,12 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("country", "osm_id"),
     )
     op.create_index("ix_map_places_position", "map_places", ["country", "lat", "lng"])
+    op.create_index(
+        "ix_map_places_settlements", "map_places", ["country"], postgresql_where=sa.text("tags ? 'place'")
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ix_map_places_settlements", table_name="map_places")
     op.drop_index("ix_map_places_position", table_name="map_places")
     op.drop_table("map_places")

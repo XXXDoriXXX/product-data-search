@@ -223,6 +223,24 @@ async def test_own_map_copy_answers_without_the_public_server(db: Database, tmp_
     assert asked == ["geo.test"]
 
 
+async def test_a_busy_geocoder_is_replaced_by_the_own_map(db: Database, tmp_path: Path) -> None:
+    path = tmp_path / "towns.osm.pbf"
+    with osmium.SimpleWriter(str(path)) as writer:
+        towns = [("village", 40.0, "9"), ("town", 49.0, "5 000"), ("suburb", 45.0, "99999")]
+        for number, (kind, lat, people) in enumerate(towns, 1):
+            tags = {"name": "Чемерівці", "place": kind, "population": people}
+            writer.add_node(Node(id=number, location=(26.35, lat), tags=tags))
+        writer.add_node(
+            Node(id=9, location=(26.35, 49.0), tags={"name": "Веста", "amenity": "cafe", "cuisine": "pizza"})
+        )
+    assert await store(db, "UA", path) == 3
+    web = web_search(db, StubSearch("stub", list))
+    answer = await service(db, web, lambda _: httpx.Response(429)).search(PIZZA)
+    assert [(p.name, p.city) for p in answer.places] == [("Веста", "Чемерівці")]
+    assert answer.partial
+    assert "geocoder" in answer.errors
+
+
 async def test_a_broken_download_does_not_replace_a_good_map(db: Database, tmp_path: Path) -> None:
     write_map(tmp_path / "full.osm.pbf", [f"Веста {i}" for i in range(9)])
     write_map(tmp_path / "short.osm.pbf", ["Веста"])

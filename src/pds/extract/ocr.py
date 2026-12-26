@@ -6,6 +6,7 @@ from itertools import pairwise
 from statistics import median
 from typing import NamedTuple
 
+from pds.extract.image_size import pixels
 from pds.observability import get_logger
 
 log = get_logger(__name__)
@@ -13,6 +14,7 @@ log = get_logger(__name__)
 IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"RIFF")
 MIN_IMAGE_BYTES = 20_000
 MAX_IMAGE_BYTES = 15_000_000
+MAX_PIXELS = 40_000_000
 MAX_SECONDS = 20.0
 MAX_READERS = 2
 ONE_COLUMN_OF_LINES = "4"
@@ -67,6 +69,10 @@ async def image_text(content: bytes, languages: str) -> str:
         log.warning("tesseract_is_not_installed")
         return ""
     if not MIN_IMAGE_BYTES <= len(content) <= MAX_IMAGE_BYTES:
+        return ""
+    size = pixels(content)
+    if size is None or size > MAX_PIXELS:
+        log.info("image_size_refused", pixels=size)
         return ""
     async with _readers:
         reader = await asyncio.create_subprocess_exec(

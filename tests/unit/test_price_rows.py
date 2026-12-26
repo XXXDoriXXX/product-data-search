@@ -1,3 +1,4 @@
+import time
 from decimal import Decimal
 
 import pytest
@@ -125,3 +126,35 @@ def test_recognized_menu_text_keeps_columns_apart() -> None:
 )
 def test_plain_text_price_list_needs_several_lines(text: str, expected: int) -> None:
     assert len(document_prices(text, "document")) == expected
+
+
+def test_a_heading_with_the_look_of_a_name_is_not_a_section() -> None:
+    rows = rows_of(
+        """<h2 class="s">Кава</h2><div><h3>Лате</h3><p>молоко</p><b>65 грн</b></div>
+        <div><h3>Сезонний напій</h3><p>запитайте</p></div><div><h3>Раф</h3><p>ваніль</p><b>75 грн</b></div>"""
+    )
+    assert {row.name: row.section for row in rows} == {"Лате": "Кава", "Раф": "Кава"}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<p>" + "1 " * 100_000 + "</p>",
+        ("<p>" + "а - " * 54 + "</p>") * 8_000,
+        "<h3>Лате</h3>" * 20_000 + "<p>Кава – 65 грн</p>" * 10_000,
+        "<table>" + ("<tr>" + "<td>1</td>" * 2_000 + "</tr>") * 60 + "</table>",
+        "<div>" + "<i>5 грн</i>" * 30_000 + "</div>",
+    ],
+    ids=["long text", "dashes", "many headings", "wide table", "many prices"],
+)
+def test_a_hostile_page_cannot_hold_the_reader(body: str) -> None:
+    started = time.monotonic()
+    rows_of(body)
+    assert time.monotonic() - started < 8
+
+
+def test_a_hostile_document_cannot_hold_the_reader() -> None:
+    started = time.monotonic()
+    document_prices("111 " * 2_000_000, "document")
+    document_prices(("111 " * 499 + "\n") * 5_000, "document")
+    assert time.monotonic() - started < 8

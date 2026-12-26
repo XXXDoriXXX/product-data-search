@@ -1,14 +1,16 @@
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 
 from pds.db.models import MapPlace
 from pds.db.session import Database
 from pds.places.categories import Category
-from pds.places.geo import Box
+from pds.places.geo import Area, Box
 
 MAX_PLACES = 2000
+SETTLEMENT_RADIUS_KM = {"city": 10.0, "town": 5.0, "village": 3.0, "hamlet": 2.0}
+NAME_TAGS = ("name", "name:uk", "name:en", "name:pl", "name:ru")
 
 
 def _in_box(box: Box) -> ColumnElement[bool]:
@@ -32,6 +34,11 @@ def _element(place: MapPlace) -> dict[str, Any]:
     return {"type": kind, "id": number, "lat": place.lat, "lon": place.lng, "tags": place.tags}
 
 
+def _population(place: MapPlace) -> int:
+    written = "".join(filter(str.isascii, filter(str.isdigit, place.tags.get("population", ""))))
+    return int(written[:9] or 0)
+
+
 class LocalMap:
     def __init__(self, db: Database) -> None:
         self._db = db
@@ -40,6 +47,25 @@ class LocalMap:
         async with self._db.session() as session:
             found = await session.execute(select(MapPlace.osm_id).where(MapPlace.country == country).limit(1))
         return found.first() is not None
+
+    async def city(self, name: str, country: str) -> Area | None:
+        named = or_(*(func.lower(MapPlace.tags[tag].astext) == name.strip().lower() for tag in NAME_TAGS))
+        statement = select(MapPlace).where(
+            MapPlace.country == country.upper(), MapPlace.tags.has_key("place"), named
+        )
+        async with self._db.session() as session:
+            found = (await session.execute(statement)).scalars().all()
+        towns = [place for place in found if place.tags["place"] in SETTLEMENT_RADIUS_KM]
+        if not towns:
+            return None
+        main = max(towns, key=lambda place: (SETTLEMENT_RADIUS_KM[place.tags["place"]], _population(place)))
+        return Area(
+            lat=main.lat,
+            lng=main.lng,
+            radius_km=SETTLEMENT_RADIUS_KM[main.tags["place"]],
+            name=main.tags["name"],
+            names=list(dict.fromkeys(main.tags[tag] for tag in NAME_TAGS if tag in main.tags)),
+        )
 
     async def elements(
         self,
@@ -56,7 +82,11 @@ class LocalMap:
         places = and_(_in_box(box), or_(*choices))
         if related and related_box:
             places = or_(places, and_(_in_box(related_box), or_(*map(_described_by, related))))
-        statement = select(MapPlace).where(MapPlace.country == country, places).limit(MAX_PLACES)
+        statement = (
+            select(MapPlace)
+            .where(MapPlace.country == country, ~MapPlace.tags.has_key("place"), places)
+            .limit(MAX_PLACES)
+        )
         async with self._db.session() as session:
             found = (await session.execute(statement)).scalars().all()
         return {"elements": [_element(place) for place in found]}

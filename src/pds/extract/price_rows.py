@@ -1,3 +1,4 @@
+import math
 import re
 import time
 from collections.abc import Iterator
@@ -8,6 +9,7 @@ from typing import Any, NamedTuple
 from lxml.html import HtmlElement
 
 from pds.extract.price_text import (
+    MAX_LINE_CHARS,
     PriceRow,
     PriceValue,
     clean_name,
@@ -47,11 +49,13 @@ CALL_TO_ACTION_RE = re.compile(
     re.I,
 )
 MAX_PRICE_CHARS = 45
-MAX_LINE_CHARS = 220
 MAX_CARD_PIECES = 60
 MAX_CLIMB = 8
 MAX_SAME_NAME = 3
 MAX_ROWS = 3000
+MAX_PIECES = 40_000
+MAX_COLUMNS = 20
+MAX_MENU_DEPTH = 10
 TIME_LIMIT_S = 4.0
 
 
@@ -67,9 +71,24 @@ class Piece:
 class Page:
     pieces: list[Piece] = field(default_factory=list)
     spans: dict[HtmlElement, tuple[int, int]] = field(default_factory=dict)
+    deadline: float = math.inf
+    complete: bool = True
+
+    def out_of_time(self) -> bool:
+        if len(self.pieces) >= MAX_PIECES or time.monotonic() > self.deadline:
+            self.complete = False
+        return not self.complete
 
 
 Look = tuple[str, str | None]
+
+
+class Heading(NamedTuple):
+    name: str
+    look: Look
+
+
+HeadingsAbove = tuple[Heading | None, Heading | None]
 
 
 class PriceList(NamedTuple):
@@ -103,13 +122,12 @@ def _whole_price(element: HtmlElement) -> PriceValue | None:
 
 
 def _read(element: HtmlElement, page: Page, old: bool) -> None:
-    if not isinstance(element.tag, str) or element.tag in SKIPPED_TAGS:
+    if not isinstance(element.tag, str) or element.tag in SKIPPED_TAGS or page.out_of_time():
         return
     start = len(page.pieces)
     old = old or _is_old(element)
     value = _whole_price(element) if element.tag not in CONTROL_TAGS or not len(element) else None
-    has_old_part = next(element.iterdescendants(*OLD_TAGS), None) is not None
-    if value is not None and not has_old_part:
+    if value is not None and next(element.iterdescendants(*OLD_TAGS), None) is None:
         page.pieces.append(Piece(_plain(element, MAX_PRICE_CHARS) or "", element, value, old))
     elif not old:
         _add_text(element.text, element, page)
@@ -187,13 +205,27 @@ def _look(element: HtmlElement) -> Look:
     return str(element.tag), element.get("class")
 
 
-def _section(page: Page, before: int, names: set[str], name_look: Look | None = None) -> str | None:
-    for piece in reversed(page.pieces[:before]):
-        if piece.element.tag not in HEADINGS or _look(piece.element) == name_look:
+def _headings_above(page: Page, names: set[str]) -> list[HeadingsAbove]:
+    above: list[HeadingsAbove] = []
+    last: Heading | None = None
+    last_of_other_look: Heading | None = None
+    for piece in page.pieces:
+        above.append((last, last_of_other_look))
+        if piece.element.tag not in HEADINGS or not is_name(piece.text):
             continue
-        if is_name(piece.text) and clean_name(piece.text) not in names:
-            return clean_name(piece.text)
-    return None
+        heading = Heading(clean_name(piece.text), _look(piece.element))
+        if heading.name in names:
+            continue
+        if last is not None and last.look != heading.look:
+            last_of_other_look = last
+        last = heading
+    return above
+
+
+def _section(above: HeadingsAbove, name_look: Look | None = None) -> str | None:
+    last, last_of_other_look = above
+    heading = last_of_other_look if last is not None and last.look == name_look else last
+    return heading.name if heading else None
 
 
 class _Found(NamedTuple):
@@ -210,15 +242,16 @@ def _until_next_name(after: list[Piece], card: tuple[int, int], index: int) -> l
     return after[:first_name]
 
 
-def _card_rows(page: Page, deadline: float) -> tuple[list[_Found], bool]:
+def _card_rows(page: Page) -> list[_Found]:
     found: list[_Found] = []
     last_name: dict[tuple[int, int], Piece] = {}
     name_second: dict[tuple[int, int], bool] = {}
     for index, piece in enumerate(page.pieces):
         if piece.price is None or piece.old:
             continue
-        if time.monotonic() > deadline or len(found) >= MAX_ROWS:
-            return found, False
+        if len(found) >= MAX_ROWS or time.monotonic() > page.deadline:
+            page.complete = False
+            break
         card = _card(page, index)
         if card is None:
             continue
@@ -232,7 +265,7 @@ def _card_rows(page: Page, deadline: float) -> tuple[list[_Found], bool]:
         title = clean_name(name.text)
         size = _size(before, _until_next_name(after, card, index), title, piece.price.unit)
         found.append(_Found(_row(title, piece.price, size), index, card, _look(name.element)))
-    return found, True
+    return found
 
 
 def _row(name: str, value: PriceValue, size: str | None, currency: str | None = None) -> PriceRow:
@@ -263,9 +296,12 @@ def _without_shared_names(found: list[_Found]) -> list[_Found]:
 
 
 def _line_rows(page: Page) -> list[_Found]:
-    found = []
+    found: list[_Found] = []
     for index, piece in enumerate(page.pieces):
-        if piece.price is None and len(piece.text) <= MAX_LINE_CHARS:
+        if len(found) >= MAX_ROWS or time.monotonic() > page.deadline:
+            page.complete = False
+            break
+        if piece.price is None:
             row = line_row(piece.text)
             if row is not None:
                 found.append(_Found(row, index, (index, index + 1), _look(piece.element)))
@@ -273,7 +309,7 @@ def _line_rows(page: Page) -> list[_Found]:
 
 
 def _cells(row: HtmlElement) -> list[HtmlElement]:
-    return [cell for cell in row if cell.tag in ("td", "th")]
+    return [cell for cell in row if cell.tag in ("td", "th")][:MAX_COLUMNS]
 
 
 def _cell_name(cell: HtmlElement) -> str | None:
@@ -339,14 +375,16 @@ def _table_rows(table: HtmlElement, currency: str | None) -> list[PriceRow]:
     return rows
 
 
-def _json_ld_items(node: dict[str, Any], section: str | None) -> Iterator[PriceRow]:
+def _json_ld_items(node: dict[str, Any], section: str | None, depth: int = 0) -> Iterator[PriceRow]:
+    if depth > MAX_MENU_DEPTH:
+        return
     kinds = _types(node)
     name = _text_of(node.get("name"))
     if kinds & {"menu", "menusection", "offercatalog"}:
         inside = None if "menu" in kinds else name
         for key in ("hasMenuSection", "hasMenuItem", "itemListElement"):
             for child in _as_list(node.get(key)):
-                yield from _json_ld_items(_dict(child), inside or section)
+                yield from _json_ld_items(_dict(child), inside or section, depth + 1)
         return
     for offer in _as_list(node.get("offers")):
         details = _dict(offer)
@@ -378,40 +416,46 @@ def _distinct(rows: list[PriceRow]) -> list[PriceRow]:
     return list(known.values())
 
 
-def price_rows(tree: HtmlElement) -> PriceList:
-    deadline = time.monotonic() + TIME_LIMIT_S
-    body = tree.find("body") if tree.tag == "html" else tree
-    if body is None:
-        body = tree
-    page = Page()
-    _read(body, page, False)
-    currency = only_currency(piece.text for piece in page.pieces)
-    found, complete = _card_rows(page, deadline)
-    in_tables: list[tuple[int, int, list[PriceRow]]] = []
+def _rows_in_tables(
+    body: HtmlElement, page: Page, currency: str | None
+) -> list[tuple[int, int, list[PriceRow]]]:
+    found: list[tuple[int, int, list[PriceRow]]] = []
     for table in body.iter("table"):
+        if time.monotonic() > page.deadline:
+            page.complete = False
+            break
         if table in page.spans and table.find(".//table") is None:
             rows = _table_rows(table, currency)
             if rows:
-                in_tables.append((*page.spans[table], rows))
-    cards = [
-        item
-        for item in [*_without_shared_names(found), *_line_rows(page)]
-        if not any(start <= item.position < end for start, end, _ in in_tables)
-    ]
-    names = {item.row.name for item in cards}
+                found.append((*page.spans[table], rows))
+    return found
+
+
+def _placed(
+    page: Page, found: list[_Found], in_tables: list[tuple[int, int, list[PriceRow]]]
+) -> list[PriceRow]:
+    inside = {position for start, end, _ in in_tables for position in range(start, end)}
+    cards = [item for item in found if item.position not in inside]
+    above = _headings_above(page, {item.row.name for item in cards})
     placed = [
-        (
-            item.position,
-            item.row.model_copy(update={"section": _section(page, item.position, names, item.name_look)}),
-        )
-        for item in cards
+        (item.position, _under(item.row, _section(above[item.position], item.name_look))) for item in cards
     ]
     for start, _, rows in in_tables:
-        section = _section(page, start, names)
-        placed += [(start, _under(row, row.section or section)) for row in rows]
-    visible = [row for _, row in sorted(placed, key=lambda item: item[0])]
+        placed += [(start, _under(row, row.section or _section(above[start]))) for row in rows]
+    return [row for _, row in sorted(placed, key=lambda item: item[0])]
+
+
+def price_rows(tree: HtmlElement) -> PriceList:
+    body = tree.find("body") if tree.tag == "html" else tree
+    if body is None:
+        body = tree
+    page = Page(deadline=time.monotonic() + TIME_LIMIT_S)
+    _read(body, page, False)
+    currency = only_currency(piece.text for piece in page.pieces)
+    in_tables = _rows_in_tables(body, page, currency)
+    visible = _placed(page, [*_without_shared_names(_card_rows(page)), *_line_rows(page)], in_tables)
     visible = [row if row.currency else row.model_copy(update={"currency": currency}) for row in visible]
     seen = {row.name.lower() for row in visible}
     stated = [row for row in _json_ld_rows(tree) if row.name.lower() not in seen]
     rows = _distinct([*visible, *stated])
-    return PriceList(rows[:MAX_ROWS], complete and len(rows) <= MAX_ROWS)
+    return PriceList(rows[:MAX_ROWS], page.complete and len(rows) <= MAX_ROWS)

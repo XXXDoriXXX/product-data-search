@@ -24,6 +24,7 @@ log = get_logger(__name__)
 
 ANSWER_WITHIN_S = 4.8
 WEB_SEARCH_WITHIN_S = 2.5
+GEOCODER_WITHIN_S = 2.5
 ENOUGH_PLACES = 5
 NEIGHBOURS_KM = 25.0
 POINT_RADIUS_KM = 5.0
@@ -83,7 +84,7 @@ class PlacesService:
         self._redis = redis
         self._catalog = catalog
 
-    async def _area(self, request: PlacesRequest) -> Area | None:
+    async def _area(self, request: PlacesRequest, search: _Search) -> Area | None:
         if request.lat is not None and request.lng is not None:
             return Area(lat=request.lat, lng=request.lng, radius_km=request.radius_km or POINT_RADIUS_KM)
         name = request.city or ""
@@ -91,7 +92,15 @@ class PlacesService:
         cached = await self._redis.get(key)
         if cached is not None:
             return Area.model_validate_json(cached)
-        area = await self._geocoder.city(name, request.country, request.language)
+        try:
+            async with asyncio.timeout(GEOCODER_WITHIN_S):
+                area = await self._geocoder.city(name, request.country, request.language)
+        except (TimeoutError, httpx.HTTPError):
+            roughly = await self._osm.city(name, request.country)
+            if roughly is None:
+                raise
+            search.errors["geocoder"] = "no exact city borders, places near its centre are shown"
+            return roughly
         if area is not None:
             await self._redis.set(key, area.model_dump_json(), ex=CITY_TTL_S)
         return area
@@ -145,7 +154,7 @@ class PlacesService:
 
         async def locate() -> None:
             nonlocal area
-            area = await self._area(request)
+            area = await self._area(request, search)
             if area is None:
                 search.errors[CITY_NOT_FOUND] = "no such city on the map, places are matched by its name only"
 

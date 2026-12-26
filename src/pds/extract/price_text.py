@@ -25,7 +25,7 @@ CURRENCIES = {
 }
 ANY_CURRENCY = "|".join(CURRENCIES.values())
 CURRENCY_RE = re.compile("|".join(f"(?P<{code}>{pattern})" for code, pattern in CURRENCIES.items()), re.I)
-NUMBER = r"\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?(?:,-|\.-)?"
+NUMBER = r"\d{1,3}(?:[ \u00a0\u202f'’]\d{3}){1,3}(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?(?:,-|\.-)?"
 FROM = r"від|вiд|от|from|od|ab|desde|starting at"
 LABEL = r"(?:ціна|цена|вартість|стоимость|cena|price|preis)\s*:?\s*"
 UNIT = r"(?:\s*(?:/|за|per|pro)\s*\.?\s*(?P<unit>\d*\s?[^\W\d_]{1,12}\.?))?"
@@ -50,7 +50,7 @@ SIZE_WORDS_RE = re.compile(
     r"small|medium|large|standard|коротк\w+|довг\w+|krótk\w+|dług\w+)$",
     re.I,
 )
-LINE_START = r"^(?P<name>.*?[^\W\d_].*?)(?:\s*[.…_·]{2,}\s*|\s*[:–—|-]\s*|\s+)"
+LINE_START = r"^(?P<name>.+?)(?:\s*[.…_·]{2,}\s*|\s*[:–—|-]\s*|\s+)"
 LINE_PRICE = rf"(?:(?:{FROM})\s+)?(?:(?:{ANY_CURRENCY})\s*)?(?:{NUMBER})"
 LINE_END = rf"\s*(?:{ANY_CURRENCY})?)$"
 LINE_WITH_RANGE_RE = re.compile(rf"{LINE_START}(?P<price>{LINE_PRICE}\s*[-–—]\s*(?:{NUMBER}){LINE_END}", re.I)
@@ -61,6 +61,7 @@ NOT_FOR_SALE_RE = re.compile(
 )
 MAX_PRICE = Decimal(10_000_000)
 MAX_NAME_CHARS = 160
+MAX_LINE_CHARS = 220
 
 
 class PriceRow(BaseModel):
@@ -144,6 +145,8 @@ def _name_and_price(line: str) -> tuple[str, PriceValue] | None:
 
 
 def line_row(line: str, currency_needed: bool = True) -> PriceRow | None:
+    if len(line) > MAX_LINE_CHARS:
+        return None
     found = _name_and_price(" ".join(line.split()))
     if found is None or not is_name(found[0]):
         return None

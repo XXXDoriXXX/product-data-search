@@ -1,7 +1,12 @@
+import struct
+
 import fakeredis
+import pytest
 from tests.unit.test_pages import fake_resolver
 
 from pds.domain import FetchRequest, FetchResult
+from pds.extract import ocr
+from pds.extract.image_size import pixels
 from pds.extract.menu_images import menu_images
 from pds.extract.ocr import text_with_columns
 from pds.extract.structured import parse_html
@@ -100,3 +105,30 @@ def test_recognized_words_far_apart_are_separate_columns() -> None:
         for i, (left, width, conf, text) in enumerate(words)
     ]
     assert text_with_columns("\n".join([head, *table])) == "КАВА ГЛЯСЕ\t65,00"
+
+
+def png(width: int, height: int) -> bytes:
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height) + b"\0" * 30_000
+
+
+def test_image_size_is_read_without_opening_the_image() -> None:
+    jpeg = (
+        b"\xff\xd8\xff\xe0" + struct.pack(">H", 4) + b"\0\0\xff\xc2" + struct.pack(">HBHH", 11, 8, 300, 200)
+    )
+    webp = b"RIFF\0\0\0\0WEBPVP8X" + struct.pack("<II", 10, 0) + b"\x63\0\0\xc7\0\0"
+    assert pixels(png(100, 50)) == 5_000
+    assert pixels(jpeg) == 60_000
+    assert pixels(webp) == 20_000
+    assert pixels(b"\xff\xd8\xff") is None
+    assert pixels(b"RIFF\0\0\0\0WAVE") is None
+
+
+async def test_a_small_file_with_a_huge_picture_is_not_recognized(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def started(*_: object, **__: object) -> None:
+        raise AssertionError("the reader must not start")
+
+    monkeypatch.setattr(ocr.shutil, "which", lambda _: "tesseract")
+    monkeypatch.setattr(ocr.asyncio, "create_subprocess_exec", started)
+    assert await ocr.image_text(png(50_000, 50_000), "eng") == ""
+    with pytest.raises(AssertionError):
+        await ocr.image_text(png(1_000, 1_000), "eng")

@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -307,7 +308,10 @@ class MapPlace(Base):
     lng: Mapped[float] = mapped_column(Float, nullable=False)
     tags: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
 
-    __table_args__ = (Index("ix_map_places_position", "country", "lat", "lng"),)
+    __table_args__ = (
+        Index("ix_map_places_position", "country", "lat", "lng"),
+        Index("ix_map_places_settlements", "country", postgresql_where=text("tags ? 'place'")),
+    )
 
 
 class ProviderUsage(Base):

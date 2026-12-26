@@ -17,7 +17,7 @@ from pds.extract.price_text import (
 
 SURE_PRICE_RE = re.compile(
     rf"(?<![\w.,/])(?:(?:{FROM})\s+)?"
-    rf"(?:\d{{1,3}}(?:[ \u00a0]\d{{3}})*|\d+)[.,]\d\d(?![\d.])\s*(?:{ANY_CURRENCY})?"
+    rf"(?:\d{{1,3}}(?:[ \u00a0]\d{{3}}){{0,3}}|\d+)[.,]\d\d(?![\d.])\s*(?:{ANY_CURRENCY})?"
     rf"|(?<![\w.,/])(?:(?:{FROM})\s+)?(?:{NUMBER})\s*(?:{ANY_CURRENCY})",
     re.I,
 )
@@ -27,6 +27,8 @@ COLUMN_GAP = "\t"
 EDGE = " |\t"
 MIN_PLAIN_ROWS = 3
 MAX_SECTION_CHARS = 40
+MAX_TEXT_CHARS = 500_000
+MAX_LINE_CHARS = 2000
 
 
 def _nearest(written: str) -> str:
@@ -71,8 +73,8 @@ def _heading(lines: list[str], index: int) -> str | None:
 
 
 def document_prices(text: str, read_from: str, section: str | None = None) -> list[PriceRow]:
-    lines = text.splitlines()
-    exact = SURE_PRICE_RE.search(text) is not None
+    lines = [line for line in text[:MAX_TEXT_CHARS].splitlines() if len(line) <= MAX_LINE_CHARS]
+    exact = any(SURE_PRICE_RE.search(line) for line in lines)
     rows: list[PriceRow] = []
     heading = section
     for index, line in enumerate(lines):
