@@ -390,3 +390,20 @@ async def test_slow_free_engine_leaves_time_for_the_limited_one(
         WebSearchRequest(query="Guy Ritchie")
     )
     assert [r.url for r in answer.results] == [GUY_RITCHIE.url]
+
+
+async def test_late_answer_is_paid_once_and_kept_for_the_next_request(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(web_service, "ANSWER_WITHIN_S", 0.1)
+    monkeypatch.setattr(web_service, "LIMITED_ENGINE_NEEDS_S", 0.05)
+    limited = StubSearch("brightdata", lambda: [GUY_RITCHIE], delay_s=0.4)
+    web = web_search(db, StubSearch("stub", refuse), limited)
+    request = WebSearchRequest(query="новини Львів")
+    answers = await asyncio.gather(web.search(request), web.search(request))
+    assert [answer.partial for answer in answers] == [True, True]
+    await asyncio.sleep(0.5)
+    later = await web.search(request)
+    assert [r.url for r in later.results] == [GUY_RITCHIE.url]
+    assert not later.partial
+    assert len(limited.asked) == 1

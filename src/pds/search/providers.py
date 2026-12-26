@@ -163,20 +163,20 @@ class BrightDataProvider:
     async def search(self, query: str, limit: int = 10, locale: Locale = UKRAINE) -> list[SearchHit]:
         if not self._api_key:
             raise ProviderUnavailable("BRIGHTDATA_API_KEY is not set")
-        page = urlencode({"q": query, "gl": locale.country.lower(), "hl": locale.language.lower()})
+        page = urlencode(
+            {"q": query, "gl": locale.country.lower(), "hl": locale.language.lower(), "brd_json": 1}
+        )
         response = await self._client.post(
             BRIGHTDATA_URL,
             headers={"Authorization": f"Bearer {self._api_key}"},
-            json={
-                "zone": self._zone,
-                "url": f"{GOOGLE_URL}?{page}",
-                "format": "raw",
-                "data_format": "parsed_light",
-            },
+            json={"zone": self._zone, "url": f"{GOOGLE_URL}?{page}", "format": "raw"},
         )
         if response.is_error:
             raise ProviderUnavailable(f"brightdata refused the request: {response.status_code}")
-        return parse_brightdata(response.json())[:limit]
+        hits = parse_brightdata(response.json())[:limit]
+        if not hits:
+            raise ProviderUnavailable("brightdata returned an empty page")
+        return hits
 
 
 def parse_brightdata(payload: dict[str, Any]) -> list[SearchHit]:
@@ -189,7 +189,7 @@ def parse_brightdata(payload: dict[str, Any]) -> list[SearchHit]:
             rank=i + 1,
         )
         for i, item in enumerate(payload.get("organic") or [])
-        if item.get("link")
+        if (item.get("link") or "").startswith("http")
     ]
 
 

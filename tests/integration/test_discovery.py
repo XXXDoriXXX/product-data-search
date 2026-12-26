@@ -264,7 +264,7 @@ async def test_providers_without_keys_are_unavailable() -> None:
 @respx.mock
 async def test_brightdata_reads_google_in_the_asked_language() -> None:
     page = {"link": "https://a.ua/", "title": "Піца", "description": "Меню", "global_rank": 1}
-    answer = httpx.Response(200, json={"organic": [page, {"title": "без адреси"}]})
+    answer = httpx.Response(200, json={"organic": [page, {"title": "без адреси"}, {"link": "/goto?url=x"}]})
     route = respx.post(BRIGHTDATA_URL).mock(return_value=answer)
     [found] = await BrightDataProvider("key", "zone1").search("піца Калуш")
     request = route.calls[0].request
@@ -273,7 +273,7 @@ async def test_brightdata_reads_google_in_the_asked_language() -> None:
     assert request.headers["Authorization"] == "Bearer key"
     assert sent["zone"] == "zone1"
     asked = parse_qs(urlsplit(sent["url"]).query)
-    assert asked == {"q": ["піца Калуш"], "gl": ["ua"], "hl": ["uk"]}
+    assert asked == {"q": ["піца Калуш"], "gl": ["ua"], "hl": ["uk"], "brd_json": ["1"]}
 
 
 @respx.mock
@@ -281,6 +281,13 @@ async def test_brightdata_refusal_is_reported_without_the_key() -> None:
     respx.post(BRIGHTDATA_URL).mock(return_value=httpx.Response(401, text="bad secret-key"))
     with pytest.raises(ProviderUnavailable, match=re.escape("brightdata refused the request: 401")):
         await BrightDataProvider("secret-key", "zone1").search("x")
+
+
+@respx.mock
+async def test_an_empty_brightdata_page_is_a_failure() -> None:
+    respx.post(BRIGHTDATA_URL).mock(return_value=httpx.Response(200, json={"organic": []}))
+    with pytest.raises(ProviderUnavailable):
+        await BrightDataProvider("key", "zone1").search("x")
 
 
 async def test_parallel_requests_never_pass_the_monthly_limit(db: Database) -> None:

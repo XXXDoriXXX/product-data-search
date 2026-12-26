@@ -21,7 +21,7 @@ from pds.search.urls import dedupe_key
 log = get_logger(__name__)
 
 ANSWER_WITHIN_S = 2.9
-LIMITED_ENGINE_NEEDS_S = 1.4
+LIMITED_ENGINE_NEEDS_S = 2.2
 ENOUGH_OWN_PLACES = 5
 DIRECTORY_WITHIN_S = 1.0
 CACHE_TTL_S = 6 * 3600
@@ -85,6 +85,10 @@ def by_topic(hits: list[SearchHit], query: str) -> tuple[list[SearchHit], bool]:
     return sorted(related, key=lambda hit: -share[id(hit)]), on_topic
 
 
+def cache_key(query: str, locale: Locale) -> str:
+    return "websearch:" + hashlib.sha256(f"{locale.tag}:{query}".encode()).hexdigest()
+
+
 def without_repeats(hits: list[SearchHit]) -> list[SearchHit]:
     return list({dedupe_key(hit.url): hit for hit in reversed(hits)}.values())[::-1]
 
@@ -101,6 +105,7 @@ class WebSearchService:
         self._providers = providers
         self._budget = budget
         self._redis = redis
+        self._running: dict[str, asyncio.Task[tuple[list[SearchHit], bool]]] = {}
 
     async def _ask(
         self, provider: LocalSearchProvider, query: str, locale: Locale
@@ -123,18 +128,41 @@ class WebSearchService:
         related, on_topic = by_topic(hits, query)
         return without_repeats(related), on_topic
 
+    async def _keep(self, key: str, found: list[SearchHit]) -> None:
+        answer = HITS.dump_json(found)
+        await self._redis.set(key, answer, ex=CACHE_TTL_S)
+        await self._redis.set(f"old:{key}", answer, ex=OLD_ANSWER_TTL_S)
+
+    async def _ask_to_the_end(
+        self, provider: LocalSearchProvider, query: str, locale: Locale
+    ) -> tuple[list[SearchHit], bool]:
+        key = cache_key(query, locale)
+
+        async def ask() -> tuple[list[SearchHit], bool]:
+            found, on_topic = await self._ask(provider, query, locale)
+            await self._keep(key, found)
+            return found, on_topic
+
+        def finished(task: asyncio.Task[tuple[list[SearchHit], bool]]) -> None:
+            del self._running[key]
+            if not task.cancelled() and (failure := task.exception()):
+                log.info("limited_engine_failed", engine=provider.name, error=str(failure))
+
+        if key not in self._running:
+            self._running[key] = asyncio.create_task(ask())
+            self._running[key].add_done_callback(finished)
+        return await asyncio.shield(self._running[key])
+
     async def hits(
         self, query: str, locale: Locale, within_s: float, spend_limited: bool = True
     ) -> tuple[list[SearchHit], dict[str, str]]:
-        key = "websearch:" + hashlib.sha256(f"{locale.tag}:{query}".encode()).hexdigest()
+        key = cache_key(query, locale)
         cached = await self._redis.get(key)
         if cached is not None:
             return HITS.validate_json(cached), {}
         found, errors = await self._first_answer(query, locale, within_s, spend_limited)
         if found and not errors:
-            answer = HITS.dump_json(found)
-            await self._redis.set(key, answer, ex=CACHE_TTL_S)
-            await self._redis.set(f"old:{key}", answer, ex=OLD_ANSWER_TTL_S)
+            await self._keep(key, found)
         elif errors and (old := await self._redis.get(f"old:{key}")) is not None:
             return HITS.validate_json(old), errors
         return found, errors
@@ -145,14 +173,19 @@ class WebSearchService:
         deadline = time.monotonic() + within_s
         errors: dict[str, str] = {}
         weak: list[SearchHit] = []
-        limited = {p.name for p in self._providers if p.available and self._budget.counts_attempts(p.name)}
+        limited = {
+            p.name
+            for p in self._providers
+            if p.available and self._budget.counts_attempts(p.name) and await self._budget.allows(p.name, 0)
+        }
         for provider in self._providers:
             if not provider.available or (provider.name in limited and not spend_limited):
                 continue
             keep_s = LIMITED_ENGINE_NEEDS_S if limited - {provider.name} and spend_limited else 0
             try:
                 async with asyncio.timeout(deadline - keep_s - time.monotonic()):
-                    found, on_topic = await self._ask(provider, query, locale)
+                    ask = self._ask_to_the_end if provider.name in limited else self._ask
+                    found, on_topic = await ask(provider, query, locale)
             except TimeoutError:
                 errors[provider.name] = "timeout"
             except (ProviderUnavailable, httpx.HTTPError, ValueError) as exc:
