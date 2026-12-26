@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import tempfile
 from collections.abc import Iterator
+from functools import partial
 from itertools import batched
 from pathlib import Path
 from typing import Any, cast
@@ -10,14 +11,17 @@ import httpx
 import osmium
 from osmium.filter import IdFilter, KeyFilter
 from osmium.osm import NODE, RELATION, WAY, Node, Relation, Way
-from sqlalchemy import CursorResult, delete, insert
+from sqlalchemy import CursorResult, delete, func, insert, select
 
 from pds.config import get_settings
 from pds.db.models import MapPlace
 from pds.db.session import Database
 from pds.observability import configure_logging, get_logger
+from pds.places import overture
+from pds.places.categories import get_category_catalog
+from pds.places.geo import Box
 from pds.places.local_map import SETTLEMENT_RADIUS_KM
-from pds.places.osm import PLACE_KEYS
+from pds.places.osm import PLACE_KEYS, SOURCE
 
 log = get_logger(__name__)
 
@@ -66,7 +70,7 @@ def read_places(path: Path) -> Iterator[dict[str, Any]]:
             if not tags.keys() & set(PLACE_KEYS):
                 continue
         if isinstance(item, Node):
-            yield {"osm_id": f"node/{item.id}", "lat": item.lat, "lng": item.lon, "tags": tags}
+            yield {"place_id": f"node/{item.id}", "lat": item.lat, "lng": item.lon, "tags": tags}
         elif isinstance(item, Way) and len(item.nodes):
             way_nodes[item.id] = item.nodes[0].ref
             drawn.append((f"way/{item.id}", item.id, tags))
@@ -76,37 +80,70 @@ def read_places(path: Path) -> Iterator[dict[str, Any]]:
                 drawn.append((f"relation/{item.id}", outline, tags))
     way_nodes |= _first_nodes(path, {way for _, way, _ in drawn if way not in way_nodes})
     positions = _positions(path, set(way_nodes.values()))
-    for osm_id, way, tags in drawn:
+    for place_id, way, tags in drawn:
         position = positions.get(way_nodes.get(way, 0))
         if position is not None:
-            yield {"osm_id": osm_id, "lat": position[0], "lng": position[1], "tags": tags}
+            yield {"place_id": place_id, "lat": position[0], "lng": position[1], "tags": tags}
 
 
-async def store(db: Database, country: str, path: Path) -> int:
-    batches = batched(read_places(path), BATCH_SIZE)
+async def store(db: Database, country: str, source: str, places: Iterator[dict[str, Any]]) -> int:
+    batches = batched(places, BATCH_SIZE)
     stored = 0
     async with db.session() as session:
-        removed = await session.execute(delete(MapPlace).where(MapPlace.country == country))
+        removed = await session.execute(
+            delete(MapPlace).where(MapPlace.country == country, MapPlace.source == source)
+        )
         while batch := await asyncio.to_thread(next, batches, None):
-            await session.execute(insert(MapPlace), [{"country": country, **place} for place in batch])
+            await session.execute(
+                insert(MapPlace),
+                [{"country": country, "source": source, **place} for place in batch],
+            )
             stored += len(batch)
         before = cast(CursorResult[Any], removed).rowcount
         if stored < max(before * SMALLEST_SHARE_OF_OLD, 1):
-            raise ValueError(f"the new {country} map has {stored} places instead of {before}")
+            raise ValueError(f"the new {country} {source} map has {stored} places instead of {before}")
     return stored
+
+
+async def _from_osm(db: Database, country: str, url: str) -> int:
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "map.osm.pbf"
+        await download(url, path)
+        return await store(db, country, SOURCE, read_places(path))
+
+
+async def _bounds(db: Database, country: str) -> Box:
+    edges = (func.min(MapPlace.lat), func.min(MapPlace.lng), func.max(MapPlace.lat), func.max(MapPlace.lng))
+    async with db.session() as session:
+        found = await session.execute(
+            select(*edges).where(MapPlace.country == country, MapPlace.source == SOURCE)
+        )
+    south, west, north, east = found.one()
+    if south is None:
+        raise ValueError(f"no OpenStreetMap places of {country} to take its bounds from")
+    return south, west, north, east
+
+
+async def _from_overture(db: Database, country: str) -> int:
+    kinds = overture.get_kinds(get_settings().data_dir / "overture_kinds.yaml", get_category_catalog())
+    async with httpx.AsyncClient(timeout=DOWNLOAD_TIMEOUT_S, headers={"User-Agent": USER_AGENT}) as client:
+        files = await overture.newest_release(client)
+    places = overture.read_places(files, country, await _bounds(db, country), kinds)
+    return await store(db, country, overture.SOURCE, places)
 
 
 async def refresh(db: Database, downloads: dict[str, str]) -> bool:
     complete = True
     for country, url in downloads.items():
-        try:
-            with tempfile.TemporaryDirectory() as directory:
-                path = Path(directory) / "map.osm.pbf"
-                await download(url, path)
-                log.info("places_map_updated", country=country, places=await store(db, country, path))
-        except Exception:
-            log.exception("places_map_failed", country=country)
-            complete = False
+        for source, load in (
+            (SOURCE, partial(_from_osm, db, country, url)),
+            (overture.SOURCE, partial(_from_overture, db, country)),
+        ):
+            try:
+                log.info("places_map_updated", country=country, source=source, places=await load())
+            except Exception:
+                log.exception("places_map_failed", country=country, source=source)
+                complete = False
     return complete
 
 

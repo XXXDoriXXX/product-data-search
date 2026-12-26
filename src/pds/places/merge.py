@@ -1,4 +1,5 @@
 import re
+from collections import defaultdict
 from collections.abc import Iterable
 from urllib.parse import quote_plus
 
@@ -8,6 +9,7 @@ from pds.places.words import mentions, words
 
 SAME_PLACE_KM = 0.3
 PHONE_DIGITS = 9
+SOCIAL_SITES = ("instagram", "facebook")
 MERGED_FIELDS = tuple(
     name for name in Place.model_fields if name not in ("name", "source", "source_urls", "matches_query")
 )
@@ -32,7 +34,7 @@ def is_same(a: Place, b: Place, generic: frozenset[str]) -> bool:
     distance = _distance(a, b)
     if distance is not None and distance > SAME_PLACE_KM:
         return False
-    if any(getattr(a, site) and getattr(a, site) == getattr(b, site) for site in ("instagram", "facebook")):
+    if any(getattr(a, site) and getattr(a, site) == getattr(b, site) for site in SOCIAL_SITES):
         return True
     if _phone_key(a) is not None and _phone_key(a) == _phone_key(b):
         return True
@@ -42,26 +44,39 @@ def is_same(a: Place, b: Place, generic: frozenset[str]) -> bool:
     return distance is not None and words(a.name) == words(b.name)
 
 
+def _keys(place: Place, generic: frozenset[str]) -> list[tuple[str, str | frozenset[str] | None]]:
+    sites = [(site, getattr(place, site)) for site in SOCIAL_SITES]
+    name = _own_words(place.name, generic) or frozenset(words(place.name))
+    return [key for key in [*sites, ("phone", _phone_key(place)), ("name", name)] if key[1]]
+
+
+def _joined(known: Place, place: Place) -> Place:
+    missing = {
+        field: getattr(place, field)
+        for field in MERGED_FIELDS
+        if getattr(known, field) is None and getattr(place, field) is not None
+    }
+    return known.model_copy(
+        update={
+            **missing,
+            "matches_query": known.matches_query or place.matches_query,
+            "source_urls": list(dict.fromkeys([*known.source_urls, *place.source_urls])),
+        }
+    )
+
+
 def merge(places: Iterable[Place], generic: frozenset[str]) -> list[Place]:
     merged: list[Place] = []
+    alike: defaultdict[tuple[str, str | frozenset[str] | None], set[int]] = defaultdict(set)
     for place in places:
-        index = next((i for i, known in enumerate(merged) if is_same(known, place, generic)), None)
-        if index is None:
+        candidates = sorted({i for key in _keys(place, generic) for i in alike[key]})
+        index = next((i for i in candidates if is_same(merged[i], place, generic)), len(merged))
+        if index == len(merged):
             merged.append(place)
-            continue
-        known = merged[index]
-        missing = {
-            field: getattr(place, field)
-            for field in MERGED_FIELDS
-            if getattr(known, field) is None and getattr(place, field) is not None
-        }
-        merged[index] = known.model_copy(
-            update={
-                **missing,
-                "matches_query": known.matches_query or place.matches_query,
-                "source_urls": list(dict.fromkeys([*known.source_urls, *place.source_urls])),
-            }
-        )
+        else:
+            merged[index] = _joined(merged[index], place)
+        for key in _keys(merged[index], generic):
+            alike[key].add(index)
     return merged
 
 

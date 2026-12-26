@@ -6,11 +6,13 @@ from collections.abc import Sequence
 import httpx
 from pydantic import BaseModel, Field, TypeAdapter
 from redis.asyncio import Redis
+from sqlalchemy.exc import SQLAlchemyError
 
 from pds.domain import FetchRequest, FetchResult, SearchHit
 from pds.fetch.base import ProxySession
 from pds.fetch.levels import HttpxFetcher
 from pds.observability import get_logger, record_cost, request_scope
+from pds.places.directory import Directory
 from pds.places.words import mentions, words
 from pds.search.base import Locale, LocalSearchProvider, ProviderUnavailable
 from pds.search.budget import BudgetLedger
@@ -18,8 +20,10 @@ from pds.search.urls import dedupe_key
 
 log = get_logger(__name__)
 
-ANSWER_WITHIN_S = 2.8
+ENGINES_WITHIN_S = 2.4
+DIRECTORY_WITHIN_S = 0.5
 CACHE_TTL_S = 6 * 3600
+OLD_ANSWER_TTL_S = 30 * 24 * 3600
 MAX_RESULTS = 20
 NOTHING = "nothing found"
 WEAK = "only loosely related pages found"
@@ -84,7 +88,14 @@ def without_repeats(hits: list[SearchHit]) -> list[SearchHit]:
 
 
 class WebSearchService:
-    def __init__(self, providers: Sequence[LocalSearchProvider], budget: BudgetLedger, redis: Redis) -> None:
+    def __init__(
+        self,
+        providers: Sequence[LocalSearchProvider],
+        budget: BudgetLedger,
+        redis: Redis,
+        directory: Directory | None = None,
+    ) -> None:
+        self._directory = directory
         self._providers = providers
         self._budget = budget
         self._redis = redis
@@ -103,7 +114,7 @@ class WebSearchService:
         return without_repeats(related), on_topic
 
     async def hits(
-        self, query: str, locale: Locale, within_s: float = ANSWER_WITHIN_S
+        self, query: str, locale: Locale, within_s: float = ENGINES_WITHIN_S
     ) -> tuple[list[SearchHit], dict[str, str]]:
         key = "websearch:" + hashlib.sha256(f"{locale.tag}:{query}".encode()).hexdigest()
         cached = await self._redis.get(key)
@@ -111,7 +122,11 @@ class WebSearchService:
             return HITS.validate_json(cached), {}
         found, errors = await self._first_answer(query, locale, within_s)
         if found and not errors:
-            await self._redis.set(key, HITS.dump_json(found), ex=CACHE_TTL_S)
+            answer = HITS.dump_json(found)
+            await self._redis.set(key, answer, ex=CACHE_TTL_S)
+            await self._redis.set(f"old:{key}", answer, ex=OLD_ANSWER_TTL_S)
+        elif errors and (old := await self._redis.get(f"old:{key}")) is not None:
+            return HITS.validate_json(old), errors
         return found, errors
 
     async def _first_answer(
@@ -138,9 +153,22 @@ class WebSearchService:
         log.info("web_search_unanswered", query=query, errors=errors)
         return weak, errors or {"search": "no search provider is configured"}
 
+    async def _own_places(self, request: WebSearchRequest, locale: Locale) -> list[SearchHit]:
+        if self._directory is None:
+            return []
+        try:
+            async with asyncio.timeout(DIRECTORY_WITHIN_S):
+                return await self._directory.search(request.query, request.max_results, locale)
+        except (TimeoutError, SQLAlchemyError) as exc:
+            log.warning("own_places_failed", error=type(exc).__name__)
+            return []
+
     async def search(self, request: WebSearchRequest) -> WebSearchAnswer:
         with request_scope() as (trace_id, ledger):
-            found, errors = await self.hits(request.query, Locale(request.country, request.language))
+            locale = Locale(request.country, request.language)
+            found, errors = await self.hits(request.query, locale)
+            if errors:
+                found = without_repeats([*await self._own_places(request, locale), *found])
             return WebSearchAnswer(
                 query=request,
                 results=[

@@ -50,9 +50,13 @@ class CategoryCatalog:
     def load(cls, directory: Path) -> "CategoryCatalog":
         raw: dict[str, Any] = json.loads((directory / "place_categories.json").read_text("utf-8"))
         settings: dict[str, Any] = yaml.safe_load((directory / "place_groups.yaml").read_text("utf-8"))
+        raw.update(settings["extra_categories"])
         for category_id, terms in settings["extra_terms"].items():
             raw[category_id]["terms"]["extra"] = terms
         return cls([Category(id=key, **value) for key, value in raw.items()], settings["groups"])
+
+    def by_id(self, category_id: str) -> Category:
+        return self._by_id[category_id]
 
     def matching(self, query: str) -> list[Category]:
         asked = words(query)

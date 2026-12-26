@@ -303,7 +303,8 @@ class MapPlace(Base):
     __tablename__ = "map_places"
 
     country: Mapped[str] = mapped_column(String(2), primary_key=True)
-    osm_id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    place_id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
     lat: Mapped[float] = mapped_column(Float, nullable=False)
     lng: Mapped[float] = mapped_column(Float, nullable=False)
     tags: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)

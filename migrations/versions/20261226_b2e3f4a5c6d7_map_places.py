@@ -14,11 +14,12 @@ def upgrade() -> None:
     op.create_table(
         "map_places",
         sa.Column("country", sa.String(length=2), nullable=False),
-        sa.Column("osm_id", sa.String(length=24), nullable=False),
+        sa.Column("place_id", sa.String(length=48), nullable=False),
+        sa.Column("source", sa.String(length=16), nullable=False),
         sa.Column("lat", sa.Float(), nullable=False),
         sa.Column("lng", sa.Float(), nullable=False),
         sa.Column("tags", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-        sa.PrimaryKeyConstraint("country", "osm_id"),
+        sa.PrimaryKeyConstraint("country", "place_id"),
     )
     op.create_index("ix_map_places_position", "map_places", ["country", "lat", "lng"])
     op.create_index(

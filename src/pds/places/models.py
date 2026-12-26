@@ -50,7 +50,7 @@ class Place(BaseModel):
         default=True,
         description="False for a related place, e.g. a cafe for 'піца', shown when few places match",
     )
-    source: str = Field(description="openstreetmap, google_maps or web")
+    source: str = Field(description="openstreetmap, overture, google_maps or web")
     source_urls: list[str] = Field(default_factory=list)
 
 

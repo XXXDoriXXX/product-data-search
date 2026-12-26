@@ -4,6 +4,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import duckdb
 import fakeredis
 import httpx
 import osmium
@@ -14,13 +15,16 @@ from pds.db.session import Database
 from pds.domain import SearchHit
 from pds.fetch.state import RedisRateLimiter
 from pds.mocks import FixtureFetchClient
-from pds.places.categories import get_category_catalog
+from pds.places.categories import get_category_catalog as catalog
+from pds.places.directory import Directory
 from pds.places.geo import Geocoder
 from pds.places.google import GoogleMaps
 from pds.places.local_map import LocalMap
-from pds.places.map_import import store
+from pds.places.map_import import read_places, store
 from pds.places.models import PlacesRequest
 from pds.places.osm import OpenStreetMap
+from pds.places.overture import get_kinds
+from pds.places.overture import read_places as read_overture
 from pds.search.base import UKRAINE, Locale, ProviderUnavailable
 from pds.search.budget import BudgetLedger, get_providers_config
 from pds.service import places as places_service
@@ -67,8 +71,11 @@ def refuse() -> list[SearchHit]:
     raise ProviderUnavailable("search engines refused to answer")
 
 
-def web_search(db: Database, *providers: StubSearch) -> WebSearchService:
-    return WebSearchService(providers, BudgetLedger(db, get_providers_config()), fakeredis.FakeAsyncRedis())
+def web_search(db: Database, *providers: StubSearch, own: bool = False) -> WebSearchService:
+    redis = fakeredis.FakeAsyncRedis()
+    budget = BudgetLedger(db, get_providers_config())
+    maps = OpenStreetMap([], httpx.AsyncClient(), RedisRateLimiter(redis), catalog(), redis, LocalMap(db))
+    return WebSearchService(providers, budget, redis, Directory(maps) if own else None)
 
 
 def service(
@@ -77,16 +84,16 @@ def service(
     redis = fakeredis.FakeAsyncRedis()
     client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
     limiter = RedisRateLimiter(redis, prefix="maps")
-    catalog = get_category_catalog()
+    known = catalog()
     return PlacesService(
         geocoder=Geocoder("https://geo.test/search", client, limiter),
-        osm=OpenStreetMap(["https://map.test/api"], client, limiter, catalog, redis, LocalMap(db)),
+        osm=OpenStreetMap(["https://map.test/api"], client, limiter, known, redis, LocalMap(db)),
         google=GoogleMaps(None, 0.003, client),
         web=web,
         fetch=FixtureFetchClient(),
         budget=BudgetLedger(db, get_providers_config()),
         redis=redis,
-        catalog=catalog,
+        catalog=known,
     )
 
 
@@ -211,7 +218,7 @@ def write_map(path: Path, names: list[str]) -> None:
 
 async def test_own_map_copy_answers_without_the_public_server(db: Database, tmp_path: Path) -> None:
     write_map(tmp_path / "a.osm.pbf", ["Веста"])
-    assert await store(db, "UA", tmp_path / "a.osm.pbf") == 2
+    assert await store(db, "UA", "openstreetmap", read_places(tmp_path / "a.osm.pbf")) == 2
     asked: list[str] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -233,7 +240,7 @@ async def test_a_busy_geocoder_is_replaced_by_the_own_map(db: Database, tmp_path
         writer.add_node(
             Node(id=9, location=(26.35, 49.0), tags={"name": "Веста", "amenity": "cafe", "cuisine": "pizza"})
         )
-    assert await store(db, "UA", path) == 3
+    assert await store(db, "UA", "openstreetmap", read_places(path)) == 3
     web = web_search(db, StubSearch("stub", list))
     answer = await service(db, web, lambda _: httpx.Response(429)).search(PIZZA)
     assert [(p.name, p.city) for p in answer.places] == [("Веста", "Чемерівці")]
@@ -244,8 +251,105 @@ async def test_a_busy_geocoder_is_replaced_by_the_own_map(db: Database, tmp_path
 async def test_a_broken_download_does_not_replace_a_good_map(db: Database, tmp_path: Path) -> None:
     write_map(tmp_path / "full.osm.pbf", [f"Веста {i}" for i in range(9)])
     write_map(tmp_path / "short.osm.pbf", ["Веста"])
-    await store(db, "UA", tmp_path / "full.osm.pbf")
+    await store(db, "UA", "openstreetmap", read_places(tmp_path / "full.osm.pbf"))
     with pytest.raises(ValueError, match="instead of 10"):
-        await store(db, "UA", tmp_path / "short.osm.pbf")
+        await store(db, "UA", "openstreetmap", read_places(tmp_path / "short.osm.pbf"))
     kept = await LocalMap(db).elements("UA", ["вест"], [], (48.9, 26.3, 49.1, 26.4))
     assert len(json.loads(json.dumps(kept))["elements"]) == 9
+
+
+KALUSH = (48.9, 24.2, 49.1, 24.5)
+OVERTURE_COLUMNS = """
+id varchar, names struct("primary" varchar), confidence double, operating_status varchar,
+taxonomy struct("primary" varchar, hierarchy varchar[], alternates varchar[]), phones varchar[],
+websites varchar[], socials varchar[], bbox struct(xmin double, ymin double),
+addresses struct(freeform varchar, locality varchar, country varchar)[]
+"""
+
+
+def overture_file(path: Path) -> str:
+    rows = [
+        ("Піца Хата", "polish_restaurant", ["restaurant"], ["pizza_restaurant"], "UA", 0.9, None),
+        ("Закрита піцерія", "pizza_restaurant", ["restaurant"], None, "UA", 0.9, "permanently_closed"),
+        ("Сумнівна піца", "pizza_restaurant", ["restaurant"], None, "UA", 0.1, None),
+        ("Pizza Obca", "pizza_restaurant", ["restaurant"], None, "PL", 0.9, None),
+    ]
+    with duckdb.connect() as writer:
+        writer.execute(f"create table places ({OVERTURE_COLUMNS})")
+        for number, (name, kind, above, others, country, confidence, status) in enumerate(rows):
+            values = [
+                str(number),
+                {"primary": name},
+                confidence,
+                status,
+                {"primary": kind, "hierarchy": above, "alternates": others},
+                ["+380501112233"],
+                None,
+                ["https://www.facebook.com/77"],
+                {"xmin": 24.37, "ymin": 49.01},
+                [{"freeform": "вул. Хіміків, 5", "locality": "Калуш", "country": country}],
+            ]
+            writer.execute("insert into places values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values)
+        writer.execute(f"copy places to '{path}' (format parquet)")
+    return str(path)
+
+
+async def fill_kalush(db: Database, tmp_path: Path) -> None:
+    path = tmp_path / "town.osm.pbf"
+    with osmium.SimpleWriter(str(path)) as writer:
+        writer.add_node(Node(id=1, location=(24.37, 49.01), tags={"name": "Калуш", "place": "town"}))
+        writer.add_node(Node(id=2, location=(24.37, 49.01), tags={"name": "Без сайту", "cuisine": "pizza"}))
+    await store(db, "UA", "openstreetmap", read_places(path))
+    kinds = get_kinds(Path("data/overture_kinds.yaml"), catalog())
+    places = read_overture(overture_file(tmp_path / "o.parquet"), "UA", KALUSH, kinds)
+    assert await store(db, "UA", "overture", places) == 1
+
+
+async def test_overture_places_join_the_map_with_their_contacts(db: Database, tmp_path: Path) -> None:
+    await fill_kalush(db, tmp_path)
+    web = web_search(db, StubSearch("stub", list))
+    request = PlacesRequest(query="піца", city="Калуш")
+    [found] = (await service(db, web, lambda _: httpx.Response(429)).search(request)).places
+    assert (found.name, found.phone, found.address) == ("Піца Хата", "+380501112233", "вул. Хіміків, 5")
+    assert (found.facebook, found.website) == ("https://www.facebook.com/77", None)
+    assert found.source == "overture"
+
+
+async def test_refreshing_one_source_keeps_the_other(db: Database, tmp_path: Path) -> None:
+    await fill_kalush(db, tmp_path)
+    write_map(tmp_path / "again.osm.pbf", ["Веста", "Мрія"])
+    await store(db, "UA", "openstreetmap", read_places(tmp_path / "again.osm.pbf"))
+    kept = await LocalMap(db).elements("UA", ["хата"], [], KALUSH)
+    assert [element["type"] for element in kept["elements"]] == ["overture"]
+
+
+@pytest.mark.parametrize("query", ["піца Калуш", "Калуш піца"])
+async def test_refused_web_search_answers_from_own_places(db: Database, tmp_path: Path, query: str) -> None:
+    await fill_kalush(db, tmp_path)
+    answer = await web_search(db, StubSearch("stub", refuse), own=True).search(WebSearchRequest(query=query))
+    assert [(r.url, r.title) for r in answer.results] == [("https://www.facebook.com/77", "Піца Хата")]
+    assert "+380501112233" in answer.results[0].snippet
+    assert answer.partial
+
+
+async def test_own_places_do_not_change_a_good_answer(db: Database, tmp_path: Path) -> None:
+    await fill_kalush(db, tmp_path)
+    good = SearchHit(url="https://a.ua/", title="Піца Калуш", snippet="", provider="stub", rank=1)
+    answer = await web_search(db, StubSearch("stub", lambda: [good]), own=True).search(
+        WebSearchRequest(query="піца Калуш")
+    )
+    assert [r.url for r in answer.results] == ["https://a.ua/"]
+    assert not answer.partial
+
+
+async def test_an_older_answer_is_better_than_none(db: Database) -> None:
+    provider = StubSearch("stub", lambda: [GUY_RITCHIE])
+    web = web_search(db, provider)
+    request = WebSearchRequest(query="піца Чемерівці")
+    await web.search(request)
+    for key in await web._redis.keys("websearch:*"):
+        await web._redis.delete(key)
+    provider._answer = refuse
+    answer = await web.search(request)
+    assert [r.url for r in answer.results] == [GUY_RITCHIE.url]
+    assert answer.partial

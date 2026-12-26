@@ -123,7 +123,7 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d -
 | `LLM_PROVIDER` | `agent` | `anthropic` / `gemini` / `ollama` для автономних батчів |
 | `SERPER_API_KEY`, `BRAVE_API_KEY` | — | платні/лімітовані рівні пошуку; без ключів пропускаються |
 | `SEARXNG_URL` | `http://localhost:58888` | self-hosted SearXNG |
-| `MAP_DOWNLOADS` | Україна й Польща | JSON «країна: адреса файлу Geofabrik» для власної копії карти |
+| `MAP_DOWNLOADS` | Україна й Польща | JSON «країна: адреса файлу Geofabrik» для власної копії карти; для цих же країн береться база Overture Maps |
 | `FETCH_MODE` | `local` | `queue` — фетч через `pds-worker` (на домашньому ПК) |
 | `PROXY_MODE` | `direct` | `static` (`PROXY_URLS`) або `rotating` (`PROXY_ROTATING_TEMPLATE` з `{session}`) |
 | `UNBLOCKER_URL` | — | L4, шаблон з `{url}` і `{api_key}`; вимкнено без значення |

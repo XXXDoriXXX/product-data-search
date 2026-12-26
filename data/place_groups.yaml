@@ -3,6 +3,42 @@ extra_terms:
   shop/car_repair: [шиномонтаж, сто, автосервіс, станція технічного обслуговування]
   amenity/restaurant/pizza: [піцерія, пиццерия, pizzeria, піца, пицца, pizza]
   amenity/fast_food/pizza: [піцерія, пиццерия, pizzeria, піца, пицца, pizza]
+  amenity/dentist: [зубний, зубний лікар, зубной, стоматологическая клиника]
+  amenity/veterinary: [ветклініка, ветклиника, ветлікарня]
+  amenity/car_rental: [прокат авто, оренда авто, аренда авто, rent a car]
+  amenity/fast_food: [доставка їжі, доставка еды]
+  amenity/parcel_locker: [нова пошта, поштомат]
+  amenity/post_office: [нова пошта, відділення пошти]
+  leisure/fitness_centre: [спортзал, тренажерний зал, тренажерный зал, фітнес, siłownia]
+  leisure/resort: [база відпочинку, база отдыха]
+  tourism/apartment: [квартира подобово, подобова оренда, квартира посуточно]
+  office/lawyer: [юрист, адвокат, юридичні послуги, юридические услуги, prawnik, adwokat]
+  office/estate_agent: [агентство нерухомості, ріелтор, нерухомість, агентство недвижимости, риелтор]
+  office/moving_company: [вантажні перевезення, вантажники, переїзд, грузоперевозки]
+  office/guide: [екскурсії, екскурсія, экскурсии]
+  shop/travel_agency: [турагентство, туристична агенція, екскурсії, экскурсии]
+  shop/copyshop: [друкарня, типографія, поліграфія, типография]
+  shop/repair: [ремонт телефонів, ремонт комп'ютерів, ремонт ноутбуків, ремонт техніки, ремонт телефонов]
+  shop/watches: [ремонт годинників, ремонт часов]
+  craft/watchmaker: [ремонт годинників, ремонт часов]
+  healthcare/psychotherapist: [психолог, психотерапевт, psycholog]
+extra_categories:
+  amenity/school:
+    tags: {amenity: school}
+    names: {uk: Школа, en: School, pl: Szkoła, ru: Школа}
+    terms: {uk: [ліцей, гімназія]}
+  amenity/kindergarten:
+    tags: {amenity: kindergarten}
+    names: {uk: Дитячий садок, en: Kindergarten, pl: Przedszkole, ru: Детский сад}
+    terms: {uk: [садок, дитсадок]}
+  amenity/university:
+    tags: {amenity: university}
+    names: {uk: Університет, en: University, pl: Uniwersytet, ru: Университет}
+    terms: {uk: [інститут, виш]}
+  amenity/language_school:
+    tags: {amenity: language_school}
+    names: {uk: Мовна школа, en: Language School, pl: Szkoła językowa, ru: Языковая школа}
+    terms: {uk: [курси англійської, англійська мова, курси іноземних мов]}
 groups:
   - [amenity/restaurant, amenity/cafe, amenity/fast_food, amenity/bar, amenity/pub]
   - [shop/car_repair, shop/tyres]

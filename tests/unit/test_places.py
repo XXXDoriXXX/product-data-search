@@ -1,14 +1,19 @@
+import time
+from pathlib import Path
+
 import pytest
 
 from pds.domain import SearchHit
 from pds.extract.businesses import local_businesses
 from pds.extract.structured import parse_html
 from pds.places.categories import CategoryCatalog, get_category_catalog
+from pds.places.directory import splits
 from pds.places.geo import Area, parse_area
 from pds.places.google import parse_maps
 from pds.places.merge import merge, place_in, ranked
 from pds.places.models import Place, PlacesRequest
 from pds.places.osm import parse_overpass
+from pds.places.overture import get_kinds
 from pds.places.web import WebPlaces, profile_name, social_profile
 from pds.places.words import mentions, mentions_city
 
@@ -37,6 +42,8 @@ def catalog() -> CategoryCatalog:
         ("готель", {"tourism": "hotel"}),
         ("fryzjer", {"shop": "hairdresser"}),
         ("аптека", {"amenity": "pharmacy"}),
+        ("юрист", {"office": "lawyer"}),
+        ("школа", {"amenity": "school"}),
     ],
 )
 def test_words_people_use_lead_to_map_categories(
@@ -113,6 +120,32 @@ def test_the_same_place_from_two_sources_becomes_one() -> None:
     [one] = merge([known, found], frozenset({"готель"}))
     assert one.phone == "+380 68 266 0404"
     assert one.instagram == "https://www.instagram.com/goodrest/"
+
+
+def test_joining_thousands_of_places_is_quick() -> None:
+    places = [place(f"Кафе {i}", lat=49.0, lng=26.35, phone=f"+38050{i:07}") for i in range(4000)]
+    started = time.monotonic()
+    assert len(merge([*places, *places], frozenset({"кафе"}))) == 4000
+    assert time.monotonic() - started < 3
+
+
+def test_every_overture_kind_leads_to_a_known_category(catalog: CategoryCatalog) -> None:
+    kinds = get_kinds(Path("data/overture_kinds.yaml"), catalog)
+    assert kinds.tags(["pizza_restaurant", "restaurant"], None) == {
+        "amenity": "restaurant",
+        "cuisine": "pizza",
+    }
+    assert kinds.tags(["polish_restaurant", "restaurant"], ["tire_dealer_and_repair"]) == {
+        "amenity": "restaurant",
+        "shop": "tyres",
+    }
+    assert kinds.tags(["mountain"], None) == {}
+
+
+def test_city_and_subject_are_told_apart() -> None:
+    assert splits("піца Кривий Ріг")[:2] == [("Кривий Ріг", "піца"), ("піца Кривий", "Ріг")]
+    assert ("Калуш", "ремонт годинників") in splits("Калуш ремонт годинників")
+    assert splits("Калуш") == []
 
 
 def test_branches_of_a_chain_stay_separate() -> None:

@@ -30,7 +30,7 @@ def _named(name_parts: Sequence[str]) -> ColumnElement[bool]:
 
 
 def _element(place: MapPlace) -> dict[str, Any]:
-    kind, number = place.osm_id.split("/")
+    kind, number = place.place_id.split("/")
     return {"type": kind, "id": number, "lat": place.lat, "lon": place.lng, "tags": place.tags}
 
 
@@ -39,33 +39,42 @@ def _population(place: MapPlace) -> int:
     return int(written[:9] or 0)
 
 
+def _names(place: MapPlace) -> list[str]:
+    return list(dict.fromkeys(place.tags[tag] for tag in NAME_TAGS if tag in place.tags))
+
+
+def _town(place: MapPlace) -> Area:
+    return Area(
+        lat=place.lat,
+        lng=place.lng,
+        radius_km=SETTLEMENT_RADIUS_KM[place.tags["place"]],
+        name=place.tags["name"],
+        names=_names(place),
+    )
+
+
 class LocalMap:
     def __init__(self, db: Database) -> None:
         self._db = db
 
     async def covers(self, country: str) -> bool:
         async with self._db.session() as session:
-            found = await session.execute(select(MapPlace.osm_id).where(MapPlace.country == country).limit(1))
+            found = await session.execute(
+                select(MapPlace.place_id).where(MapPlace.country == country).limit(1)
+            )
         return found.first() is not None
 
-    async def city(self, name: str, country: str) -> Area | None:
-        named = or_(*(func.lower(MapPlace.tags[tag].astext) == name.strip().lower() for tag in NAME_TAGS))
+    async def cities(self, names: Sequence[str], country: str) -> dict[str, Area]:
+        asked = {name.strip().lower() for name in names}
+        named = or_(*(func.lower(MapPlace.tags[tag].astext).in_(asked) for tag in NAME_TAGS))
         statement = select(MapPlace).where(
             MapPlace.country == country.upper(), MapPlace.tags.has_key("place"), named
         )
         async with self._db.session() as session:
             found = (await session.execute(statement)).scalars().all()
         towns = [place for place in found if place.tags["place"] in SETTLEMENT_RADIUS_KM]
-        if not towns:
-            return None
-        main = max(towns, key=lambda place: (SETTLEMENT_RADIUS_KM[place.tags["place"]], _population(place)))
-        return Area(
-            lat=main.lat,
-            lng=main.lng,
-            radius_km=SETTLEMENT_RADIUS_KM[main.tags["place"]],
-            name=main.tags["name"],
-            names=list(dict.fromkeys(main.tags[tag] for tag in NAME_TAGS if tag in main.tags)),
-        )
+        towns.sort(key=lambda place: (SETTLEMENT_RADIUS_KM[place.tags["place"]], _population(place)))
+        return {name.lower(): _town(place) for place in towns for name in _names(place)}
 
     async def elements(
         self,

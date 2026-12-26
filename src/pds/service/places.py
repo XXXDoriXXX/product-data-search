@@ -15,6 +15,7 @@ from pds.places.google import GoogleMaps
 from pds.places.merge import contacts, merge, place_in, ranked
 from pds.places.models import Place, PlacesAnswer, PlacesRequest
 from pds.places.osm import ATTRIBUTION, SOURCE, OpenStreetMap
+from pds.places.overture import SOURCE as OVERTURE
 from pds.places.web import WebPlaces
 from pds.search.base import Locale, ProviderUnavailable
 from pds.search.budget import BudgetLedger
@@ -96,7 +97,7 @@ class PlacesService:
             async with asyncio.timeout(GEOCODER_WITHIN_S):
                 area = await self._geocoder.city(name, request.country, request.language)
         except (TimeoutError, httpx.HTTPError):
-            roughly = await self._osm.city(name, request.country)
+            roughly = (await self._osm.cities([name], request.country)).get(name.strip().lower())
             if roughly is None:
                 raise
             search.errors["geocoder"] = "no exact city borders, places near its centre are shown"
@@ -239,4 +240,4 @@ class PlacesService:
 
 
 def _from_map(place: Place) -> bool:
-    return place.source == SOURCE or any("openstreetmap.org" in url for url in place.source_urls)
+    return place.source in (SOURCE, OVERTURE) or any("openstreetmap.org" in url for url in place.source_urls)

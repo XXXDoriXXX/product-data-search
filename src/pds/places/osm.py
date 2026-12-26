@@ -13,6 +13,7 @@ from pds.places.categories import Category, CategoryCatalog
 from pds.places.geo import Area, box_around
 from pds.places.local_map import LocalMap
 from pds.places.models import Place
+from pds.places.overture import SOURCE as OVERTURE
 from pds.places.words import mentions, stem, words
 
 REQUESTS_PER_S = 1.0
@@ -25,7 +26,10 @@ CACHE_TTL_S = 7 * 24 * 3600
 MAX_ELEMENTS = 400
 PLACE_KEYS = ("amenity", "shop", "tourism", "leisure", "craft", "healthcare", "office")
 SOURCE = "openstreetmap"
-ATTRIBUTION = "Map data © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright"
+ATTRIBUTION = (
+    "Map data © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright; "
+    "Overture Maps Foundation, https://docs.overturemaps.org/attribution"
+)
 PHONE_TAGS = ("phone", "contact:phone", "mobile", "contact:mobile")
 WEBSITE_TAGS = ("website", "contact:website", "url")
 
@@ -87,11 +91,13 @@ def parse_overpass(
         if not matches and not any(c.describes(tags) for c in related):
             continue
         street = tags.get("addr:street") or tags.get("addr:place")
+        address = ", ".join(filter(None, [street, tags.get("addr:housenumber")])) if street else None
+        from_overture = element["type"] == OVERTURE
         category = catalog.of(tags)
         places.append(
             Place(
                 name=name,
-                address=", ".join(filter(None, [street, tags.get("addr:housenumber")])) if street else None,
+                address=address or tags.get("addr:full"),
                 city=tags.get("addr:city"),
                 lat=center["lat"],
                 lng=center["lon"],
@@ -102,8 +108,10 @@ def parse_overpass(
                 opening_hours=tags.get("opening_hours"),
                 category=category.name(language) if category else None,
                 matches_query=matches,
-                source=SOURCE,
-                source_urls=[f"https://www.openstreetmap.org/{element['type']}/{element['id']}"],
+                source=OVERTURE if from_overture else SOURCE,
+                source_urls=[]
+                if from_overture
+                else [f"https://www.openstreetmap.org/{element['type']}/{element['id']}"],
             )
         )
     return places
@@ -152,8 +160,14 @@ class OpenStreetMap:
                 failure = exc
         raise failure
 
-    async def city(self, name: str, country: str) -> Area | None:
-        return await self._local.city(name, country)
+    async def has_own_copy(self, country: str) -> bool:
+        return await self._local.covers(country)
+
+    async def cities(self, names: Sequence[str], country: str) -> dict[str, Area]:
+        return await self._local.cities(names, country)
+
+    def generic_words(self, query: str) -> frozenset[str]:
+        return self._catalog.generic_words(query)
 
     async def in_area(self, query: str, area: Area, country: str, language: str) -> list[Place]:
         wanted = self._catalog.matching(query)

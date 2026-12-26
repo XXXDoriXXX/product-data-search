@@ -15,6 +15,7 @@ from pds.kb.embedding import HashingEmbedder
 from pds.kb.repository import KnowledgeBase
 from pds.llm.providers import build_llm_provider
 from pds.places.categories import get_category_catalog
+from pds.places.directory import Directory
 from pds.places.geo import Geocoder
 from pds.places.google import GoogleMaps
 from pds.places.local_map import LocalMap
@@ -101,7 +102,9 @@ def build_serp_providers(settings: Settings, fetch: FetchClient, redis: Redis) -
     ]
 
 
-def build_web_search(settings: Settings, redis: Redis, budget: BudgetLedger) -> WebSearchService:
+def build_web_search(
+    settings: Settings, redis: Redis, budget: BudgetLedger, maps: OpenStreetMap
+) -> WebSearchService:
     config = get_providers_config()
     searx = config.limits("searxng")
     providers: list[LocalSearchProvider] = [
@@ -121,7 +124,7 @@ def build_web_search(settings: Settings, redis: Redis, budget: BudgetLedger) -> 
         ),
         BraveProvider(settings.brave_api_key, config.limits("brave").cost_per_query_usd),
     ]
-    return WebSearchService(providers, budget, redis)
+    return WebSearchService(providers, budget, redis, Directory(maps))
 
 
 def build_places(
@@ -131,20 +134,18 @@ def build_places(
     budget: BudgetLedger,
     web: WebSearchService,
     client: httpx.AsyncClient,
-    db: Database,
+    maps: OpenStreetMap,
 ) -> PlacesService:
-    limiter = RedisRateLimiter(redis, prefix="maps")
-    catalog = get_category_catalog()
     cost = get_providers_config().limits(GoogleMaps.name).cost_per_query_usd
     return PlacesService(
-        geocoder=Geocoder(settings.geocoder_url, client, limiter),
-        osm=OpenStreetMap(settings.overpass_urls, client, limiter, catalog, redis, LocalMap(db)),
+        geocoder=Geocoder(settings.geocoder_url, client, RedisRateLimiter(redis, prefix="maps")),
+        osm=maps,
         google=GoogleMaps(settings.serper_api_key, cost, client),
         web=web,
         fetch=fetch,
         budget=budget,
         redis=redis,
-        catalog=catalog,
+        catalog=get_category_catalog(),
     )
 
 
@@ -208,8 +209,16 @@ def build_container(
         catalog=catalog,
     )
     budget = BudgetLedger(db, providers_config)
-    web_search = web_search or build_web_search(settings, redis, budget)
     maps_client = httpx.AsyncClient(timeout=MAPS_TIMEOUT_S, headers={"User-Agent": MAPS_USER_AGENT})
+    maps = OpenStreetMap(
+        settings.overpass_urls,
+        maps_client,
+        RedisRateLimiter(redis, prefix="maps"),
+        get_category_catalog(),
+        redis,
+        LocalMap(db),
+    )
+    web_search = web_search or build_web_search(settings, redis, budget, maps)
     return Container(
         settings=settings,
         db=db,
@@ -231,6 +240,6 @@ def build_container(
             get_shops() if shops is None else shops,
         ),
         web_search=web_search,
-        places=build_places(settings, fetch, redis, budget, web_search, maps_client, db),
+        places=build_places(settings, fetch, redis, budget, web_search, maps_client, maps),
         maps_client=maps_client,
     )
