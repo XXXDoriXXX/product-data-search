@@ -29,7 +29,10 @@ def same_word(asked: str, found: str) -> bool:
 
 
 def mentions(text: str, phrase: str) -> bool:
-    asked, found = words(phrase), words(text)
+    return has_words(words(text), words(phrase))
+
+
+def has_words(found: list[str], asked: list[str]) -> bool:
     return bool(asked) and all(any(same_word(a, f) for f in found) for a in asked)
 
 

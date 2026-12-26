@@ -1,5 +1,6 @@
 import json
 import re
+from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ import yaml
 from pydantic import BaseModel
 
 from pds.config import get_settings
-from pds.places.words import mentions, words
+from pds.places.words import has_words, words
 
 IN_BRACKETS_RE = re.compile(r"\s*\([^)]*\)")
 SEVERAL_VALUES_RE = re.compile(r"[;_\s]+")
@@ -45,6 +46,11 @@ class CategoryCatalog:
     def __init__(self, categories: list[Category], groups: list[list[str]]) -> None:
         self._by_id = {category.id: category for category in categories}
         self._groups = groups
+        self._names = [(c, [words(name) for name in c.all_names()]) for c in categories]
+        self._terms = [(c, [words(term) for term in c.all_terms()]) for c in categories]
+        self._by_tag: defaultdict[tuple[str, str], list[Category]] = defaultdict(list)
+        for category in categories:
+            self._by_tag[next(iter(category.tags.items()))].append(category)
 
     @classmethod
     def load(cls, directory: Path) -> "CategoryCatalog":
@@ -60,12 +66,11 @@ class CategoryCatalog:
 
     def matching(self, query: str) -> list[Category]:
         asked = words(query)
-        everything = list(self._by_id.values())
-        exact = [c for c in everything if any(words(name) == asked for name in c.all_names())]
-        by_term = [c for c in everything if any(words(term) == asked for term in c.all_terms())]
+        exact = [c for c, names in self._names if asked in names]
+        by_term = [c for c, terms in self._terms if asked in terms]
         if exact:
             return exact + [c for c in by_term if c not in exact and c.parent == exact[0].parent]
-        return by_term or [c for c in everything if any(mentions(name, query) for name in c.all_names())]
+        return by_term or [c for c, names in self._names if any(has_words(name, asked) for name in names)]
 
     def related(self, matched: list[Category]) -> list[Category]:
         parents = {category.parent for category in matched}
@@ -82,7 +87,9 @@ class CategoryCatalog:
         return frozenset(word for text in [query, *names] for word in words(text))
 
     def of(self, tags: dict[str, str]) -> Category | None:
-        fitting = [c for c in self._by_id.values() if c.describes(tags) and c.tags.items() <= tags.items()]
+        fitting = [
+            c for tag in tags.items() for c in self._by_tag.get(tag, []) if c.tags.items() <= tags.items()
+        ]
         return max(fitting, key=lambda c: len(c.tags), default=None)
 
 
