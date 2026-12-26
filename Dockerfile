@@ -10,7 +10,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --extra browser --no-install-project
 
 RUN patchright install-deps chromium firefox && useradd --create-home pds
@@ -21,6 +21,7 @@ RUN patchright install chromium \
     && python -c "from camoufox.pkgman import launch_path; print(launch_path())"
 USER root
 
+COPY README.md ./
 COPY src ./src
 COPY migrations ./migrations
 COPY alembic.ini ./
