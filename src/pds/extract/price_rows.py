@@ -55,6 +55,7 @@ MAX_SAME_NAME = 3
 MAX_ROWS = 3000
 MAX_PIECES = 40_000
 MAX_COLUMNS = 20
+MAX_PARTS = 500
 MAX_MENU_DEPTH = 10
 TIME_LIMIT_S = 4.0
 
@@ -98,7 +99,9 @@ class PriceList(NamedTuple):
 
 def _plain(element: HtmlElement, limit: int) -> str | None:
     parts, length = [], 0
-    for part in element.itertext():
+    for visited, part in enumerate(element.itertext()):
+        if visited >= MAX_PARTS:
+            return None
         parts.append(part)
         length += len(part.strip())
         if length > limit:
@@ -312,8 +315,8 @@ def _cells(row: HtmlElement) -> list[HtmlElement]:
     return [cell for cell in row if cell.tag in ("td", "th")][:MAX_COLUMNS]
 
 
-def _cell_name(cell: HtmlElement) -> str | None:
-    page = Page()
+def _cell_name(cell: HtmlElement, deadline: float) -> str | None:
+    page = Page(deadline=deadline)
     _read(cell, page, False)
     name = _best_name(page.pieces)
     return clean_name(name.text) if name else None
@@ -345,10 +348,22 @@ def _price_columns(rows: list[list[str]], header: list[str]) -> list[int]:
     return columns
 
 
-def _table_rows(table: HtmlElement, currency: str | None) -> list[PriceRow]:
-    lines = [_cells(row) for row in table.iter("tr")]
-    lines = [cells for cells in lines if cells]
-    texts = [[_plain(cell, MAX_LINE_CHARS * 3) or "" for cell in cells] for cells in lines]
+def _read_table(table: HtmlElement, page: Page) -> tuple[list[list[HtmlElement]], list[list[str]]]:
+    lines: list[list[HtmlElement]] = []
+    texts: list[list[str]] = []
+    for row in table.iter("tr"):
+        if len(lines) >= MAX_ROWS or time.monotonic() > page.deadline:
+            page.complete = False
+            break
+        cells = _cells(row)
+        if cells:
+            lines.append(cells)
+            texts.append([_plain(cell, MAX_LINE_CHARS * 3) or "" for cell in cells])
+    return lines, texts
+
+
+def _table_rows(table: HtmlElement, currency: str | None, page: Page) -> list[PriceRow]:
+    lines, texts = _read_table(table, page)
     priced = [row for row in texts if any(price_value(text) for text in row)]
     if not priced:
         return []
@@ -358,12 +373,15 @@ def _table_rows(table: HtmlElement, currency: str | None) -> list[PriceRow]:
     rows: list[PriceRow] = []
     section = None
     for cells, row in zip(lines, texts, strict=True):
+        if len(rows) >= MAX_ROWS or time.monotonic() > page.deadline:
+            page.complete = False
+            break
         if len([text for text in row if text]) == 1 and is_name(row[0]):
             section = clean_name(row[0])
         if len(row) > 1 and _is_header(row) and columns:
             header = row if any(size_in(text) or PRICE_COLUMN_RE.search(text) for text in row) else header
             continue
-        name = next((name for cell in cells if (name := _cell_name(cell))), None)
+        name = next((name for cell in cells if (name := _cell_name(cell, page.deadline))), None)
         for column in columns:
             value = price_value(row[column]) if column < len(row) else None
             if name is None or value is None:
@@ -425,7 +443,7 @@ def _rows_in_tables(
             page.complete = False
             break
         if table in page.spans and table.find(".//table") is None:
-            rows = _table_rows(table, currency)
+            rows = _table_rows(table, currency, page)
             if rows:
                 found.append((*page.spans[table], rows))
     return found

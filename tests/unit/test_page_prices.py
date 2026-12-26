@@ -132,3 +132,17 @@ async def test_a_small_file_with_a_huge_picture_is_not_recognized(monkeypatch: p
     assert await ocr.image_text(png(50_000, 50_000), "eng") == ""
     with pytest.raises(AssertionError):
         await ocr.image_text(png(1_000, 1_000), "eng")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"\xff\xd8\xff\xd0\x00\x04\x00\x00\xff\xc0" + struct.pack(">HBHH", 11, 8, 10, 10),
+        b"\xff\xd8\xff\x01\x00\x04\x00\x00\xff\xc0" + struct.pack(">HBHH", 11, 8, 10, 10),
+        b"\xff\xd8\xff\xe0\x00\x00\xff\xc0" + struct.pack(">HBHH", 11, 8, 10, 10),
+        b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"tEXt", 10, 10),
+    ],
+    ids=["restart marker", "standalone marker", "zero length", "png without a header"],
+)
+def test_an_image_that_hides_its_size_is_refused(content: bytes) -> None:
+    assert pixels(content) is None

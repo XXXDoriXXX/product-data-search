@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 
+from pds.extract import price_rows as reader
 from pds.extract.price_document import document_prices
 from pds.extract.price_rows import price_rows
 from pds.extract.price_text import PriceRow
@@ -158,3 +159,20 @@ def test_a_hostile_document_cannot_hold_the_reader() -> None:
     document_prices("111 " * 2_000_000, "document")
     document_prices(("111 " * 499 + "\n") * 5_000, "document")
     assert time.monotonic() - started < 8
+
+
+def test_a_table_cut_by_the_time_limit_is_reported_as_incomplete(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = "<tr><td>Послуга</td><td>" + "<i>1</i>" * 30 + "</td><td>300 грн</td></tr>"
+    tree = parse_html(f"<html><body><table>{row * 20_000}</table></body></html>")
+    assert tree is not None
+    monkeypatch.setattr(reader, "TIME_LIMIT_S", 0.3)
+    started = time.monotonic()
+    found = price_rows(tree)
+    assert time.monotonic() - started < 2
+    assert not found.complete
+
+
+def test_one_table_cannot_give_endless_rows() -> None:
+    tree = parse_html("<table>" + "<tr><td>Послуга</td><td>300 грн</td></tr>" * 4_000 + "</table>")
+    assert tree is not None
+    assert not price_rows(tree).complete
