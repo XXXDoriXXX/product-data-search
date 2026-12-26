@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -248,3 +250,8 @@ def test_google_places_without_a_name_are_dropped() -> None:
 def test_a_place_to_search_in_is_required(where: dict[str, object]) -> None:
     with pytest.raises(ValueError, match="lat"):
         PlacesRequest.model_validate({"query": "піца", **where})
+
+
+def test_the_api_does_not_load_the_map_import_library() -> None:
+    code = "import sys, pds.api.main; sys.exit('duckdb' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0

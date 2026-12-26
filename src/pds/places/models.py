@@ -3,6 +3,10 @@ from pydantic import BaseModel, Field, model_validator
 MAX_PLACES = 100
 
 
+OPENSTREETMAP = "openstreetmap"
+OVERTURE = "overture"
+
+
 class PlacesRequest(BaseModel):
     query: str = Field(min_length=2, max_length=200, description="What to find, e.g. 'піца' or 'шиномонтаж'")
     city: str | None = Field(default=None, min_length=2, max_length=100, description="City or village")

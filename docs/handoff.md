@@ -131,8 +131,11 @@ ls -la *$STAMP*
 umask 022
 rm -rf ~/pds-next; mkdir ~/pds-next; tar xzf /tmp/pds-new.tgz -C ~/pds-next
 cd ~/pds-next && docker build -t pds-app:next .
-docker run --rm --network none pds-app:next python -c "import pds.api.main, pds.fetch.worker; print('ok')"
+docker run --rm --network none pds-app:next python -c "import pds.api.main, pds.fetch.worker, pds.places.map_import; print('ok')"
 ```
+
+Процесор сервера не має AVX2. Остання команда має надрукувати `ok`: код виходу 132 означає, що якась бібліотека
+цього процесора не підтримує (так було з `duckdb` 2.x, тому версія обмежена).
 
 Якщо збірка падає з `rate limit exceeded` від `api.github.com`, зачекайте до години й повторіть: сервер вичерпав ліміт GitHub.
 

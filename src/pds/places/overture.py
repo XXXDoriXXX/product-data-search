@@ -10,8 +10,8 @@ import yaml
 
 from pds.places.categories import CategoryCatalog
 from pds.places.geo import Box
+from pds.places.models import OVERTURE
 
-SOURCE = "overture"
 BUCKET = "overturemaps-us-west-2"
 REGION = "us-west-2"
 RELEASES_URL = f"https://{BUCKET}.s3.{REGION}.amazonaws.com/?list-type=2&prefix=release/&delimiter=/"
@@ -67,7 +67,7 @@ def _place(row: tuple[Any, ...], kinds: Kinds) -> dict[str, Any]:
     contacts = {f"contact:{_site_of(url)}": url for url in [*(websites or []), *(socials or [])][::-1] if url}
     known = {"name": name, "phone": next(iter(phones or []), None), "addr:full": street, "addr:city": city}
     return {
-        "place_id": f"{SOURCE}/{number}",
+        "place_id": f"{OVERTURE}/{number}",
         "lat": round(lat, 6),
         "lng": round(lng, 6),
         "tags": {**kinds.tags(main, alternates), **contacts, **{k: v for k, v in known.items() if v}},

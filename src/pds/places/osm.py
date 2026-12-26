@@ -12,8 +12,7 @@ from pds.fetch.state import RedisRateLimiter
 from pds.places.categories import Category, CategoryCatalog
 from pds.places.geo import Area, box_around
 from pds.places.local_map import LocalMap
-from pds.places.models import Place
-from pds.places.overture import SOURCE as OVERTURE
+from pds.places.models import OPENSTREETMAP, OVERTURE, Place
 from pds.places.words import mentions, stem, words
 
 REQUESTS_PER_S = 1.0
@@ -25,7 +24,6 @@ PAUSE_S = 1.0
 CACHE_TTL_S = 7 * 24 * 3600
 MAX_ELEMENTS = 400
 PLACE_KEYS = ("amenity", "shop", "tourism", "leisure", "craft", "healthcare", "office")
-SOURCE = "openstreetmap"
 ATTRIBUTION = (
     "Map data © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright; "
     "Overture Maps Foundation, https://docs.overturemaps.org/attribution"
@@ -108,7 +106,7 @@ def parse_overpass(
                 opening_hours=tags.get("opening_hours"),
                 category=category.name(language) if category else None,
                 matches_query=matches,
-                source=OVERTURE if from_overture else SOURCE,
+                source=OVERTURE if from_overture else OPENSTREETMAP,
                 source_urls=[]
                 if from_overture
                 else [f"https://www.openstreetmap.org/{element['type']}/{element['id']}"],

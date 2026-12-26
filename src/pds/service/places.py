@@ -13,9 +13,8 @@ from pds.places.categories import CategoryCatalog
 from pds.places.geo import Area, Geocoder
 from pds.places.google import GoogleMaps
 from pds.places.merge import contacts, merge, place_in, ranked
-from pds.places.models import Place, PlacesAnswer, PlacesRequest
-from pds.places.osm import ATTRIBUTION, SOURCE, OpenStreetMap
-from pds.places.overture import SOURCE as OVERTURE
+from pds.places.models import OPENSTREETMAP, OVERTURE, Place, PlacesAnswer, PlacesRequest
+from pds.places.osm import ATTRIBUTION, OpenStreetMap
 from pds.places.web import WebPlaces
 from pds.search.base import Locale, ProviderUnavailable
 from pds.search.budget import BudgetLedger
@@ -240,4 +239,6 @@ class PlacesService:
 
 
 def _from_map(place: Place) -> bool:
-    return place.source in (SOURCE, OVERTURE) or any("openstreetmap.org" in url for url in place.source_urls)
+    return place.source in (OPENSTREETMAP, OVERTURE) or any(
+        "openstreetmap.org" in url for url in place.source_urls
+    )

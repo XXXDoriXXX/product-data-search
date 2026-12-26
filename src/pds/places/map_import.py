@@ -21,7 +21,8 @@ from pds.places import overture
 from pds.places.categories import get_category_catalog
 from pds.places.geo import Box
 from pds.places.local_map import SETTLEMENT_RADIUS_KM
-from pds.places.osm import PLACE_KEYS, SOURCE
+from pds.places.models import OPENSTREETMAP, OVERTURE
+from pds.places.osm import PLACE_KEYS
 
 log = get_logger(__name__)
 
@@ -109,14 +110,14 @@ async def _from_osm(db: Database, country: str, url: str) -> int:
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "map.osm.pbf"
         await download(url, path)
-        return await store(db, country, SOURCE, read_places(path))
+        return await store(db, country, OPENSTREETMAP, read_places(path))
 
 
 async def _bounds(db: Database, country: str) -> Box:
     edges = (func.min(MapPlace.lat), func.min(MapPlace.lng), func.max(MapPlace.lat), func.max(MapPlace.lng))
     async with db.session() as session:
         found = await session.execute(
-            select(*edges).where(MapPlace.country == country, MapPlace.source == SOURCE)
+            select(*edges).where(MapPlace.country == country, MapPlace.source == OPENSTREETMAP)
         )
     south, west, north, east = found.one()
     if south is None:
@@ -129,15 +130,15 @@ async def _from_overture(db: Database, country: str) -> int:
     async with httpx.AsyncClient(timeout=DOWNLOAD_TIMEOUT_S, headers={"User-Agent": USER_AGENT}) as client:
         files = await overture.newest_release(client)
     places = overture.read_places(files, country, await _bounds(db, country), kinds)
-    return await store(db, country, overture.SOURCE, places)
+    return await store(db, country, OVERTURE, places)
 
 
 async def refresh(db: Database, downloads: dict[str, str]) -> bool:
     complete = True
     for country, url in downloads.items():
         for source, load in (
-            (SOURCE, partial(_from_osm, db, country, url)),
-            (overture.SOURCE, partial(_from_overture, db, country)),
+            (OPENSTREETMAP, partial(_from_osm, db, country, url)),
+            (OVERTURE, partial(_from_overture, db, country)),
         ):
             try:
                 log.info("places_map_updated", country=country, source=source, places=await load())

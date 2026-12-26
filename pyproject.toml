@@ -27,7 +27,7 @@ dependencies = [
     "mcp>=1.2",
     "pypdf>=7.4.2",
     "osmium>=4.4.0",
-    "duckdb>=1.4",
+    "duckdb>=1.5,<2",
 ]
 
 [project.optional-dependencies]
