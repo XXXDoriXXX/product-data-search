@@ -20,10 +20,10 @@ from pds.search.urls import dedupe_key
 
 log = get_logger(__name__)
 
-ENGINES_WITHIN_S = 2.4
+ANSWER_WITHIN_S = 2.9
 LIMITED_ENGINE_NEEDS_S = 1.4
 ENOUGH_OWN_PLACES = 5
-DIRECTORY_WITHIN_S = 0.5
+DIRECTORY_WITHIN_S = 1.0
 CACHE_TTL_S = 6 * 3600
 OLD_ANSWER_TTL_S = 30 * 24 * 3600
 MAX_RESULTS = 20
@@ -124,7 +124,7 @@ class WebSearchService:
         return without_repeats(related), on_topic
 
     async def hits(
-        self, query: str, locale: Locale, within_s: float = ENGINES_WITHIN_S, spend_limited: bool = True
+        self, query: str, locale: Locale, within_s: float, spend_limited: bool = True
     ) -> tuple[list[SearchHit], dict[str, str]]:
         key = "websearch:" + hashlib.sha256(f"{locale.tag}:{query}".encode()).hexdigest()
         cached = await self._redis.get(key)
@@ -178,8 +178,12 @@ class WebSearchService:
     async def search(self, request: WebSearchRequest) -> WebSearchAnswer:
         with request_scope() as (trace_id, ledger):
             locale = Locale(request.country, request.language)
+            started = time.monotonic()
             own = await self._own_places(request, locale)
-            found, errors = await self.hits(request.query, locale, spend_limited=len(own) < ENOUGH_OWN_PLACES)
+            left = ANSWER_WITHIN_S - (time.monotonic() - started)
+            found, errors = await self.hits(
+                request.query, locale, left, spend_limited=len(own) < ENOUGH_OWN_PLACES
+            )
             if errors:
                 found = without_repeats([*own, *found])
             return WebSearchAnswer(

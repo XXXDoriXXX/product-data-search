@@ -198,7 +198,7 @@ async def test_unrelated_pages_do_not_pass_for_an_answer(db: Database) -> None:
 
 
 async def test_web_search_answers_in_time(db: Database, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(web_service.WebSearchService.hits, "__defaults__", (0.3, True))
+    monkeypatch.setattr(web_service, "ANSWER_WITHIN_S", 0.3)
     started = time.monotonic()
     answer = await web_search(db, StubSearch("slow", list, delay_s=5)).search(WebSearchRequest(query="піца"))
     assert time.monotonic() - started < 1
@@ -383,7 +383,7 @@ async def test_limited_engine_is_spared_when_own_places_are_enough(
 async def test_slow_free_engine_leaves_time_for_the_limited_one(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(web_service, "ENGINES_WITHIN_S", 0.6)
+    monkeypatch.setattr(web_service, "ANSWER_WITHIN_S", 0.6)
     monkeypatch.setattr(web_service, "LIMITED_ENGINE_NEEDS_S", 0.4)
     limited = StubSearch("brightdata", lambda: [GUY_RITCHIE], delay_s=0.1)
     answer = await web_search(db, StubSearch("slow", list, delay_s=5), limited).search(
