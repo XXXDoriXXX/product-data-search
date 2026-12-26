@@ -92,8 +92,9 @@ def by_topic(hits: list[SearchHit], query: str) -> tuple[list[SearchHit], bool]:
     return sorted(related, key=lambda hit: -share[id(hit)]), on_topic
 
 
-def cache_key(query: str, locale: Locale) -> str:
-    return "websearch:2:" + hashlib.sha256(f"{locale.tag}:{query}".encode()).hexdigest()
+def cache_key(query: str, locale: Locale, cities: Sequence[str]) -> str:
+    towns = sorted({city.lower() for city in cities})
+    return "websearch:2:" + hashlib.sha256(f"{locale.tag}:{query}:{towns}".encode()).hexdigest()
 
 
 def without_repeats(hits: list[SearchHit]) -> list[SearchHit]:
@@ -144,7 +145,7 @@ class WebSearchService:
     async def _ask_to_the_end(
         self, provider: LocalSearchProvider, query: str, locale: Locale, cities: list[str]
     ) -> tuple[list[SearchHit], bool]:
-        key = cache_key(query, locale)
+        key = cache_key(query, locale, cities)
 
         async def ask() -> tuple[list[SearchHit], bool]:
             found, on_topic = await self._ask(provider, query, locale, cities)
@@ -169,7 +170,7 @@ class WebSearchService:
         spend_limited: bool = True,
         cities: Sequence[str] = (),
     ) -> tuple[list[SearchHit], dict[str, str]]:
-        key = cache_key(query, locale)
+        key = cache_key(query, locale, cities)
         cached = await self._redis.get(key)
         if cached is not None:
             return HITS.validate_json(cached), {}

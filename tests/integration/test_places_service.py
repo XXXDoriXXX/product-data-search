@@ -419,7 +419,7 @@ async def test_a_dead_site_is_not_given_and_an_unsure_one_stays(
         return host != "dead.test"
 
     monkeypatch.setattr("pds.places.sites._exists", exists)
-    urls = ["https://dead.test/a", "https://live.test/", "https://unsure.test/"]
+    urls = ["https://dead.test/a", "https://live.test/", "https://unsure.test/", "http://[broken"]
     assert await Sites(fakeredis.FakeAsyncRedis()).dead(urls) == {"https://dead.test/a"}
     tags = {"name": "Веста", "amenity": "restaurant", "cuisine": "pizza", "website": "https://dead.test/a"}
     spot = {"type": "node", "id": 1, "lat": 49.0, "lon": 26.35, "tags": tags}
@@ -449,3 +449,14 @@ async def test_a_resort_unknown_as_a_town_is_still_found(db: Database) -> None:
     found = (await service(db, web, answer).search(PlacesRequest(query="готель", city="Буковель"))).city_found
     assert found is not None
     assert (found.name, found.region) == ("Буковель", "Прикарпаття")
+
+
+async def test_an_answer_for_one_town_is_not_given_for_another(db: Database) -> None:
+    pages = [
+        SearchHit(url=f"https://{n}.test", title=f"Піца {town}", snippet="", provider="stub", rank=n)
+        for n, town in enumerate(("Калуш", "Львів"))
+    ]
+    web = web_search(db, StubSearch("stub", lambda: pages))
+    for page, town in zip(pages, ("Калуш", "Львів"), strict=True):
+        found, _ = await web.hits("піца", UKRAINE, 2, cities=[town])
+        assert [hit.url for hit in found] == [page.url]

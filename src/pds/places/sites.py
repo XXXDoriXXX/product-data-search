@@ -14,6 +14,13 @@ AT_ONCE = 16
 NO_SUCH_HOST = frozenset({socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)})
 
 
+def _host(url: str) -> str | None:
+    try:
+        return urlsplit(url).hostname
+    except ValueError:
+        return None
+
+
 def _exists(host: str) -> bool:
     try:
         socket.getaddrinfo(host, None)
@@ -45,7 +52,7 @@ class Sites:
     async def dead(self, urls: Iterable[str]) -> set[str]:
         by_host: dict[str, set[str]] = {}
         for url in urls:
-            if host := urlsplit(url).hostname:
+            if host := _host(url):
                 by_host.setdefault(host, set()).add(url)
         checks = {asyncio.create_task(self._is_gone(host)): host for host in by_host}
         if not checks:
