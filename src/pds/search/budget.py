@@ -21,6 +21,7 @@ class ProviderLimits(BaseModel):
     monthly_usd: float | None = None
     cost_per_query_usd: float = 0.0
     max_queries_per_request: int | None = None
+    count_attempts: bool = False
     min_interval_s: float | None = None
     captcha_cooldown_s: int = 3600
     engines: list[str] = []
@@ -71,6 +72,27 @@ class BudgetLedger:
             limits.monthly_usd is not None
             and spent + Decimal(str(cost_usd)) > Decimal(str(limits.monthly_usd))
         )
+
+    def counts_attempts(self, provider: str) -> bool:
+        return self._config.limits(provider).count_attempts
+
+    async def reserve(self, provider: str) -> bool:
+        limits = self._config.limits(provider)
+        if not limits.enabled or limits.monthly_requests == 0:
+            return False
+        first = insert(ProviderUsage).values(
+            provider=provider, month=current_month(), requests=1, cost_usd=Decimal("0")
+        )
+        below_limit = (
+            None if limits.monthly_requests is None else ProviderUsage.requests < limits.monthly_requests
+        )
+        counted = first.on_conflict_do_update(
+            index_elements=[ProviderUsage.provider, ProviderUsage.month],
+            set_={"requests": ProviderUsage.requests + 1},
+            where=below_limit,
+        ).returning(ProviderUsage.requests)
+        async with self._db.session() as session:
+            return (await session.execute(counted)).scalar_one_or_none() is not None
 
     async def record(self, provider: str, cost_usd: float) -> None:
         cost = Decimal(str(cost_usd))

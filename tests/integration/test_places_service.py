@@ -198,7 +198,7 @@ async def test_unrelated_pages_do_not_pass_for_an_answer(db: Database) -> None:
 
 
 async def test_web_search_answers_in_time(db: Database, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(web_service.WebSearchService.hits, "__defaults__", (0.3,))
+    monkeypatch.setattr(web_service.WebSearchService.hits, "__defaults__", (0.3, True))
     started = time.monotonic()
     answer = await web_search(db, StubSearch("slow", list, delay_s=5)).search(WebSearchRequest(query="піца"))
     assert time.monotonic() - started < 1
@@ -353,3 +353,40 @@ async def test_an_older_answer_is_better_than_none(db: Database) -> None:
     answer = await web.search(request)
     assert [r.url for r in answer.results] == [GUY_RITCHIE.url]
     assert answer.partial
+
+
+async def test_limited_engine_is_asked_only_when_free_ones_refuse(db: Database) -> None:
+    free, limited = StubSearch("stub", lambda: [GUY_RITCHIE]), StubSearch("brightdata", lambda: [GUY_RITCHIE])
+    web = web_search(db, free, limited)
+    await web.search(WebSearchRequest(query="піца Чемерівці"))
+    assert limited.asked == []
+    free._answer = refuse
+    answer = await web.search(WebSearchRequest(query="Ritchie Чемерівці"))
+    assert [r.url for r in answer.results] == [GUY_RITCHIE.url]
+    assert not answer.partial
+
+
+async def test_limited_engine_is_spared_when_own_places_are_enough(
+    db: Database, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await fill_kalush(db, tmp_path)
+    limited = StubSearch("brightdata", lambda: [GUY_RITCHIE])
+    web = web_search(db, StubSearch("stub", refuse), limited, own=True)
+    monkeypatch.setattr(web_service, "ENOUGH_OWN_PLACES", 1)
+    await web.search(WebSearchRequest(query="піца Калуш"))
+    assert limited.asked == []
+    monkeypatch.setattr(web_service, "ENOUGH_OWN_PLACES", 2)
+    await web.search(WebSearchRequest(query="піца Калуш"))
+    assert len(limited.asked) == 1
+
+
+async def test_slow_free_engine_leaves_time_for_the_limited_one(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(web_service, "ENGINES_WITHIN_S", 0.6)
+    monkeypatch.setattr(web_service, "LIMITED_ENGINE_NEEDS_S", 0.4)
+    limited = StubSearch("brightdata", lambda: [GUY_RITCHIE], delay_s=0.1)
+    answer = await web_search(db, StubSearch("slow", list, delay_s=5), limited).search(
+        WebSearchRequest(query="Guy Ritchie")
+    )
+    assert [r.url for r in answer.results] == [GUY_RITCHIE.url]

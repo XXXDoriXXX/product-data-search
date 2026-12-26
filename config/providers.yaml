@@ -30,6 +30,11 @@ search:
     monthly_usd: 3.0
     cost_per_query_usd: 0.001
     max_queries_per_request: 2
+  brightdata:
+    enabled: true
+    monthly_requests: 4500
+    monthly_usd: 0
+    count_attempts: true
   serper_maps:
     enabled: true
     monthly_requests: 800

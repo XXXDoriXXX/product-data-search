@@ -1,6 +1,9 @@
+import asyncio
 import json
+import re
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import fakeredis
 import httpx
@@ -19,8 +22,10 @@ from pds.search.budget import BudgetLedger, ProviderLimits, ProvidersConfig, Ser
 from pds.search.discovery import DiscoveryService
 from pds.search.providers import (
     BRAVE_URL,
+    BRIGHTDATA_URL,
     SERPER_URL,
     BraveProvider,
+    BrightDataProvider,
     SearxngProvider,
     SerperProvider,
     UrlIndexProvider,
@@ -254,6 +259,42 @@ async def test_providers_without_keys_are_unavailable() -> None:
     assert not BraveProvider(None).available
     with pytest.raises(ProviderUnavailable):
         await SerperProvider(None, 0.001).search("x")
+
+
+@respx.mock
+async def test_brightdata_reads_google_in_the_asked_language() -> None:
+    page = {"link": "https://a.ua/", "title": "Піца", "description": "Меню", "global_rank": 1}
+    answer = httpx.Response(200, json={"organic": [page, {"title": "без адреси"}]})
+    route = respx.post(BRIGHTDATA_URL).mock(return_value=answer)
+    [found] = await BrightDataProvider("key", "zone1").search("піца Калуш")
+    request = route.calls[0].request
+    sent = json.loads(request.content)
+    assert (found.url, found.title, found.snippet) == ("https://a.ua/", "Піца", "Меню")
+    assert request.headers["Authorization"] == "Bearer key"
+    assert sent["zone"] == "zone1"
+    asked = parse_qs(urlsplit(sent["url"]).query)
+    assert asked == {"q": ["піца Калуш"], "gl": ["ua"], "hl": ["uk"]}
+
+
+@respx.mock
+async def test_brightdata_refusal_is_reported_without_the_key() -> None:
+    respx.post(BRIGHTDATA_URL).mock(return_value=httpx.Response(401, text="bad secret-key"))
+    with pytest.raises(ProviderUnavailable, match=re.escape("brightdata refused the request: 401")):
+        await BrightDataProvider("secret-key", "zone1").search("x")
+
+
+async def test_parallel_requests_never_pass_the_monthly_limit(db: Database) -> None:
+    ledger = BudgetLedger(db, config(brightdata=ProviderLimits(monthly_requests=5, count_attempts=True)))
+    allowed = await asyncio.gather(*(ledger.reserve("brightdata") for _ in range(12)))
+    assert allowed.count(True) == 5
+    assert (await ledger.usage("brightdata"))[0] == 5
+
+
+def test_brightdata_stays_below_its_free_credits() -> None:
+    limits = ProvidersConfig.load(get_settings().providers_file).limits("brightdata")
+    assert limits.count_attempts
+    assert limits.monthly_requests is not None
+    assert limits.monthly_requests < 5000
 
 
 def test_provider_config_file_loads() -> None:

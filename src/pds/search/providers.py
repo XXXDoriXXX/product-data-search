@@ -20,6 +20,8 @@ from pds.search.base import UKRAINE, Locale, ProviderUnavailable
 log = get_logger(__name__)
 
 SERPER_URL = "https://google.serper.dev/search"
+BRIGHTDATA_URL = "https://api.brightdata.com/request"
+GOOGLE_URL = "https://www.google.com/search"
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 CAPTCHA_REASONS = re.compile(r"captcha|suspend|access denied|too many requests|blocked|forbidden", re.I)
 
@@ -142,6 +144,52 @@ def parse_brave(payload: dict[str, Any]) -> list[SearchHit]:
         )
         for i, item in enumerate(results)
         if item.get("url")
+    ]
+
+
+class BrightDataProvider:
+    name = "brightdata"
+    cost_per_query_usd = 0.0
+
+    def __init__(self, api_key: str | None, zone: str, client: httpx.AsyncClient | None = None) -> None:
+        self._api_key = api_key
+        self._zone = zone
+        self._client = client or httpx.AsyncClient(timeout=20)
+
+    @property
+    def available(self) -> bool:
+        return bool(self._api_key)
+
+    async def search(self, query: str, limit: int = 10, locale: Locale = UKRAINE) -> list[SearchHit]:
+        if not self._api_key:
+            raise ProviderUnavailable("BRIGHTDATA_API_KEY is not set")
+        page = urlencode({"q": query, "gl": locale.country.lower(), "hl": locale.language.lower()})
+        response = await self._client.post(
+            BRIGHTDATA_URL,
+            headers={"Authorization": f"Bearer {self._api_key}"},
+            json={
+                "zone": self._zone,
+                "url": f"{GOOGLE_URL}?{page}",
+                "format": "raw",
+                "data_format": "parsed_light",
+            },
+        )
+        if response.is_error:
+            raise ProviderUnavailable(f"brightdata refused the request: {response.status_code}")
+        return parse_brightdata(response.json())[:limit]
+
+
+def parse_brightdata(payload: dict[str, Any]) -> list[SearchHit]:
+    return [
+        SearchHit(
+            url=item["link"],
+            title=item.get("title") or "",
+            snippet=item.get("description") or "",
+            provider="brightdata",
+            rank=i + 1,
+        )
+        for i, item in enumerate(payload.get("organic") or [])
+        if item.get("link")
     ]
 
 

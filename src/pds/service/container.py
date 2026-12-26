@@ -28,7 +28,13 @@ from pds.review.service import ReviewService
 from pds.search.base import LocalSearchProvider, SearchProvider
 from pds.search.budget import BudgetLedger, SerpCacheStore, get_providers_config
 from pds.search.discovery import DiscoveryService
-from pds.search.providers import BraveProvider, SearxngProvider, SerperProvider, UrlIndexProvider
+from pds.search.providers import (
+    BraveProvider,
+    BrightDataProvider,
+    SearxngProvider,
+    SerperProvider,
+    UrlIndexProvider,
+)
 from pds.service.barcodes import BarcodeResolver
 from pds.service.guides import GuideService
 from pds.service.inspect import InspectService
@@ -123,6 +129,7 @@ def build_web_search(
             empty_may_be_failure=True,
         ),
         BraveProvider(settings.brave_api_key, config.limits("brave").cost_per_query_usd),
+        BrightDataProvider(settings.brightdata_api_key, settings.brightdata_zone),
     ]
     return WebSearchService(providers, budget, redis, Directory(maps))
 

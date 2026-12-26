@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     serper_api_key: str | None = None
     brave_api_key: str | None = None
+    brightdata_api_key: str | None = None
+    brightdata_zone: str = "serp_api1"
     searxng_url: str | None = "http://localhost:58888"
     geocoder_url: str = "https://nominatim.openstreetmap.org/search"
     overpass_urls: list[str] = [

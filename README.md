@@ -121,6 +121,7 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d -
 | Змінна | За замовчуванням | Призначення |
 |---|---|---|
 | `LLM_PROVIDER` | `agent` | `anthropic` / `gemini` / `ollama` для автономних батчів |
+| `BRIGHTDATA_API_KEY`, `BRIGHTDATA_ZONE` | —, `serp_api1` | видача Google для `/v1/web_search` і `/v1/places`, коли безкоштовні двигуни відмовили; не більше 4500 запитів на місяць (`config/providers.yaml`) |
 | `SERPER_API_KEY`, `BRAVE_API_KEY` | — | платні/лімітовані рівні пошуку; без ключів пропускаються |
 | `SEARXNG_URL` | `http://localhost:58888` | self-hosted SearXNG |
 | `MAP_DOWNLOADS` | Україна й Польща | JSON «країна: адреса файлу Geofabrik» для власної копії карти; для цих же країн береться база Overture Maps |

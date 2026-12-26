@@ -21,6 +21,8 @@ from pds.search.urls import dedupe_key
 log = get_logger(__name__)
 
 ENGINES_WITHIN_S = 2.4
+LIMITED_ENGINE_NEEDS_S = 1.4
+ENOUGH_OWN_PLACES = 5
 DIRECTORY_WITHIN_S = 0.5
 CACHE_TTL_S = 6 * 3600
 OLD_ANSWER_TTL_S = 30 * 24 * 3600
@@ -103,9 +105,17 @@ class WebSearchService:
     async def _ask(
         self, provider: LocalSearchProvider, query: str, locale: Locale
     ) -> tuple[list[SearchHit], bool]:
-        if not await self._budget.allows(provider.name, provider.cost_per_query_usd):
+        limited = self._budget.counts_attempts(provider.name)
+        allowed = (
+            await self._budget.reserve(provider.name)
+            if limited
+            else await self._budget.allows(provider.name, provider.cost_per_query_usd)
+        )
+        if not allowed:
             raise ProviderUnavailable("monthly budget exhausted")
         hits = await provider.search(query, limit=MAX_RESULTS, locale=locale)
+        if limited:
+            return without_repeats(hits), bool(hits)
         await self._budget.record(provider.name, provider.cost_per_query_usd)
         record_cost(f"search:{provider.name}", provider.cost_per_query_usd)
         if provider.cost_per_query_usd:
@@ -114,13 +124,13 @@ class WebSearchService:
         return without_repeats(related), on_topic
 
     async def hits(
-        self, query: str, locale: Locale, within_s: float = ENGINES_WITHIN_S
+        self, query: str, locale: Locale, within_s: float = ENGINES_WITHIN_S, spend_limited: bool = True
     ) -> tuple[list[SearchHit], dict[str, str]]:
         key = "websearch:" + hashlib.sha256(f"{locale.tag}:{query}".encode()).hexdigest()
         cached = await self._redis.get(key)
         if cached is not None:
             return HITS.validate_json(cached), {}
-        found, errors = await self._first_answer(query, locale, within_s)
+        found, errors = await self._first_answer(query, locale, within_s, spend_limited)
         if found and not errors:
             answer = HITS.dump_json(found)
             await self._redis.set(key, answer, ex=CACHE_TTL_S)
@@ -130,16 +140,18 @@ class WebSearchService:
         return found, errors
 
     async def _first_answer(
-        self, query: str, locale: Locale, within_s: float
+        self, query: str, locale: Locale, within_s: float, spend_limited: bool
     ) -> tuple[list[SearchHit], dict[str, str]]:
         deadline = time.monotonic() + within_s
         errors: dict[str, str] = {}
         weak: list[SearchHit] = []
+        limited = {p.name for p in self._providers if p.available and self._budget.counts_attempts(p.name)}
         for provider in self._providers:
-            if not provider.available:
+            if not provider.available or (provider.name in limited and not spend_limited):
                 continue
+            keep_s = LIMITED_ENGINE_NEEDS_S if limited - {provider.name} and spend_limited else 0
             try:
-                async with asyncio.timeout(deadline - time.monotonic()):
+                async with asyncio.timeout(deadline - keep_s - time.monotonic()):
                     found, on_topic = await self._ask(provider, query, locale)
             except TimeoutError:
                 errors[provider.name] = "timeout"
@@ -166,9 +178,10 @@ class WebSearchService:
     async def search(self, request: WebSearchRequest) -> WebSearchAnswer:
         with request_scope() as (trace_id, ledger):
             locale = Locale(request.country, request.language)
-            found, errors = await self.hits(request.query, locale)
+            own = await self._own_places(request, locale)
+            found, errors = await self.hits(request.query, locale, spend_limited=len(own) < ENOUGH_OWN_PLACES)
             if errors:
-                found = without_repeats([*await self._own_places(request, locale), *found])
+                found = without_repeats([*own, *found])
             return WebSearchAnswer(
                 query=request,
                 results=[
