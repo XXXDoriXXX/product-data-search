@@ -298,6 +298,18 @@ class SerpCache(Base):
     __table_args__ = (UniqueConstraint("provider", "query", name="uq_serp_cache"),)
 
 
+class MapPlace(Base):
+    __tablename__ = "map_places"
+
+    country: Mapped[str] = mapped_column(String(2), primary_key=True)
+    osm_id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    lat: Mapped[float] = mapped_column(Float, nullable=False)
+    lng: Mapped[float] = mapped_column(Float, nullable=False)
+    tags: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+    __table_args__ = (Index("ix_map_places_position", "country", "lat", "lng"),)
+
+
 class ProviderUsage(Base):
     __tablename__ = "provider_usage"
 

@@ -407,6 +407,19 @@ async def test_a_page_drawn_by_scripts_is_read_after_they_run(
     assert browser.calls == []
 
 
+@pytest.mark.parametrize(("run_scripts", "expected"), [(True, SHELL_HTML), (False, GOOD_HTML)])
+async def test_the_caller_can_ask_for_scripts_or_refuse_them(
+    redis: fakeredis.FakeAsyncRedis, run_scripts: bool, expected: str
+) -> None:
+    browser = ScriptedBrowser(SHELL_HTML)
+    client = make_client(redis, {1: ScriptedFetcher(1, [(200, GOOD_HTML)]), 2: browser})
+    result = await client.fetch(
+        FetchRequest(url="https://small-shop.test/p/1", public_only=True, run_scripts=run_scripts)
+    )
+    assert result.body == expected
+    assert len(browser.rendered_urls) == int(run_scripts)
+
+
 async def test_too_many_requests_pauses_the_site_instead_of_opening_a_browser(
     redis: fakeredis.FakeAsyncRedis,
 ) -> None:

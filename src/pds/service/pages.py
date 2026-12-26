@@ -1,13 +1,19 @@
 import asyncio
+import json
 import re
 from datetime import datetime
 
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
-from pds.domain import ExtractedRecord, FetchRequest, OfferData, ReviewData, SpecItem
+from pds.domain import ExtractedRecord, FetchRequest, FetchResult, OfferData, ReviewData, SpecItem
 from pds.extract.generic import extract_structured
 from pds.extract.markdown import page_markdown
+from pds.extract.menu_images import MenuImage, menu_images
+from pds.extract.ocr import ocr_languages
+from pds.extract.price_document import document_prices
+from pds.extract.price_rows import PriceList, price_rows
+from pds.extract.price_text import PriceRow
 from pds.extract.structured import page_image, parse_html
 from pds.fetch.base import FetchClient
 from pds.fetch.blocking import is_html
@@ -17,6 +23,8 @@ from pds.registry import domain_of
 from pds.sites.registry import GENERIC_ADAPTER, AdapterRegistry
 
 CACHE_TTL_S = 900
+IMAGE_TEXT_TTL_S = 7 * 24 * 3600
+FEW_PRICES = 3
 MIN_PAGE_TEXT_CHARS = 40
 _HEADING_RE = re.compile(r"^#+ .*$", re.M)
 UNTRUSTED_NOTE = (
@@ -28,6 +36,11 @@ UNTRUSTED_NOTE = (
 class PageRequest(BaseModel):
     url: str = Field(description="Absolute http(s) URL of the page to open")
     max_chars: int = Field(default=12000, ge=1000, le=60000, description="Maximum length of the page text")
+    prices: bool = Field(
+        default=False,
+        description="Also read the whole price list or menu into `prices`; runs page scripts and recognizes "
+        "menu pictures when the page itself shows no prices, so it can take longer",
+    )
 
 
 class PageContent(BaseModel):
@@ -51,6 +64,13 @@ class PageContent(BaseModel):
     rating_value: float | None = None
     rating_count: int | None = None
     image_url: str | None = None
+    prices: list[PriceRow] = Field(
+        default_factory=list,
+        description="Rows of a menu or price list, name and price together; filled only when asked for",
+    )
+    prices_partial: bool = Field(
+        default=False, description="True when a part of the prices could not be read"
+    )
     content: str = ""
     note: str = UNTRUSTED_NOTE
     served_from_cache: bool = False
@@ -83,6 +103,24 @@ def _parse_html_page(
     return record, text, photo
 
 
+def _wrapped(text: str) -> str:
+    return f"<page_content>\n{text}\n</page_content>" if text else ""
+
+
+def _page_prices(page: FetchResult) -> PriceList:
+    if not is_html(page.body, page.content_type):
+        return PriceList(document_prices(page.body, "document"), True)
+    tree = parse_html(page.body)
+    return price_rows(tree) if tree is not None else PriceList([], True)
+
+
+def _pictures(page: FetchResult) -> tuple[list[MenuImage], str]:
+    tree = parse_html(page.body) if is_html(page.body, page.content_type) else None
+    if tree is None:
+        return [], ocr_languages(None)
+    return menu_images(tree, page.final_url), ocr_languages(tree.get("lang"))
+
+
 class PageService:
     def __init__(
         self, adapters: AdapterRegistry, fetch: FetchClient, redis: Redis, policy: AddressPolicy | None = None
@@ -95,7 +133,7 @@ class PageService:
     async def open(self, request: PageRequest) -> PageContent:
         await ensure_public_url(request.url, self._policy)
         with request_scope() as (trace_id, ledger):
-            key = f"page:{request.max_chars}:{request.url}"
+            key = f"page:{'prices:' if request.prices else ''}{request.max_chars}:{request.url}"
             cached = await self._redis.get(key)
             if cached is not None:
                 content = PageContent.model_validate_json(cached)
@@ -155,10 +193,61 @@ class PageService:
                 rating_value=record.rating_value if record else None,
                 rating_count=record.rating_count if record else None,
                 image_url=photo,
-                content=f"<page_content>\n{text}\n</page_content>" if text else "",
+                content=_wrapped(text),
                 total_cost_usd=float(ledger.total),
                 trace_id=trace_id,
             )
+            if request.prices and page.ok:
+                content = await self._with_prices(content, page, request.max_chars)
+                content.total_cost_usd = float(ledger.total)
             if content.ok:
                 await self._redis.set(key, content.model_dump_json(), ex=CACHE_TTL_S)
             return content
+
+    async def _with_prices(self, content: PageContent, page: FetchResult, max_chars: int) -> PageContent:
+        found = await asyncio.to_thread(_page_prices, page)
+        if len(found.rows) < FEW_PRICES and is_html(page.body, page.content_type):
+            rendered = await self._fetch.fetch(
+                FetchRequest(url=content.url, public_only=True, run_scripts=True)
+            )
+            record_cost(f"fetch:{content.domain}", rendered.cost_usd)
+            if rendered.ok:
+                drawn = await asyncio.to_thread(_page_prices, rendered)
+                if len(drawn.rows) > len(found.rows):
+                    found, page = drawn, rendered
+        text = ""
+        if len(found.rows) < FEW_PRICES:
+            pictures, languages = await asyncio.to_thread(_pictures, page)
+            texts = await asyncio.gather(*(self._picture_text(p.url, languages) for p in pictures))
+            read = [
+                row
+                for picture, words in zip(pictures, texts, strict=True)
+                for row in document_prices(words or "", "image", picture.title)
+            ]
+            if len(read) > len(found.rows):
+                found = PriceList(read, None not in texts)
+                text = "\n\n".join(filter(None, texts))[:max_chars]
+        silent = content.error == "page_has_no_text" and bool(found.rows)
+        return content.model_copy(
+            update={
+                "prices": found.rows,
+                "prices_partial": not found.complete,
+                "ok": content.ok or silent,
+                "error": None if silent else content.error,
+                "content": _wrapped(text) if silent and text else content.content,
+            }
+        )
+
+    async def _picture_text(self, url: str, languages: str) -> str | None:
+        key = f"page:picture:{languages}:{url}"
+        cached = await self._redis.get(key)
+        if cached is not None:
+            return str(json.loads(cached))
+        picture = await self._fetch.fetch(
+            FetchRequest(url=url, public_only=True, run_scripts=False, image_languages=languages)
+        )
+        record_cost(f"fetch:{domain_of(url)}", picture.cost_usd)
+        if not picture.ok:
+            return "" if picture.error == "image_without_text" else None
+        await self._redis.set(key, json.dumps(picture.body), ex=IMAGE_TEXT_TTL_S)
+        return picture.body

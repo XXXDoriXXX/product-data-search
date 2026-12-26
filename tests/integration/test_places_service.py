@@ -1,0 +1,233 @@
+import asyncio
+import json
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import fakeredis
+import httpx
+import osmium
+import pytest
+from osmium.osm.mutable import Node, Way
+
+from pds.db.session import Database
+from pds.domain import SearchHit
+from pds.fetch.state import RedisRateLimiter
+from pds.mocks import FixtureFetchClient
+from pds.places.categories import get_category_catalog
+from pds.places.geo import Geocoder
+from pds.places.google import GoogleMaps
+from pds.places.local_map import LocalMap
+from pds.places.map_import import store
+from pds.places.models import PlacesRequest
+from pds.places.osm import OpenStreetMap
+from pds.search.base import UKRAINE, Locale, ProviderUnavailable
+from pds.search.budget import BudgetLedger, get_providers_config
+from pds.service import places as places_service
+from pds.service import web_search as web_service
+from pds.service.places import PlacesService
+from pds.service.web_search import WebSearchRequest, WebSearchService
+
+CITY = {
+    "lat": "49.0",
+    "lon": "26.35",
+    "name": "Чемерівці",
+    "boundingbox": ["48.95", "49.05", "26.30", "26.40"],
+    "geojson": {
+        "type": "Polygon",
+        "coordinates": [[[26.3, 48.95], [26.4, 48.95], [26.4, 49.05], [26.3, 49.05], [26.3, 48.95]]],
+    },
+}
+GUY_RITCHIE = SearchHit(
+    url="https://www.instagram.com/pizza_pub_ritchie/",
+    title="Ресторан Guy Ritchie, Чемерівці (@pizza_pub_ritchie) - Instagram",
+    snippet="Піца та бургери, 0978394980",
+    provider="stub",
+    rank=1,
+)
+
+
+class StubSearch:
+    cost_per_query_usd = 0.0
+    available = True
+
+    def __init__(self, name: str, answer: Callable[[], list[SearchHit]], delay_s: float = 0) -> None:
+        self.name = name
+        self.asked: list[tuple[str, Locale]] = []
+        self._answer = answer
+        self._delay_s = delay_s
+
+    async def search(self, query: str, limit: int = 10, locale: Locale = UKRAINE) -> list[SearchHit]:
+        self.asked.append((query, locale))
+        await asyncio.sleep(self._delay_s)
+        return self._answer()
+
+
+def refuse() -> list[SearchHit]:
+    raise ProviderUnavailable("search engines refused to answer")
+
+
+def web_search(db: Database, *providers: StubSearch) -> WebSearchService:
+    return WebSearchService(providers, BudgetLedger(db, get_providers_config()), fakeredis.FakeAsyncRedis())
+
+
+def service(
+    db: Database, web: WebSearchService, answer: Callable[[httpx.Request], httpx.Response]
+) -> PlacesService:
+    redis = fakeredis.FakeAsyncRedis()
+    client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    limiter = RedisRateLimiter(redis, prefix="maps")
+    catalog = get_category_catalog()
+    return PlacesService(
+        geocoder=Geocoder("https://geo.test/search", client, limiter),
+        osm=OpenStreetMap(["https://map.test/api"], client, limiter, catalog, redis, LocalMap(db)),
+        google=GoogleMaps(None, 0.003, client),
+        web=web,
+        fetch=FixtureFetchClient(),
+        budget=BudgetLedger(db, get_providers_config()),
+        redis=redis,
+        catalog=catalog,
+    )
+
+
+def maps(*elements: dict[str, object], status: int = 200) -> Callable[[httpx.Request], httpx.Response]:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "geo.test":
+            return httpx.Response(200, json=[CITY] if request.url.params["q"] == "Чемерівці" else [])
+        return httpx.Response(status, json={"elements": list(elements)})
+
+    return answer
+
+
+def pizzeria(number: int, lat: float) -> dict[str, object]:
+    tags = {"name": f"Веста {number}", "amenity": "restaurant", "cuisine": "pizza"}
+    return {"type": "node", "id": number, "lat": lat, "lon": 26.35, "tags": tags}
+
+
+PIZZA = PlacesRequest(query="піца", city="Чемерівці")
+
+
+async def test_map_and_web_are_joined_and_neighbours_are_marked(db: Database) -> None:
+    web = web_search(db, StubSearch("stub", lambda: [GUY_RITCHIE]))
+    answer = await service(db, web, maps(pizzeria(1, 49.0), pizzeria(2, 49.1))).search(PIZZA)
+    assert [(p.name, p.city, p.distance_km) for p in answer.places] == [
+        ("Ресторан Guy Ritchie", "Чемерівці", None),
+        ("Веста 1", "Чемерівці", None),
+        ("Веста 2", None, 11.12),
+    ]
+    assert not answer.partial
+    assert answer.attribution is not None
+    assert all(p.map_url for p in answer.places)
+
+
+async def test_a_failed_source_leaves_the_rest_and_is_reported(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("pds.places.osm.PAUSE_S", 0)
+    web = web_search(db, StubSearch("stub", lambda: [GUY_RITCHIE]))
+    answer = await service(db, web, maps(status=504)).search(PIZZA)
+    assert [p.name for p in answer.places] == ["Ресторан Guy Ritchie"]
+    assert answer.partial
+    assert answer.errors == {"openstreetmap": "HTTPStatusError"}
+
+
+async def test_slow_sources_do_not_hold_the_answer(db: Database, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(places_service, "ANSWER_WITHIN_S", 0.5)
+    web = web_search(db, StubSearch("slow", lambda: [GUY_RITCHIE], delay_s=5))
+    started = time.monotonic()
+    answer = await service(db, web, maps(pizzeria(1, 49.0))).search(PIZZA)
+    assert time.monotonic() - started < 1.5
+    assert [p.name for p in answer.places] == ["Веста 1"]
+    assert answer.partial
+
+
+async def test_a_complete_answer_is_reused(db: Database) -> None:
+    search = service(db, web_search(db, StubSearch("stub", lambda: [GUY_RITCHIE])), maps(pizzeria(1, 49.0)))
+    assert not (await search.search(PIZZA)).served_from_cache
+    assert (await search.search(PIZZA)).served_from_cache
+
+
+async def test_unknown_city_is_said_and_is_not_a_failure(db: Database) -> None:
+    web = web_search(db, StubSearch("stub", list))
+    answer = await service(db, web, maps()).search(PlacesRequest(query="піца", city="Нетакеміссто"))
+    assert answer.places == []
+    assert "city_not_found" in answer.errors
+    assert not answer.partial
+
+
+async def test_web_search_sends_the_words_unchanged_and_keeps_social_sites(db: Database) -> None:
+    provider = StubSearch("stub", lambda: [GUY_RITCHIE])
+    answer = await web_search(db, provider).search(
+        WebSearchRequest(query="піца Чемерівці", country="PL", language="pl")
+    )
+    assert provider.asked == [("піца Чемерівці", Locale("PL", "pl"))]
+    assert [r.url for r in answer.results] == ["https://www.instagram.com/pizza_pub_ritchie/"]
+    assert not answer.partial
+
+
+async def test_web_search_asks_the_next_engine_when_one_refuses(db: Database) -> None:
+    web = web_search(db, StubSearch("first", refuse), StubSearch("second", lambda: [GUY_RITCHIE]))
+    answer = await web.search(WebSearchRequest(query="піца Чемерівці"))
+    assert len(answer.results) == 1
+    assert not answer.partial
+
+
+async def test_refused_web_search_is_partial_and_asked_again_next_time(db: Database) -> None:
+    provider = StubSearch("stub", refuse)
+    web = web_search(db, provider)
+    for _ in range(2):
+        answer = await web.search(WebSearchRequest(query="піца Чемерівці"))
+        assert answer.partial
+        assert answer.errors == {"stub": "search engines refused to answer"}
+    assert len(provider.asked) == 2
+
+
+async def test_unrelated_pages_do_not_pass_for_an_answer(db: Database) -> None:
+    junk = SearchHit(url="https://zhihu.com/q", title="问题", snippet="", provider="stub", rank=1)
+    answer = await web_search(db, StubSearch("stub", lambda: [junk])).search(
+        WebSearchRequest(query="піца Калуш")
+    )
+    assert answer.results == []
+
+
+async def test_web_search_answers_in_time(db: Database, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(web_service.WebSearchService.hits, "__defaults__", (0.3,))
+    started = time.monotonic()
+    answer = await web_search(db, StubSearch("slow", list, delay_s=5)).search(WebSearchRequest(query="піца"))
+    assert time.monotonic() - started < 1
+    assert answer.partial
+    assert answer.errors == {"slow": "timeout"}
+
+
+def write_map(path: Path, names: list[str]) -> None:
+    with osmium.SimpleWriter(str(path)) as writer:
+        for number, name in enumerate(names, 1):
+            tags = {"name": name, "amenity": "restaurant", "cuisine": "pizza"}
+            writer.add_node(Node(id=number, location=(26.35, 49.0), tags=tags))
+        writer.add_node(Node(id=900, location=(26.36, 49.01), tags={}))
+        writer.add_node(Node(id=901, location=(26.37, 49.02), tags={"name": "Дерево", "natural": "tree"}))
+        writer.add_way(Way(id=5, nodes=[900, 901, 900], tags={"name": "Піцерія Двір", "amenity": "cafe"}))
+
+
+async def test_own_map_copy_answers_without_the_public_server(db: Database, tmp_path: Path) -> None:
+    write_map(tmp_path / "a.osm.pbf", ["Веста"])
+    assert await store(db, "UA", tmp_path / "a.osm.pbf") == 2
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        return httpx.Response(200, json=[CITY])
+
+    found = await service(db, web_search(db, StubSearch("stub", list)), answer).search(PIZZA)
+    assert {(p.name, p.lat) for p in found.places} == {("Веста", 49.0), ("Піцерія Двір", 49.01)}
+    assert asked == ["geo.test"]
+
+
+async def test_a_broken_download_does_not_replace_a_good_map(db: Database, tmp_path: Path) -> None:
+    write_map(tmp_path / "full.osm.pbf", [f"Веста {i}" for i in range(9)])
+    write_map(tmp_path / "short.osm.pbf", ["Веста"])
+    await store(db, "UA", tmp_path / "full.osm.pbf")
+    with pytest.raises(ValueError, match="instead of 10"):
+        await store(db, "UA", tmp_path / "short.osm.pbf")
+    kept = await LocalMap(db).elements("UA", ["вест"], [], (48.9, 26.3, 49.1, 26.4))
+    assert len(json.loads(json.dumps(kept))["elements"]) == 9

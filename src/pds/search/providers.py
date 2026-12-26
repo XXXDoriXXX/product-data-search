@@ -15,7 +15,7 @@ from pds.fetch.base import FetchClient
 from pds.fetch.state import RedisRateLimiter
 from pds.identity.normalizer import compact
 from pds.observability import get_logger
-from pds.search.base import ProviderUnavailable
+from pds.search.base import UKRAINE, Locale, ProviderUnavailable
 
 log = get_logger(__name__)
 
@@ -39,13 +39,18 @@ class SerperProvider:
     def available(self) -> bool:
         return bool(self._api_key)
 
-    async def search(self, query: str, limit: int = 10) -> list[SearchHit]:
+    async def search(self, query: str, limit: int = 10, locale: Locale = UKRAINE) -> list[SearchHit]:
         if not self._api_key:
             raise ProviderUnavailable("SERPER_API_KEY is not set")
         response = await self._client.post(
             SERPER_URL,
             headers={"X-API-KEY": self._api_key, "Content-Type": "application/json"},
-            json={"q": query, "gl": "ua", "hl": "uk", "num": min(limit, 20)},
+            json={
+                "q": query,
+                "gl": locale.country.lower(),
+                "hl": locale.language.lower(),
+                "num": min(limit, 20),
+            },
         )
         if response.status_code in (401, 403):
             raise ProviderUnavailable(f"serper rejected the key: {response.status_code}")
@@ -106,12 +111,17 @@ class BraveProvider:
     def available(self) -> bool:
         return bool(self._api_key)
 
-    async def search(self, query: str, limit: int = 10) -> list[SearchHit]:
+    async def search(self, query: str, limit: int = 10, locale: Locale = UKRAINE) -> list[SearchHit]:
         if not self._api_key:
             raise ProviderUnavailable("BRAVE_API_KEY is not set")
         response = await self._client.get(
             BRAVE_URL,
-            params={"q": query, "country": "UA", "search_lang": "uk", "count": min(limit, 20)},
+            params={
+                "q": query,
+                "country": locale.country.upper(),
+                "search_lang": locale.language.lower(),
+                "count": min(limit, 20),
+            },
             headers={"X-Subscription-Token": self._api_key, "Accept": "application/json"},
         )
         if response.status_code in (401, 403, 422):
@@ -148,12 +158,22 @@ class SearxngProvider:
         engines: list[str],
         min_interval_s: float = 2.0,
         captcha_cooldown_s: int = 3600,
+        lane: str = "searxng",
+        burst: int = 1,
+        max_wait_s: float = 30,
+        engine_timeout_s: float | None = None,
+        empty_may_be_failure: bool = False,
     ) -> None:
         self._base_url = base_url.rstrip("/") if base_url else None
         self._fetch = fetch
         self._redis = redis
         self._engines = engines
-        self._limiter = RedisRateLimiter(redis, prefix="searxng")
+        self._limiter = RedisRateLimiter(redis, prefix=lane)
+        self._lane = lane
+        self._burst = burst
+        self._max_wait_s = max_wait_s
+        self._empty_may_be_failure = empty_may_be_failure
+        self._engine_timeout = {"timeout_limit": engine_timeout_s} if engine_timeout_s else {}
         self._min_interval_s = min_interval_s
         self._cooldown_s = captcha_cooldown_s
 
@@ -164,22 +184,30 @@ class SearxngProvider:
     async def active_engines(self) -> list[str]:
         active = []
         for engine in self._engines:
-            if not await self._redis.exists(f"searxng:disabled:{engine}"):
+            if not await self._redis.exists(f"{self._lane}:disabled:{engine}"):
                 active.append(engine)
         return active
 
     async def disable_engine(self, engine: str, reason: str) -> None:
         log.warning("searxng_engine_disabled", engine=engine, reason=reason, seconds=self._cooldown_s)
-        await self._redis.set(f"searxng:disabled:{engine}", reason, ex=self._cooldown_s)
+        await self._redis.set(f"{self._lane}:disabled:{engine}", reason, ex=self._cooldown_s)
 
-    async def search(self, query: str, limit: int = 10) -> list[SearchHit]:
+    async def search(self, query: str, limit: int = 10, locale: Locale = UKRAINE) -> list[SearchHit]:
         if not self._base_url:
             raise ProviderUnavailable("SEARXNG_URL is not set")
         engines = await self.active_engines()
         if not engines:
             raise ProviderUnavailable("all SearXNG engines are cooling down after CAPTCHA")
-        await self._limiter.acquire("global", 1 / self._min_interval_s, 1, max_wait_s=30)
-        params = {"q": query, "format": "json", "language": "uk-UA", "engines": ",".join(engines)}
+        await self._limiter.acquire(
+            "global", 1 / self._min_interval_s, self._burst, max_wait_s=self._max_wait_s
+        )
+        params = {
+            "q": query,
+            "format": "json",
+            "language": locale.tag,
+            "engines": ",".join(engines),
+            **self._engine_timeout,
+        }
         result = await self._fetch.fetch(
             FetchRequest(
                 url=f"{self._base_url}/search?{urlencode(params)}",
@@ -192,10 +220,14 @@ class SearxngProvider:
         if not result.ok:
             raise ProviderUnavailable(f"searxng returned {result.status or result.error}")
         payload = json.loads(result.body)
-        for engine, reason in payload.get("unresponsive_engines", []):
+        silent = payload.get("unresponsive_engines", [])
+        for engine, reason in silent:
             if CAPTCHA_REASONS.search(str(reason)):
                 await self.disable_engine(engine, str(reason))
-        return parse_searxng(payload)[:limit]
+        hits = parse_searxng(payload)[:limit]
+        if self._empty_may_be_failure and not hits and (silent or len(engines) < len(self._engines)):
+            raise ProviderUnavailable("search engines refused to answer")
+        return hits
 
 
 def parse_searxng(payload: dict[str, Any]) -> list[SearchHit]:

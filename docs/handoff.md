@@ -149,8 +149,11 @@ tar xzf /tmp/pds-new.tgz -C ~/pds --exclude="docker/searxng*"
 cd ~/pds; docker tag pds-app:next pds-app:latest
 C="docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml"
 $C run --rm --no-deps -T migrate </dev/null
-$C up -d --no-deps --no-build api worker sitemaps
+$C up -d --no-deps --no-build api worker sitemaps places-map
 ```
+
+Перше завантаження карти (`places-map`) триває кілька хвилин; доти `/v1/places` питає публічний Overpass. Стан:
+`docker logs pds-places-map-1`, має бути `places_map_updated` для UA і PL.
 
 Не робіть `up -d --build` для всього стека: він може перезапустити базу й Redis. `</dev/null` потрібен, бо без нього
 `migrate` з'їдає решту вставлених команд.

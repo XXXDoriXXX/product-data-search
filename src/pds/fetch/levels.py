@@ -11,6 +11,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 
 from pds.domain import FetchRequest, FetchResult
+from pds.extract.ocr import image_text, is_image
 from pds.extract.pdf import PDF_MAGIC, pdf_text
 from pds.fetch.base import HarvestedCookies, ProxySession
 from pds.fetch.blocking import detect_block
@@ -75,6 +76,9 @@ async def _loaded(
     elif content.startswith(PDF_MAGIC):
         body = await pdf_text(content)
         error = None if body else "pdf_without_text"
+    elif request.image_languages and is_image(content):
+        body = await image_text(content, request.image_languages)
+        error = None if body else "image_without_text"
     elif b"\x00" in content[:BINARY_PROBE_BYTES] and not content.startswith(UTF16_MARKS):
         body, error = "", "not_a_text_page"
     return _result(

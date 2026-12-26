@@ -23,6 +23,7 @@ from pds.db.session import Database
 from pds.domain import Intent
 from pds.mcp_server import ApiBackend, build_server
 from pds.observability import configure_logging
+from pds.places.models import PlacesAnswer, PlacesRequest
 from pds.review.routes import build_review_router
 from pds.service.batches import (
     BatchForbidden,
@@ -53,6 +54,7 @@ from pds.service.watches import (
     WatchRequest,
     WatchService,
 )
+from pds.service.web_search import WebSearchAnswer, WebSearchRequest
 from pds.ui.routes import build_ui_router
 
 
@@ -230,6 +232,14 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @app.post("/v1/fetch_page", response_model=PageContent)
     async def fetch_page(body: PageRequest) -> PageContent:
         return await services().pages.open(body)
+
+    @app.post("/v1/places", response_model=PlacesAnswer)
+    async def places(body: PlacesRequest, request: Request) -> PlacesAnswer:
+        return await while_connected(request, services().places.search(body))
+
+    @app.post("/v1/web_search", response_model=WebSearchAnswer)
+    async def web_search(body: WebSearchRequest, request: Request) -> WebSearchAnswer:
+        return await while_connected(request, services().web_search.search(body))
 
     @app.post("/v1/submit_judgment", response_model=SubmissionResult)
     async def submit_judgment(body: JudgmentSubmission) -> SubmissionResult:

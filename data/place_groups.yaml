@@ -1,0 +1,10 @@
+extra_terms:
+  shop/tyres: [шиномонтаж, шиномонтажка, вулканізація, вулканизация, tire service, tyre service]
+  shop/car_repair: [шиномонтаж, сто, автосервіс, станція технічного обслуговування]
+  amenity/restaurant/pizza: [піцерія, пиццерия, pizzeria, піца, пицца, pizza]
+  amenity/fast_food/pizza: [піцерія, пиццерия, pizzeria, піца, пицца, pizza]
+groups:
+  - [amenity/restaurant, amenity/cafe, amenity/fast_food, amenity/bar, amenity/pub]
+  - [shop/car_repair, shop/tyres]
+  - [tourism/hotel, tourism/guest_house, tourism/hostel, tourism/motel]
+  - [shop/beauty, shop/hairdresser]

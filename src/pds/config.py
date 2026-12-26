@@ -29,6 +29,16 @@ class Settings(BaseSettings):
     serper_api_key: str | None = None
     brave_api_key: str | None = None
     searxng_url: str | None = "http://localhost:58888"
+    geocoder_url: str = "https://nominatim.openstreetmap.org/search"
+    overpass_urls: list[str] = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+    ]
+
+    map_downloads: dict[str, str] = {
+        "UA": "https://download.geofabrik.de/europe/ukraine-latest.osm.pbf",
+        "PL": "https://download.geofabrik.de/europe/poland-latest.osm.pbf",
+    }
 
     fetch_mode: Literal["local", "queue"] = "local"
     fetch_timeout_s: float = 25.0

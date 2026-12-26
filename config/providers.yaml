@@ -30,6 +30,11 @@ search:
     monthly_usd: 3.0
     cost_per_query_usd: 0.001
     max_queries_per_request: 2
+  serper_maps:
+    enabled: true
+    monthly_requests: 800
+    monthly_usd: 3.0
+    cost_per_query_usd: 0.003
 unblocker:
   enabled: false
   monthly_requests: 1000

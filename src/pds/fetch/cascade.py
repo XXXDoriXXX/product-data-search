@@ -21,6 +21,8 @@ COOKIE_REUSE_LEVEL = 1
 UNBLOCKER_LEVEL = 4
 DEFAULT_RPS = 0.5
 DEFAULT_BURST = 2
+IMAGES_PER_S = 2.0
+IMAGES_BURST = 4
 BLOCKED_DOMAIN_COOLDOWN_S = 3600
 RESCUES_BEFORE_BROWSER_FIRST = 3
 GUARDED_LEVEL = 1
@@ -142,6 +144,8 @@ class CascadeFetchClient:
             try:
                 if request.crawl:
                     await self._limiter.acquire(f"crawl:{domain}", rps * CRAWL_RATE_SHARE, 1)
+                elif request.image_languages:
+                    await self._limiter.acquire(f"images:{domain}", IMAGES_PER_S, IMAGES_BURST)
                 else:
                     await self._limiter.acquire(domain, rps * (1 - CRAWL_RATE_SHARE), burst)
             except TimeoutError as exc:
@@ -224,7 +228,7 @@ class CascadeFetchClient:
             check = await asyncio.to_thread(script_check, last.body, last.content_type)
             if check is not None:
                 last = last.model_copy(update={"blocked": True, "block_reason": check})
-        if last is not None and last.ok and request.public_only:
+        if last is not None and last.ok and request.public_only and request.run_scripts is not False:
             last = await self._with_scripts_run(request, last, proxy)
         if last is None:
             last = FetchResult(
@@ -254,11 +258,15 @@ class CascadeFetchClient:
         renderer = self._fetchers.get(BROWSER_LEVEL)
         if not isinstance(renderer, ScriptRenderer) or page.status != 200:
             return page
-        if not await asyncio.to_thread(needs_javascript, page.body, page.content_type):
+        if not request.run_scripts and not await asyncio.to_thread(
+            needs_javascript, page.body, page.content_type
+        ):
             return page
         async with self._browser_slots:
             rendered = await renderer.render_guarded(page, proxy, self._settings.fetch_timeout_s)
         log.info("page_scripts_run", url=request.url, ok=rendered.ok, error=rendered.error)
+        if request.run_scripts:
+            return rendered if rendered.ok else page
         text, rendered_text = await asyncio.gather(
             asyncio.to_thread(visible_text, page.body), asyncio.to_thread(visible_text, rendered.body)
         )

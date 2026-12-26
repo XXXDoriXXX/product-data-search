@@ -63,6 +63,8 @@ class FetchRequest(BaseModel):
     binary: bool = False
     crawl: bool = False
     public_only: bool = False
+    run_scripts: bool | None = None
+    image_languages: str | None = None
 
 
 class FetchResult(BaseModel):

@@ -102,12 +102,19 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d -
 | GET | `/v1/price_watches`, `/v1/price_watches/{id}` | список спостережень; історія цін одного |
 | DELETE | `/v1/price_watches/{id}` | зупинити спостереження |
 | GET | `/v1/price_changes?days=7` | що змінилося: стара й нова ціна, наявність |
+| POST | `/v1/places` | заклади й послуги: `query`, `city` або `lat`+`lng`, `country`, `language`, `radius_km`, `limit` |
+| POST | `/v1/web_search` | звичайний пошук слово в слово: `query`, `country`, `language`, `max_results` |
+| POST | `/v1/fetch_page` | сторінка за `url`; з `prices: true` ще й меню чи прайс рядками `prices` |
 | GET | `/v1/metrics/fetch` | успіхи/блокування по доменах і рівнях фетчера |
 | GET | `/review` | HTMX-інтерфейс черги disputed/unsure |
 
 Відповідь (`ProductAnswer`): `product`, `confidence`, `specs` (перевірені), `disputed_specs`,
 `offers`, `reviews`, `needs_judgment`, `sources`, `fetched_at`, `freshness`, `total_cost_usd`,
 `cost_breakdown`, `trace_id`, `warnings`.
+
+Відповіді `/v1/places` і `/v1/web_search` мають `partial` і `errors`: частина джерел не встигла або відмовила. Для місць
+потрібна копія карти: `uv run pds-places-map` (кілька хвилин, далі оновлює контейнер `places-map`); показуйте `attribution`.
+Для меню-картинок локально потрібен `tesseract` з мовами `ukr`, `pol`, `rus`; у Docker-образі він уже є.
 
 ## Налаштування (.env)
 
@@ -116,6 +123,7 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d -
 | `LLM_PROVIDER` | `agent` | `anthropic` / `gemini` / `ollama` для автономних батчів |
 | `SERPER_API_KEY`, `BRAVE_API_KEY` | — | платні/лімітовані рівні пошуку; без ключів пропускаються |
 | `SEARXNG_URL` | `http://localhost:58888` | self-hosted SearXNG |
+| `MAP_DOWNLOADS` | Україна й Польща | JSON «країна: адреса файлу Geofabrik» для власної копії карти |
 | `FETCH_MODE` | `local` | `queue` — фетч через `pds-worker` (на домашньому ПК) |
 | `PROXY_MODE` | `direct` | `static` (`PROXY_URLS`) або `rotating` (`PROXY_ROTATING_TEMPLATE` з `{session}`) |
 | `UNBLOCKER_URL` | — | L4, шаблон з `{url}` і `{api_key}`; вимкнено без значення |
@@ -179,6 +187,9 @@ claude mcp add product-data-search -- uv run --directory /шлях/до/SEARCH p
 | `get_reviews` | текст, оцінка, дата, джерело (без імен авторів) |
 | `submit_judgment` | вердикт агента same / different / unsure для `needs_judgment` типу identity |
 | `submit_extraction` | поля, витягнуті агентом зі сторінки для `needs_judgment` типу extraction |
+| `find_places` | заклади й послуги міста: назва, адреса, телефон, соцмережі, карта |
+| `web_search` | звичайний пошук в інтернеті слово в слово |
+| `fetch_page` | будь-яка сторінка; `prices=true` додає меню чи прайс |
 | `search_listings` | пошук будь-якого товару за словами (OLX, Rozetka, Allo), без перевірки моделі |
 
 Перевірка без Claude: `uv run python scripts/mcp_smoke.py Samsung RB38T600FSA/UA` запускає

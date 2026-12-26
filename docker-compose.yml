@@ -93,6 +93,15 @@ services:
     security_opt:
       - seccomp=./docker/worker/seccomp.json
 
+  places-map:
+    <<: *app
+    command: ["pds-places-map", "--every-days", "30"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+asyncpg://pds:pds@postgres:5432/pds
+
   sitemaps:
     <<: *app
     command: ["pds-sitemaps", "--every-days", "7"]

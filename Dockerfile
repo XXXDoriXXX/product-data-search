@@ -13,6 +13,11 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --extra browser --no-install-project
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        tesseract-ocr tesseract-ocr-ukr tesseract-ocr-pol tesseract-ocr-rus \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN patchright install-deps chromium firefox && useradd --create-home pds
 
 USER pds

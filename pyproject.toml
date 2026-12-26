@@ -26,6 +26,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "mcp>=1.2",
     "pypdf>=7.4.2",
+    "osmium>=4.4.0",
 ]
 
 [project.optional-dependencies]
@@ -39,6 +40,7 @@ pds-api = "pds.api.main:run"
 pds-worker = "pds.fetch.worker:run"
 pds-mcp = "pds.mcp_server:run"
 pds-sitemaps = "pds.search.sitemap_crawler:run"
+pds-places-map = "pds.places.map_import:run"
 pds-eval = "pds.eval.runner:run"
 pds-golden = "pds.eval.build:run"
 

@@ -10,7 +10,9 @@ from tests.integration.test_orchestrator import COMPARE, fetch_fixtures, make_co
 from pds.api.main import create_app
 from pds.db.session import Database
 from pds.mcp_server import ApiBackend, build_server
+from pds.search.budget import BudgetLedger, get_providers_config
 from pds.service.container import Container
+from pds.service.web_search import WebSearchService
 
 pytestmark = pytest.mark.db
 
@@ -53,6 +55,8 @@ async def test_mcp_lists_all_tools_with_guidance(container: Container) -> None:
         "submit_extraction",
         "search_listings",
         "fetch_page",
+        "find_places",
+        "web_search",
         "inspect_products",
         "research_guides",
         "watch_prices",
@@ -105,3 +109,13 @@ async def round_trip(mcp_client: Client) -> None:
     )
     assert offers["freshness"]["served_from_cache"] is True
     assert offers["offers"]
+
+
+async def test_mcp_web_search_and_places_reach_the_api(container: Container) -> None:
+    budget = BudgetLedger(container.db, get_providers_config())
+    container.web_search = WebSearchService([], budget, container.redis)
+    async with connect(container) as mcp_client:
+        found = payload(await mcp_client.call_tool("web_search", {"query": "піца Калуш"}))
+        nowhere = await mcp_client.call_tool("find_places", {"query": "піца"})
+    assert (found["results"], found["partial"]) == ([], True)
+    assert "city or lat and lng are required" in nowhere.content[0].text
