@@ -1,6 +1,6 @@
 extra_terms:
   shop/tyres: [шиномонтаж, шиномонтажка, вулканізація, вулканизация, tire service, tyre service]
-  shop/car_repair: [шиномонтаж, сто, автосервіс, станція технічного обслуговування]
+  shop/car_repair: [сто, автосервіс, станція технічного обслуговування]
   amenity/restaurant/pizza: [піцерія, пиццерия, pizzeria, піца, пицца, pizza]
   amenity/fast_food/pizza: [піцерія, пиццерия, pizzeria, піца, пицца, pizza]
   amenity/dentist: [зубний, зубний лікар, зубной, стоматологическая клиника]
@@ -23,6 +23,14 @@ extra_terms:
   craft/watchmaker: [ремонт годинників, ремонт часов]
   healthcare/psychotherapist: [психолог, психотерапевт, psycholog]
 extra_categories:
+  shop/tyres/repair_shop:
+    tags: {shop: car_repair, "service:vehicle:tyres": "yes"}
+    names: {uk: Шиномонтаж, en: Tyre Service, pl: Wulkanizacja, ru: Шиномонтаж}
+    terms: {uk: [шиномонтажка, вулканізація], ru: [вулканизация], en: [tire service]}
+  shop/tyres/service_only:
+    tags: {shop: car_repair, service: tyres}
+    names: {uk: Шиномонтаж, en: Tyre Service, pl: Wulkanizacja, ru: Шиномонтаж}
+    terms: {uk: [шиномонтажка, вулканізація], ru: [вулканизация], en: [tire service]}
   amenity/school:
     tags: {amenity: school}
     names: {uk: Школа, en: School, pl: Szkoła, ru: Школа}

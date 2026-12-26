@@ -12,8 +12,9 @@ from pds.domain import FetchRequest, FetchResult, SearchHit
 from pds.fetch.base import ProxySession
 from pds.fetch.levels import HttpxFetcher
 from pds.observability import get_logger, record_cost, request_scope
-from pds.places.directory import Directory
-from pds.places.words import mentions, words
+from pds.places.directory import NO_PLACES, Directory, OwnPlaces
+from pds.places.sites import Sites
+from pds.places.words import mentions, mentions_city, words
 from pds.search.base import Locale, LocalSearchProvider, ProviderUnavailable
 from pds.search.budget import BudgetLedger
 from pds.search.urls import dedupe_key
@@ -72,6 +73,12 @@ class InternalFetch:
         await self._fetcher.close()
 
 
+def in_town(hits: list[SearchHit], cities: list[str]) -> list[SearchHit]:
+    if not cities:
+        return hits
+    return [hit for hit in hits if mentions_city(f"{hit.title} {hit.snippet} {hit.url}", cities)]
+
+
 def by_topic(hits: list[SearchHit], query: str) -> tuple[list[SearchHit], bool]:
     asked = words(query)
     share = {
@@ -86,7 +93,7 @@ def by_topic(hits: list[SearchHit], query: str) -> tuple[list[SearchHit], bool]:
 
 
 def cache_key(query: str, locale: Locale) -> str:
-    return "websearch:" + hashlib.sha256(f"{locale.tag}:{query}".encode()).hexdigest()
+    return "websearch:2:" + hashlib.sha256(f"{locale.tag}:{query}".encode()).hexdigest()
 
 
 def without_repeats(hits: list[SearchHit]) -> list[SearchHit]:
@@ -105,10 +112,11 @@ class WebSearchService:
         self._providers = providers
         self._budget = budget
         self._redis = redis
+        self._sites = Sites(redis)
         self._running: dict[str, asyncio.Task[tuple[list[SearchHit], bool]]] = {}
 
     async def _ask(
-        self, provider: LocalSearchProvider, query: str, locale: Locale
+        self, provider: LocalSearchProvider, query: str, locale: Locale, cities: list[str]
     ) -> tuple[list[SearchHit], bool]:
         limited = self._budget.counts_attempts(provider.name)
         allowed = (
@@ -125,7 +133,7 @@ class WebSearchService:
         record_cost(f"search:{provider.name}", provider.cost_per_query_usd)
         if provider.cost_per_query_usd:
             return without_repeats(hits), bool(hits)
-        related, on_topic = by_topic(hits, query)
+        related, on_topic = by_topic(in_town(hits, cities), query)
         return without_repeats(related), on_topic
 
     async def _keep(self, key: str, found: list[SearchHit]) -> None:
@@ -134,12 +142,12 @@ class WebSearchService:
         await self._redis.set(f"old:{key}", answer, ex=OLD_ANSWER_TTL_S)
 
     async def _ask_to_the_end(
-        self, provider: LocalSearchProvider, query: str, locale: Locale
+        self, provider: LocalSearchProvider, query: str, locale: Locale, cities: list[str]
     ) -> tuple[list[SearchHit], bool]:
         key = cache_key(query, locale)
 
         async def ask() -> tuple[list[SearchHit], bool]:
-            found, on_topic = await self._ask(provider, query, locale)
+            found, on_topic = await self._ask(provider, query, locale, cities)
             await self._keep(key, found)
             return found, on_topic
 
@@ -154,13 +162,18 @@ class WebSearchService:
         return await asyncio.shield(self._running[key])
 
     async def hits(
-        self, query: str, locale: Locale, within_s: float, spend_limited: bool = True
+        self,
+        query: str,
+        locale: Locale,
+        within_s: float,
+        spend_limited: bool = True,
+        cities: Sequence[str] = (),
     ) -> tuple[list[SearchHit], dict[str, str]]:
         key = cache_key(query, locale)
         cached = await self._redis.get(key)
         if cached is not None:
             return HITS.validate_json(cached), {}
-        found, errors = await self._first_answer(query, locale, within_s, spend_limited)
+        found, errors = await self._first_answer(query, locale, within_s, spend_limited, list(cities))
         if found and not errors:
             await self._keep(key, found)
         elif errors and (old := await self._redis.get(f"old:{key}")) is not None:
@@ -168,7 +181,7 @@ class WebSearchService:
         return found, errors
 
     async def _first_answer(
-        self, query: str, locale: Locale, within_s: float, spend_limited: bool
+        self, query: str, locale: Locale, within_s: float, spend_limited: bool, cities: list[str]
     ) -> tuple[list[SearchHit], dict[str, str]]:
         deadline = time.monotonic() + within_s
         errors: dict[str, str] = {}
@@ -185,7 +198,7 @@ class WebSearchService:
             try:
                 async with asyncio.timeout(deadline - keep_s - time.monotonic()):
                     ask = self._ask_to_the_end if provider.name in limited else self._ask
-                    found, on_topic = await ask(provider, query, locale)
+                    found, on_topic = await ask(provider, query, locale, cities)
             except TimeoutError:
                 errors[provider.name] = "timeout"
             except (ProviderUnavailable, httpx.HTTPError, ValueError) as exc:
@@ -198,15 +211,15 @@ class WebSearchService:
         log.info("web_search_unanswered", query=query, errors=errors)
         return weak, errors or {"search": "no search provider is configured"}
 
-    async def _own_places(self, request: WebSearchRequest, locale: Locale) -> list[SearchHit]:
+    async def _own_places(self, request: WebSearchRequest, locale: Locale) -> OwnPlaces:
         if self._directory is None:
-            return []
+            return NO_PLACES
         try:
             async with asyncio.timeout(DIRECTORY_WITHIN_S):
                 return await self._directory.search(request.query, request.max_results, locale)
         except (TimeoutError, SQLAlchemyError) as exc:
             log.warning("own_places_failed", error=type(exc).__name__)
-            return []
+            return NO_PLACES
 
     async def search(self, request: WebSearchRequest) -> WebSearchAnswer:
         with request_scope() as (trace_id, ledger):
@@ -214,11 +227,13 @@ class WebSearchService:
             started = time.monotonic()
             own = await self._own_places(request, locale)
             left = ANSWER_WITHIN_S - (time.monotonic() - started)
-            found, errors = await self.hits(
-                request.query, locale, left, spend_limited=len(own) < ENOUGH_OWN_PLACES
+            (found, errors), dead = await asyncio.gather(
+                self.hits(request.query, locale, left, len(own.hits) < ENOUGH_OWN_PLACES, cities=own.cities),
+                self._sites.dead(hit.url for hit in own.hits),
             )
             if errors:
-                found = without_repeats([*own, *found])
+                alive = [hit for hit in own.hits if hit.url not in dead]
+                found = without_repeats([*alive, *found])
             return WebSearchAnswer(
                 query=request,
                 results=[

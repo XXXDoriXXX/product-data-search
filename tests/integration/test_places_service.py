@@ -25,6 +25,7 @@ from pds.places.models import PlacesRequest
 from pds.places.osm import OpenStreetMap
 from pds.places.overture import get_kinds
 from pds.places.overture import read_places as read_overture
+from pds.places.sites import Sites
 from pds.search.base import UKRAINE, Locale, ProviderUnavailable
 from pds.search.budget import BudgetLedger, get_providers_config
 from pds.service import places as places_service
@@ -407,3 +408,44 @@ async def test_late_answer_is_paid_once_and_kept_for_the_next_request(
     assert [r.url for r in later.results] == [GUY_RITCHIE.url]
     assert not later.partial
     assert len(limited.asked) == 1
+
+
+async def test_a_dead_site_is_not_given_and_an_unsure_one_stays(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def exists(host: str) -> bool:
+        if host == "unsure.test":
+            raise OSError("name server is busy")
+        return host != "dead.test"
+
+    monkeypatch.setattr("pds.places.sites._exists", exists)
+    urls = ["https://dead.test/a", "https://live.test/", "https://unsure.test/"]
+    assert await Sites(fakeredis.FakeAsyncRedis()).dead(urls) == {"https://dead.test/a"}
+    tags = {"name": "Веста", "amenity": "restaurant", "cuisine": "pizza", "website": "https://dead.test/a"}
+    spot = {"type": "node", "id": 1, "lat": 49.0, "lon": 26.35, "tags": tags}
+    answer = await service(db, web_search(db, StubSearch("stub", list)), maps(spot)).search(PIZZA)
+    assert [(p.name, p.website) for p in answer.places] == [("Веста", None)]
+
+
+async def test_web_search_leaves_out_pages_about_other_towns(db: Database, tmp_path: Path) -> None:
+    await fill_kalush(db, tmp_path)
+    kyiv = SearchHit(url="https://kyiv.test", title="Піца Київ, меню", snippet="", provider="stub", rank=1)
+    local = SearchHit(url="https://k.test", title="Піца в Калуші, меню", snippet="", provider="stub", rank=2)
+    web = web_search(db, StubSearch("stub", lambda: [kyiv, local]), own=True)
+    answer = await web.search(WebSearchRequest(query="піца Калуш меню"))
+    assert [r.url for r in answer.results] == ["https://k.test"]
+
+
+async def test_a_resort_unknown_as_a_town_is_still_found(db: Database) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host != "geo.test":
+            return httpx.Response(200, json={"elements": []})
+        peak = {**CITY, "name": "Буковель", "category": "natural"}
+        resort = {**CITY, "name": "Буковель", "category": "place", "address": {"state": "Прикарпаття"}}
+        towns_only = "featureType" in request.url.params
+        return httpx.Response(200, json=[] if towns_only else [peak, resort])
+
+    web = web_search(db, StubSearch("stub", list))
+    found = (await service(db, web, answer).search(PlacesRequest(query="готель", city="Буковель"))).city_found
+    assert found is not None
+    assert (found.name, found.region) == ("Буковель", "Прикарпаття")

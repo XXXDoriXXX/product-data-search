@@ -1,4 +1,5 @@
 from itertools import combinations
+from typing import NamedTuple
 
 from pds.domain import SearchHit
 from pds.places.merge import merge, place_in, ranked
@@ -29,14 +30,22 @@ def _hit(place: Place, rank: int) -> SearchHit | None:
     )
 
 
+class OwnPlaces(NamedTuple):
+    cities: list[str]
+    hits: list[SearchHit]
+
+
+NO_PLACES = OwnPlaces([], [])
+
+
 class Directory:
     def __init__(self, maps: OpenStreetMap) -> None:
         self._maps = maps
 
-    async def search(self, query: str, limit: int, locale: Locale) -> list[SearchHit]:
+    async def search(self, query: str, limit: int, locale: Locale) -> OwnPlaces:
         country, language = locale.country.upper(), locale.language.lower()
         if not await self._maps.has_own_copy(country):
-            return []
+            return NO_PLACES
         choices = splits(query)
         areas = await self._maps.cities([city for city, _ in choices], country)
         for city, asked in choices:
@@ -48,5 +57,5 @@ class Directory:
             )
             places = ranked(place_in(area, area.name, found, False, 0), asked, False, limit, limit)
             hits = [_hit(place, rank) for rank, place in enumerate(places, 1) if place.matches_query]
-            return [hit for hit in hits if hit is not None]
-        return []
+            return OwnPlaces([city, *area.names], [hit for hit in hits if hit is not None])
+        return NO_PLACES

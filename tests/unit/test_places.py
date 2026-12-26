@@ -10,12 +10,13 @@ from pds.extract.businesses import local_businesses
 from pds.extract.structured import parse_html
 from pds.places.categories import CategoryCatalog, get_category_catalog
 from pds.places.directory import splits
-from pds.places.geo import Area, parse_area
+from pds.places.geo import Area, parse_area, parse_areas
 from pds.places.google import parse_maps
 from pds.places.merge import merge, place_in, ranked
 from pds.places.models import Place, PlacesRequest
 from pds.places.osm import parse_overpass
 from pds.places.overture import get_kinds
+from pds.places.streets import Streets
 from pds.places.web import WebPlaces, profile_name, social_profile
 from pds.places.words import mentions, mentions_city
 
@@ -255,3 +256,44 @@ def test_a_place_to_search_in_is_required(where: dict[str, object]) -> None:
 def test_the_api_does_not_load_the_map_import_library() -> None:
     code = "import sys, pds.api.main; sys.exit('duckdb' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("written", "ukrainian"),
+    [
+        ("Heroiv Square, 6", "площа Героїв, 6"),
+        ("Vulytsya Khimikiv", "вулиця Хіміків"),
+        ("Bohdana Khmel'nyts'koho St, 31", "вулиця Богдана Хмельницького, 31"),
+        ("6 Lvivska street", "Львівська вулиця, 6"),
+        ("ТЦ, Lvivska St, 2", "ТЦ, Львівська вулиця, 2"),
+        ("Unknown St, 1", "Unknown St, 1"),
+        ("вул. Хіміків, 5", "вул. Хіміків, 5"),
+        ("Ukraine", None),
+    ],
+)
+def test_streets_come_back_in_ukrainian(written: str, ukrainian: str | None) -> None:
+    names = ["площа Героїв", "вулиця Хіміків", "вулиця Богдана Хмельницького", "Львівська вулиця"]
+    assert Streets((name, 1) for name in names).in_ukrainian(written) == ukrainian
+
+
+def test_towns_of_the_same_name_are_told_by_region() -> None:
+    town = {"lat": "49", "lon": "23", "boundingbox": ["48", "50", "22", "24"], "name": "Городок"}
+    regions = ["Львівська область", "Хмельницька область", "Хмельницька область", "Львівська область"]
+    area = parse_areas([{**town, "address": {"state": region}} for region in regions])
+    assert area is not None
+    assert (area.region, area.other_regions) == ("Львівська область", ["Хмельницька область"])
+
+
+@pytest.mark.parametrize(
+    ("tags", "fits"),
+    [
+        ({"shop": "tyres"}, True),
+        ({"shop": "car_repair", "service:vehicle:tyres": "yes"}, True),
+        ({"shop": "car_repair", "service": "repair;tyres"}, True),
+        ({"shop": "car_repair"}, False),
+        ({"shop": "car_parts"}, False),
+        ({"amenity": "car_wash"}, False),
+    ],
+)
+def test_tyre_service_is_not_any_garage(catalog: CategoryCatalog, tags: dict[str, str], fits: bool) -> None:
+    assert any(category.describes(tags) for category in catalog.matching("шиномонтаж")) == fits

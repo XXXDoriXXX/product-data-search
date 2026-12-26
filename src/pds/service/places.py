@@ -13,8 +13,9 @@ from pds.places.categories import CategoryCatalog
 from pds.places.geo import Area, Geocoder
 from pds.places.google import GoogleMaps
 from pds.places.merge import contacts, merge, place_in, ranked
-from pds.places.models import OPENSTREETMAP, OVERTURE, Place, PlacesAnswer, PlacesRequest
+from pds.places.models import OPENSTREETMAP, OVERTURE, FoundCity, Place, PlacesAnswer, PlacesRequest
 from pds.places.osm import ATTRIBUTION, OpenStreetMap
+from pds.places.sites import Sites
 from pds.places.web import WebPlaces
 from pds.search.base import Locale, ProviderUnavailable
 from pds.search.budget import BudgetLedger
@@ -44,6 +45,7 @@ class _Search:
     def __init__(self, started: float) -> None:
         self.started = started
         self.found: list[Place] = []
+        self.city: FoundCity | None = None
         self.errors: dict[str, str] = {}
         self.timings: dict[str, int] = {}
 
@@ -79,6 +81,7 @@ class PlacesService:
         self._osm = osm
         self._google = google
         self._web = web
+        self._sites = Sites(redis)
         self._fetch = fetch
         self._budget = budget
         self._redis = redis
@@ -88,7 +91,7 @@ class PlacesService:
         if request.lat is not None and request.lng is not None:
             return Area(lat=request.lat, lng=request.lng, radius_km=request.radius_km or POINT_RADIUS_KM)
         name = request.city or ""
-        key = f"places:city:{request.country.upper()}:{request.language.lower()}:{name.lower()}"
+        key = f"places:town:{request.country.upper()}:{request.language.lower()}:{name.lower()}"
         cached = await self._redis.get(key)
         if cached is not None:
             return Area.model_validate_json(cached)
@@ -118,13 +121,17 @@ class PlacesService:
     async def _from_web(self, request: PlacesRequest, city: str, area: Area | None, search: _Search) -> None:
         wanted = self._catalog.matching(request.query)
         related = self._catalog.related(wanted)
-        web = WebPlaces(request.query, [city, *(area.names if area else [])], wanted, related)
+        cities = [city, *(area.names if area else [])]
+        web = WebPlaces(request.query, cities, wanted, related)
         language = request.language.lower()
         kinds = " ".join(category.name(language) for category in related[:RELATED_NAMES]).lower()
         locale = Locale(request.country, language)
         queries = [f"{request.query} {city}", *([f"{kinds} {city}"] if kinds else [])]
         answers = await asyncio.gather(
-            *(self._web.hits(query, locale, min(WEB_SEARCH_WITHIN_S, search.left())) for query in queries)
+            *(
+                self._web.hits(query, locale, min(WEB_SEARCH_WITHIN_S, search.left()), cities=cities)
+                for query in queries
+            )
         )
         hits: list[SearchHit] = [hit for found, _ in answers for hit in found]
         for _, errors in answers:
@@ -160,6 +167,8 @@ class PlacesService:
 
         await search.run("geocoder", locate)
         city = (area.name if area and area.name else None) or request.city
+        if area and area.name:
+            search.city = FoundCity.model_validate(area.model_dump())
         area_found = area
 
         async def google() -> None:
@@ -212,9 +221,10 @@ class PlacesService:
                     update={"served_from_cache": True, "total_cost_usd": 0.0, "trace_id": trace_id}
                 )
             search = _Search(time.monotonic())
-            places = await self._collect(request, search)
+            places = await self._sites.without_dead(await self._collect(request, search))
             answer = PlacesAnswer(
                 query=request,
+                city_found=search.city,
                 places=places,
                 partial=bool(search.errors.keys() - {CITY_NOT_FOUND}),
                 errors=search.errors,

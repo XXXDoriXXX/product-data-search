@@ -23,6 +23,7 @@ from pds.places.geo import Box
 from pds.places.local_map import SETTLEMENT_RADIUS_KM
 from pds.places.models import OPENSTREETMAP, OVERTURE
 from pds.places.osm import PLACE_KEYS
+from pds.places.streets import Streets, with_ukrainian_streets
 
 log = get_logger(__name__)
 
@@ -125,11 +126,21 @@ async def _bounds(db: Database, country: str) -> Box:
     return south, west, north, east
 
 
+async def _streets(db: Database, country: str) -> Streets:
+    street = MapPlace.tags["addr:street"].astext
+    statement = select(street, func.count()).where(MapPlace.country == country, street.is_not(None))
+    async with db.session() as session:
+        found = await session.execute(statement.group_by(street))
+        return Streets((name, times) for name, times in found)
+
+
 async def _from_overture(db: Database, country: str) -> int:
     kinds = overture.get_kinds(get_settings().data_dir / "overture_kinds.yaml", get_category_catalog())
     async with httpx.AsyncClient(timeout=DOWNLOAD_TIMEOUT_S, headers={"User-Agent": USER_AGENT}) as client:
         files = await overture.newest_release(client)
     places = overture.read_places(files, country, await _bounds(db, country), kinds)
+    if country == "UA":
+        places = with_ukrainian_streets(places, await _streets(db, country))
     return await store(db, country, OVERTURE, places)
 
 

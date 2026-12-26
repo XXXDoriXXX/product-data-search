@@ -58,8 +58,20 @@ class Place(BaseModel):
     source_urls: list[str] = Field(default_factory=list)
 
 
+class FoundCity(BaseModel):
+    name: str
+    region: str | None = None
+    lat: float
+    lng: float
+    other_regions: list[str] = Field(
+        default_factory=list,
+        description="Regions with another town of the same name; ask for 'name, region' to get that one",
+    )
+
+
 class PlacesAnswer(BaseModel):
     query: PlacesRequest
+    city_found: FoundCity | None = Field(default=None, description="The town the places were searched in")
     places: list[Place]
     partial: bool = Field(description="True when a source failed or was too slow, so places may be missing")
     errors: dict[str, str] = Field(default_factory=dict)

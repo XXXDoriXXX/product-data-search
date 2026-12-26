@@ -12,6 +12,7 @@ MAX_WAIT_S = 2.0
 OUTLINE_PRECISION_DEG = 0.0005
 CITY_WITHOUT_OUTLINE_KM = 5.0
 KM_PER_DEGREE = 111.0
+NAMESAKES = 5
 
 Ring = list[tuple[float, float]]
 Box = tuple[float, float, float, float]
@@ -23,6 +24,8 @@ class Area(BaseModel):
     radius_km: float
     name: str | None = None
     names: list[str] = []
+    region: str | None = None
+    other_regions: list[str] = []
     rings: list[Ring] = []
     outline_box: Box | None = None
 
@@ -61,6 +64,20 @@ def _inside(ring: Ring, lat: float, lng: float) -> bool:
     return inside
 
 
+def parse_areas(found: list[dict[str, Any]]) -> Area | None:
+    if not found:
+        return None
+    first = parse_area(found[0])
+    namesakes = [_region(item) for item in found[1:] if item.get("name") == first.name]
+    others = [region for region in dict.fromkeys(namesakes) if region and region != first.region]
+    return first.model_copy(update={"other_regions": others})
+
+
+def _region(found: dict[str, Any]) -> str | None:
+    region: str | None = (found.get("address") or {}).get("state")
+    return region
+
+
 def parse_area(found: dict[str, Any]) -> Area:
     outline = found.get("geojson") or {}
     drawn = outline.get("coordinates") or []
@@ -73,6 +90,7 @@ def parse_area(found: dict[str, Any]) -> Area:
         lng=float(found["lon"]),
         radius_km=CITY_WITHOUT_OUTLINE_KM,
         name=found.get("name"),
+        region=_region(found),
         names=list(dict.fromkeys(name for name in names if name)),
         rings=rings,
         outline_box=(south, west, north, east) if rings else None,
@@ -86,20 +104,28 @@ class Geocoder:
         self._limiter = limiter
 
     async def city(self, name: str, country: str, language: str) -> Area | None:
+        towns = await self._ask(name, country, language, featureType="settlement")
+        if towns:
+            return parse_areas(towns)
+        anything = await self._ask(name, country, language)
+        return parse_areas([item for item in anything if item.get("category") == "place"])
+
+    async def _ask(self, name: str, country: str, language: str, **only: str) -> list[dict[str, Any]]:
         await self._limiter.acquire("nominatim", REQUESTS_PER_S, 2, max_wait_s=MAX_WAIT_S)
         response = await self._client.get(
             self._url,
             params={
                 "q": name,
                 "countrycodes": country.lower(),
-                "featureType": "settlement",
+                **only,
                 "format": "jsonv2",
-                "limit": 1,
+                "limit": NAMESAKES,
+                "addressdetails": 1,
                 "namedetails": 1,
                 "polygon_geojson": 1,
                 "polygon_threshold": OUTLINE_PRECISION_DEG,
                 "accept-language": language,
             },
         )
-        found = response.raise_for_status().json()
-        return parse_area(found[0]) if found else None
+        found: list[dict[str, Any]] = response.raise_for_status().json()
+        return found
