@@ -299,6 +299,10 @@ class SerpCache(Base):
     __table_args__ = (UniqueConstraint("provider", "query", name="uq_serp_cache"),)
 
 
+TOWN_NAME_TAGS = ("name", "name:uk", "name:en", "name:pl", "name:ru")
+SETTLEMENT = text("tags ? 'place'")
+
+
 class MapPlace(Base):
     __tablename__ = "map_places"
 
@@ -311,7 +315,12 @@ class MapPlace(Base):
 
     __table_args__ = (
         Index("ix_map_places_position", "country", "lat", "lng"),
-        Index("ix_map_places_settlements", "country", postgresql_where=text("tags ? 'place'")),
+        *(
+            Index(
+                f"ix_map_places_town_{number}", text(f"lower(tags ->> '{tag}')"), postgresql_where=SETTLEMENT
+            )
+            for number, tag in enumerate(TOWN_NAME_TAGS)
+        ),
     )
 
 

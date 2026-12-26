@@ -139,6 +139,9 @@ docker run --rm --network none pds-app:next python -c "import pds.api.main, pds.
 
 Якщо збірка падає з `rate limit exceeded` від `api.github.com`, зачекайте до години й повторіть: сервер вичерпав ліміт GitHub.
 
+Повна збірка займає до 8 ГБ диска й перезбирає все, коли змінився `README.md` чи `uv.lock`. Перед нею перевірте
+`df -h /`; після невдалої збірки приберіть її образ (`docker rmi pds-app:next`).
+
 **Чи немає пакета в роботі.** Перемикати можна, лише коли відповідь `0`:
 
 ```bash
@@ -155,7 +158,7 @@ $C run --rm --no-deps -T migrate </dev/null
 $C up -d --no-deps --no-build api worker sitemaps places-map
 ```
 
-Перше завантаження карти (`places-map`) триває кілька хвилин; доти `/v1/places` питає публічний Overpass. Стан:
+Перше завантаження карти (`places-map`) триває на сервері близько 45 хвилин і потребує близько 5 ГБ вільного диска; доти `/v1/places` питає публічний Overpass. Стан:
 `docker logs pds-places-map-1`, має бути `places_map_updated` для UA і PL.
 
 Не робіть `up -d --build` для всього стека: він може перезапустити базу й Redis. `</dev/null` потрібен, бо без нього

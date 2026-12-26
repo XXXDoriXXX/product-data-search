@@ -3,14 +3,13 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, and_, func, or_, select
 
-from pds.db.models import MapPlace
+from pds.db.models import TOWN_NAME_TAGS, MapPlace
 from pds.db.session import Database
 from pds.places.categories import Category
 from pds.places.geo import Area, Box
 
 MAX_PLACES = 2000
 SETTLEMENT_RADIUS_KM = {"city": 10.0, "town": 5.0, "village": 3.0, "hamlet": 2.0}
-NAME_TAGS = ("name", "name:uk", "name:en", "name:pl", "name:ru")
 
 
 def _in_box(box: Box) -> ColumnElement[bool]:
@@ -40,7 +39,7 @@ def _population(place: MapPlace) -> int:
 
 
 def _names(place: MapPlace) -> list[str]:
-    return list(dict.fromkeys(place.tags[tag] for tag in NAME_TAGS if tag in place.tags))
+    return list(dict.fromkeys(place.tags[tag] for tag in TOWN_NAME_TAGS if tag in place.tags))
 
 
 def _town(place: MapPlace) -> Area:
@@ -66,7 +65,7 @@ class LocalMap:
 
     async def cities(self, names: Sequence[str], country: str) -> dict[str, Area]:
         asked = {name.strip().lower() for name in names}
-        named = or_(*(func.lower(MapPlace.tags[tag].astext).in_(asked) for tag in NAME_TAGS))
+        named = or_(*(func.lower(MapPlace.tags[tag].astext).in_(asked) for tag in TOWN_NAME_TAGS))
         statement = select(MapPlace).where(
             MapPlace.country == country.upper(), MapPlace.tags.has_key("place"), named
         )
