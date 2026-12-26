@@ -262,9 +262,11 @@ async def test_providers_without_keys_are_unavailable() -> None:
 
 
 @respx.mock
-async def test_brightdata_reads_google_in_the_asked_language() -> None:
+async def test_brightdata_reads_bing_in_the_asked_language() -> None:
     page = {"link": "https://a.ua/", "title": "Піца", "description": "Меню", "global_rank": 1}
-    answer = httpx.Response(200, json={"organic": [page, {"title": "без адреси"}, {"link": "/goto?url=x"}]})
+    answer = httpx.Response(
+        200, json={"organic": [page, {"title": "без адреси"}, {"link": "http://[broken"}]}
+    )
     route = respx.post(BRIGHTDATA_URL).mock(return_value=answer)
     [found] = await BrightDataProvider("key", "zone1").search("піца Калуш")
     request = route.calls[0].request
@@ -273,7 +275,10 @@ async def test_brightdata_reads_google_in_the_asked_language() -> None:
     assert request.headers["Authorization"] == "Bearer key"
     assert sent["zone"] == "zone1"
     asked = parse_qs(urlsplit(sent["url"]).query)
-    assert asked == {"q": ["піца Калуш"], "gl": ["ua"], "hl": ["uk"], "brd_json": ["1"]}
+    assert asked == {
+        **{"q": ["піца Калуш"], "cc": ["ua"], "setLang": ["uk"], "mkt": ["uk-UA"]},
+        "brd_json": ["1"],
+    }
 
 
 @respx.mock
@@ -284,8 +289,9 @@ async def test_brightdata_refusal_is_reported_without_the_key() -> None:
 
 
 @respx.mock
-async def test_an_empty_brightdata_page_is_a_failure() -> None:
-    respx.post(BRIGHTDATA_URL).mock(return_value=httpx.Response(200, json={"organic": []}))
+@pytest.mark.parametrize("body", ['{"organic": []}', "response body was rejected"])
+async def test_a_useless_brightdata_page_is_a_failure(body: str) -> None:
+    respx.post(BRIGHTDATA_URL).mock(return_value=httpx.Response(200, text=body))
     with pytest.raises(ProviderUnavailable):
         await BrightDataProvider("key", "zone1").search("x")
 

@@ -13,6 +13,14 @@ _TRACKING_PARAMS = re.compile(
 _LANGUAGE_SEGMENT = re.compile(r"^/(?:ua|uk|ru|en)(?=/)")
 
 
+def is_web_address(url: str | None) -> bool:
+    try:
+        parts = urlsplit(url or "")
+        return parts.scheme in ("http", "https") and bool(parts.hostname) and parts.port != 0
+    except ValueError:
+        return False
+
+
 def canonical_url(url: str) -> str:
     parts = urlsplit(url.strip())
     scheme = "https" if parts.scheme in ("http", "https", "") else parts.scheme

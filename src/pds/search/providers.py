@@ -2,7 +2,7 @@ import json
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 from redis.asyncio import Redis
@@ -16,12 +16,14 @@ from pds.fetch.state import RedisRateLimiter
 from pds.identity.normalizer import compact
 from pds.observability import get_logger
 from pds.search.base import UKRAINE, Locale, ProviderUnavailable
+from pds.search.urls import is_web_address
 
 log = get_logger(__name__)
 
 SERPER_URL = "https://google.serper.dev/search"
 BRIGHTDATA_URL = "https://api.brightdata.com/request"
-GOOGLE_URL = "https://www.google.com/search"
+BING_URL = "https://www.bing.com/search"
+BRIGHTDATA_TIMEOUT_S = 60.0
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 CAPTCHA_REASONS = re.compile(r"captcha|suspend|access denied|too many requests|blocked|forbidden", re.I)
 
@@ -154,7 +156,7 @@ class BrightDataProvider:
     def __init__(self, api_key: str | None, zone: str, client: httpx.AsyncClient | None = None) -> None:
         self._api_key = api_key
         self._zone = zone
-        self._client = client or httpx.AsyncClient(timeout=20)
+        self._client = client or httpx.AsyncClient(timeout=BRIGHTDATA_TIMEOUT_S)
 
     @property
     def available(self) -> bool:
@@ -163,16 +165,20 @@ class BrightDataProvider:
     async def search(self, query: str, limit: int = 10, locale: Locale = UKRAINE) -> list[SearchHit]:
         if not self._api_key:
             raise ProviderUnavailable("BRIGHTDATA_API_KEY is not set")
+        country, language = locale.country.lower(), locale.language.lower()
+        market = f"{language}-{country.upper()}"
         page = urlencode(
-            {"q": query, "gl": locale.country.lower(), "hl": locale.language.lower(), "brd_json": 1}
+            {"q": query, "cc": country, "setLang": language, "mkt": market, "brd_json": 1}, quote_via=quote
         )
         response = await self._client.post(
             BRIGHTDATA_URL,
             headers={"Authorization": f"Bearer {self._api_key}"},
-            json={"zone": self._zone, "url": f"{GOOGLE_URL}?{page}", "format": "raw"},
+            json={"zone": self._zone, "url": f"{BING_URL}?{page}", "format": "raw"},
         )
         if response.is_error:
             raise ProviderUnavailable(f"brightdata refused the request: {response.status_code}")
+        if not response.text.startswith("{"):
+            raise ProviderUnavailable("brightdata could not read the search page")
         hits = parse_brightdata(response.json())[:limit]
         if not hits:
             raise ProviderUnavailable("brightdata returned an empty page")
@@ -189,7 +195,7 @@ def parse_brightdata(payload: dict[str, Any]) -> list[SearchHit]:
             rank=i + 1,
         )
         for i, item in enumerate(payload.get("organic") or [])
-        if (item.get("link") or "").startswith("http")
+        if is_web_address(item.get("link"))
     ]
 
 

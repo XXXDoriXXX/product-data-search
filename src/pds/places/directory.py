@@ -6,6 +6,7 @@ from pds.places.merge import merge, place_in, ranked
 from pds.places.models import Place
 from pds.places.osm import OpenStreetMap
 from pds.search.base import Locale
+from pds.search.urls import is_web_address
 
 LONGEST_CITY_WORDS = 3
 
@@ -22,7 +23,7 @@ def splits(query: str) -> list[tuple[str, str]]:
 
 def _hit(place: Place, rank: int) -> SearchHit | None:
     url = place.website or place.instagram or place.facebook
-    if url is None or not url.startswith("http"):
+    if url is None or not is_web_address(url):
         return None
     about = (place.category, place.city, place.address, place.phone)
     return SearchHit(

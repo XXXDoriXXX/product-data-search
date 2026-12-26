@@ -7,18 +7,12 @@ from urllib.parse import urlsplit
 from redis.asyncio import Redis
 
 from pds.places.models import Place
+from pds.search.urls import is_web_address
 
 CHECK_WITHIN_S = 0.7
 REMEMBER_S = 7 * 24 * 3600
 AT_ONCE = 16
 NO_SUCH_HOST = frozenset({socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)})
-
-
-def _host(url: str) -> str | None:
-    try:
-        return urlsplit(url).hostname
-    except ValueError:
-        return None
 
 
 def _exists(host: str) -> bool:
@@ -52,7 +46,7 @@ class Sites:
     async def dead(self, urls: Iterable[str]) -> set[str]:
         by_host: dict[str, set[str]] = {}
         for url in urls:
-            if host := _host(url):
+            if is_web_address(url) and (host := urlsplit(url).hostname):
                 by_host.setdefault(host, set()).add(url)
         checks = {asyncio.create_task(self._is_gone(host)): host for host in by_host}
         if not checks:

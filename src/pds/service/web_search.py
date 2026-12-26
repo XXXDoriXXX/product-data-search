@@ -22,7 +22,6 @@ from pds.search.urls import dedupe_key
 log = get_logger(__name__)
 
 ANSWER_WITHIN_S = 2.9
-LIMITED_ENGINE_NEEDS_S = 2.2
 ENOUGH_OWN_PLACES = 5
 DIRECTORY_WITHIN_S = 1.0
 CACHE_TTL_S = 6 * 3600
@@ -94,7 +93,7 @@ def by_topic(hits: list[SearchHit], query: str) -> tuple[list[SearchHit], bool]:
 
 def cache_key(query: str, locale: Locale, cities: Sequence[str]) -> str:
     towns = sorted({city.lower() for city in cities})
-    return "websearch:2:" + hashlib.sha256(f"{locale.tag}:{query}:{towns}".encode()).hexdigest()
+    return "websearch:3:" + hashlib.sha256(f"{locale.tag}:{query}:{towns}".encode()).hexdigest()
 
 
 def without_repeats(hits: list[SearchHit]) -> list[SearchHit]:
@@ -128,9 +127,8 @@ class WebSearchService:
         if not allowed:
             raise ProviderUnavailable("monthly budget exhausted")
         hits = await provider.search(query, limit=MAX_RESULTS, locale=locale)
-        if limited:
-            return without_repeats(hits), bool(hits)
-        await self._budget.record(provider.name, provider.cost_per_query_usd)
+        if not limited:
+            await self._budget.record(provider.name, provider.cost_per_query_usd)
         record_cost(f"search:{provider.name}", provider.cost_per_query_usd)
         if provider.cost_per_query_usd:
             return without_repeats(hits), bool(hits)
@@ -149,7 +147,8 @@ class WebSearchService:
 
         async def ask() -> tuple[list[SearchHit], bool]:
             found, on_topic = await self._ask(provider, query, locale, cities)
-            await self._keep(key, found)
+            if on_topic:
+                await self._keep(key, found)
             return found, on_topic
 
         def finished(task: asyncio.Task[tuple[list[SearchHit], bool]]) -> None:
@@ -195,9 +194,8 @@ class WebSearchService:
         for provider in self._providers:
             if not provider.available or (provider.name in limited and not spend_limited):
                 continue
-            keep_s = LIMITED_ENGINE_NEEDS_S if limited - {provider.name} and spend_limited else 0
             try:
-                async with asyncio.timeout(deadline - keep_s - time.monotonic()):
+                async with asyncio.timeout(deadline - time.monotonic()):
                     ask = self._ask_to_the_end if provider.name in limited else self._ask
                     found, on_topic = await ask(provider, query, locale, cities)
             except TimeoutError:

@@ -381,26 +381,13 @@ async def test_limited_engine_is_spared_when_own_places_are_enough(
     assert len(limited.asked) == 1
 
 
-async def test_slow_free_engine_leaves_time_for_the_limited_one(
-    db: Database, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(web_service, "ANSWER_WITHIN_S", 0.6)
-    monkeypatch.setattr(web_service, "LIMITED_ENGINE_NEEDS_S", 0.4)
-    limited = StubSearch("brightdata", lambda: [GUY_RITCHIE], delay_s=0.1)
-    answer = await web_search(db, StubSearch("slow", list, delay_s=5), limited).search(
-        WebSearchRequest(query="Guy Ritchie")
-    )
-    assert [r.url for r in answer.results] == [GUY_RITCHIE.url]
-
-
 async def test_late_answer_is_paid_once_and_kept_for_the_next_request(
     db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(web_service, "ANSWER_WITHIN_S", 0.1)
-    monkeypatch.setattr(web_service, "LIMITED_ENGINE_NEEDS_S", 0.05)
     limited = StubSearch("brightdata", lambda: [GUY_RITCHIE], delay_s=0.4)
-    web = web_search(db, StubSearch("stub", refuse), limited)
-    request = WebSearchRequest(query="новини Львів")
+    web = web_search(db, StubSearch("slow", list, delay_s=5), limited)
+    request = WebSearchRequest(query="Guy Ritchie")
     answers = await asyncio.gather(web.search(request), web.search(request))
     assert [answer.partial for answer in answers] == [True, True]
     await asyncio.sleep(0.5)
@@ -460,3 +447,13 @@ async def test_an_answer_for_one_town_is_not_given_for_another(db: Database) -> 
     for page, town in zip(pages, ("Калуш", "Львів"), strict=True):
         found, _ = await web.hits("піца", UKRAINE, 2, cities=[town])
         assert [hit.url for hit in found] == [page.url]
+
+
+async def test_a_broken_site_address_does_not_break_the_search(db: Database, tmp_path: Path) -> None:
+    await fill_kalush(db, tmp_path)
+    tags = {"name": "Піца Криво", "cuisine": "pizza", "website": "http://k.test:99999/"}
+    broken = {"place_id": "node/9", "lat": 49.01, "lng": 24.37, "tags": tags}
+    await store(db, "UA", "broken", iter([broken]))
+    web = web_search(db, StubSearch("stub", refuse), own=True)
+    answer = await web.search(WebSearchRequest(query="піца Калуш"))
+    assert [r.title for r in answer.results] == ["Піца Хата"]
